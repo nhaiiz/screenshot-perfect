@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Keep TanStack file-based routes for the public customer page, parameterized store counter, and client-only admin layout; the framework is fixed and PIN/admin access have distinct trust boundaries.
+- Use a lazy browser client for the existing external database and its established RPCs; never create migrations or provision a replacement database. Public store reads explicitly exclude staff PINs.
+- Keep admin data access behind the session layout and rely on the existing database's authenticated policies for authorization; browser route gates are not a replacement for database permissions.
+- Keep dates and accounting calculations in the shared domain module with concrete tests; all day-based operations use Vietnam time.
+- Use the global semantic design tokens and shared controls across all three experiences; food imagery is representative, not verified merchant photography.
