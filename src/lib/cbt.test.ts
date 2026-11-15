@@ -1,0 +1,11 @@
+import { describe, expect, it } from 'vitest';
+import { canReserve, csv, holdEnd, ledger, qrUrl, today, type Bag, type Order } from './cbt';
+const order = { id: '1', ref_code: 'GC-8492', gross_amount: 40000, status: 'paid', created_at: '2026-11-15T10:00:00Z' } as Order;
+describe('business rules', () => {
+  it('splits paid and delivered receipts 75/25, excluding pending', () => { expect(ledger([order, { ...order, status: 'delivered', gross_amount: 35000 }, { ...order, status: 'pending', gross_amount: 100000 }])).toEqual({ gross: 75000, merchant: 56250, revenue: 18750 }); });
+  it('holds a reservation for five minutes when no explicit expiry is returned', () => { expect(holdEnd(order) - Date.parse(order.created_at)).toBe(300000); });
+  it('uses the Vietnam date at midnight', () => { expect(today(new Date('2026-11-15T18:00:00Z'))).toBe('2026-11-16'); });
+  it('only reserves current-day in-stock bags within sale hours', () => { const b = { stock: 1, opens_at: '2026-11-15T10:00:00Z', closes_at: '2026-11-15T12:00:00Z', active_date: '2026-11-15' } as Bag; const n = Date.parse('2026-11-15T11:00:00Z'); expect(canReserve(b, n)).toBe(true); expect(canReserve({ ...b, stock: 0 }, n)).toBe(false); expect(canReserve(b, Date.parse(b.closes_at))).toBe(false); expect(canReserve({ ...b, active_date: '2026-11-14' }, n)).toBe(false); });
+  it('creates the real BIDV QR with the exact account, amount and reference', () => { const u = new URL(qrUrl(order)); expect(u.pathname).toBe('/image/BIDV-5901096234-compact2.png'); expect(u.searchParams.get('amount')).toBe('40000'); expect(u.searchParams.get('addInfo')).toBe('GC-8492'); expect(u.searchParams.get('accountName')).toBe('TRUONG NAM HAI'); });
+  it('exports all required accounting columns with UTF-8 BOM', () => { const text = csv([order], []); expect(text.charCodeAt(0)).toBe(0xFEFF); expect(text.split('\r\n')[0]).toBe('\uFEFFref_code,store,customer_phone,gross_amount,merchant_payable,net_revenue,status,settled,created_at'); expect(text).toContain('"40000","30000","10000"'); });
+});
