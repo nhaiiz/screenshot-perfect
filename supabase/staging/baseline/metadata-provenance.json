@@ -1,0 +1,49 @@
+{
+  "archive_sha256": "9bf8c576800ad57cb756161ebbca79a6c65a6e003437e6083ca8619c12eaccff",
+  "status": "application-baseline-candidate-complete-for-supplied-scope-static-only-not-approved-to-apply",
+  "csv_row_counts": {
+    "1": 8,
+    "2": 4,
+    "3": 52,
+    "4": 5,
+    "5": 6,
+    "6": 24,
+    "7": 45,
+    "8": 9,
+    "9": 11,
+    "10": 5,
+    "11": 1,
+    "12": 70
+  },
+  "raw_customer_data_imported": false,
+  "function_definitions": "9 pg_get_functiondef outputs from 8.csv copied verbatim with statement terminators; owners added from operator-confirmed TASK04",
+  "managed_triggers": "9.csv storage triggers not replayed",
+  "missing": [],
+  "supplemental_exports": {
+    "01-constraints.csv.csv": {
+      "sha256": "1ef52c431f3d136d77d974f1d0d259736fbb533507a05b0e00375a0a92352500",
+      "rows": 9
+    },
+    "02-table-grants.csv.csv": {
+      "sha256": "24e5f0f24b48f062685111251eb884356f3441c6e12a36ec6b7a5d5d344868bd",
+      "rows": 100
+    },
+    "03-platform-realtime.csv.csv": {
+      "sha256": "07841b896fbb10ed02fdd14a364f2636af7ab9c1c22e3b0c91aca1df873a8ee4",
+      "rows": 1
+    },
+    "02-complete-acls.csv": {
+      "sha256": "b5d74d02683eba4d0453ca0f91878d65d0d1c1771dc93a71327e965fa087a971",
+      "rows": 1
+    }
+  },
+  "server_version": "17.11",
+  "constraints_received": 9,
+  "table_grants_status": "4 complete relation ACLs; all column ACLs null; 2 schema ACLs; 6 default ACLs",
+  "execution_prerequisites": [
+    "verify actual staging DB endpoint and separate credentials",
+    "provider version/schema/default ACL checks must match; abort on drift",
+    "explicit approval of baseline/seed hashes, backup/rollback and isolated egress"
+  ],
+  "atomic_baseline_sha256": "3ecf6bc059b97a523e460a086438db9897d4a25bdf994faf6e574e2dbdcfcdce"
+}

@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "kind": "scenario-specification-not-database-rows",
+  "clock": "2026-11-16T11:00:00+07:00",
+  "actors": ["customer-a", "customer-b", "owner-a", "owner-b", "staff-a", "staff-b", "admin", "authenticated-without-role"],
+  "stores": ["store-a", "store-b"],
+  "bagScenarios": ["one-left", "sold-out", "not-open", "closed", "previous-day"],
+  "orderScenarios": ["hold-active", "hold-expired", "pending", "paid", "delivered", "cancelled"],
+  "requestScenarios": ["pending", "approved", "rejected"]
+}
