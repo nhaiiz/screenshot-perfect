@@ -15,7 +15,7 @@
 > Production deployment is NOT approved.
 > GitHub PR01 remains Draft and must NOT be merged yet.
 >
-> See `docs/PR01-staging-security-closure.md` for the
+> See [the staging closure report](../../../docs/PR01-staging-security-closure.md) for the
 > evidence, limitations and outstanding release gates.
 
 ## Scope / evidence
@@ -80,7 +80,9 @@ RLS stays enabled, no policies permit normal client access to underlying tables.
 
 Requires Node24, a trusted absolute STAGING_PSQL_PATH to an operator-installed psql17, a verified provider root CA file, separate
 staging credentials in ignored local file, approved-target.json and migration hash.
-No dependencies installed, no project created, no connection made in implementation.
+The original runner implementation task installed no dependencies and created no
+project or connection. Later operator staging execution is recorded in the closure
+report; it is not authorization for any additional run.
 Copy `.env.example` here to `.env.pr01.local` and supply values through approved
 secure configuration, never chat or CLI args. Read staging-preflight runbook first.
 The approved target remains cuubuatoi-staging / hcwojuuunylyevedibsw.
@@ -154,7 +156,11 @@ Raw psql errors/rows/passwords are not emitted; failed runs are FAIL/BLOCKED, no
 passed/skipped. No default auto-skip conceals failed preflight. Real Auth/API/E2E
 coverage requires separate approved provisioning and endpoint work.
 
-## Execution gate and recovery
+## Historical first-application gates and recovery
+
+The migration referenced by this runbook has already been applied to staging. Do not replay its original
+first-application sequence against that project. Any future read, integration run,
+rebuild or recovery requires its own explicit approval; production remains excluded.
 
 1. Review migration hash and exact SQL, backup current staging schema/data/ACLs and
    role/default privileges; confirm staging identity directly and isolate egress.
@@ -179,9 +185,12 @@ changes, function exposure and failing catalog positive controls without logging
 ## Local checks / limitations
 
 Run npm run typecheck and npm test (offline safety/helper tests only). Static SQL and
-PL/pgSQL parsing does not prove runtime permissions. Integration is UNRUN until
-explicitly approved. No migration was run, no remote API/DB was contacted, and no
-claim that customer/store/admin workflows remain functional on hardened staging.
+PL/pgSQL parsing alone does not prove runtime permissions. The operator subsequently
+completed all 12 approved staging integration attempts and post-checks, as recorded
+in the closure report at tested commit 5b860f7. The earlier implementation-only
+no-execution statements are historical, not the current staging status. No new
+execution is authorized here, and the current legacy customer/store/admin workflows
+are not claimed functional on hardened staging.
 
 ## Session Pooler isolation
 
@@ -193,8 +202,10 @@ without COMMIT. No session-level SET ROLE, persistent role state, prepared state
 backend PID affinity or reuse between actors is required. The broker login remains
 postgres.<project-ref> at the pooler; suites assert the effective SQL current_user
 is anon/authenticated, not the broker. Completion receipts still bind each actor,
-subject and fresh nonce. Actual provider role-switching/TLS behavior remains UNRUN
-until separately approved integration execution; do not bypass a failed assertion.
+subject and fresh nonce. The recorded staging run exercised provider role-switching
+and TLS for the tested configuration. This does not prove every future installation
+or network path works; a future run needs separate approval and must not bypass a
+failed assertion.
 TLS verify-full authenticates the exact pooler hostname with the operator's trusted
 CA, not a project-specific hostname. The shared hostname alone does not prove
 project identity: trusted registration + exact project-qualified username + Dashboard

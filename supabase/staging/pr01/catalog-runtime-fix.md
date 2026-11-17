@@ -1,4 +1,11 @@
-# TASK09A.5 — targeted catalog postcondition fix (NOT EXECUTED)
+# TASK09A.5 — historical catalog postcondition fix
+
+> **Current status — 2026-11-17:** The corrected migration was subsequently applied
+> to staging and the operator recorded 12/12 integration PASS plus post-checks.
+> See the [closure report](../../../docs/PR01-staging-security-closure.md).
+> The explanation and retry sequence below preserve the original TASK09A.5 context,
+> when execution had not yet occurred. They do not authorize replay, a new test,
+> production changes, merge or deployment.
 
 ## Exact failing condition
 
@@ -38,7 +45,8 @@ base/RPC privilege postconditions, all revocations and rollback are unchanged.
 
 The ACL suite still has 123 completion checkpoints (the projection checkpoint now
 contains catalog checks). Its pinned hash is refreshed; RLS suite/count/hash unchanged.
-No suite approval is silently reused. No database query or integration attempt ran.
+No suite approval was silently reused. No database query or integration attempt
+ran during that original fix-preparation task; later execution is recorded separately.
 
 ## New hashes
 
@@ -46,7 +54,7 @@ No suite approval is silently reused. No database query or integration attempt r
 - actor assertions: `8ea83eeac5b923fbc593b3291c254ab45448d2299ba6ab24cab227e5ce335c84`
 - RLS assertions (unchanged): `c523ae80abe6007f3a3b5eb52cca02c31d2cf5c6662a1fab837b97cf21b652e8`
 
-## Before any retry
+## Historical checks before retrying the then-failed migration
 
 1. Operator confirms the failed transaction did not commit: approved pre-migration
    SELECTs should show six legacy policies, absent catalog views, original grants
@@ -58,10 +66,12 @@ No suite approval is silently reused. No database query or integration attempt r
 3. Review new diff/hash, renew approval for corrected migration on the verified
    staging endpoint, keep app/jobs/concurrent writers isolated.
 4. Execute only the entire corrected migration after approval, not now. Then review
-   post-migration metadata/digests. Integration remains separately gated and UNRUN;
-   supply NEW actor-suite hash plus unchanged RLS hash to future approved runner.
+   post-migration metadata/digests. At that stage integration still awaited separate
+   approval and the new actor-suite hash; the later completed run is in the closure
+   report. This historical sequence is not authorization for another run.
 
 Static SQL/PLpgSQL parsing and local unit tests cannot establish runtime catalog
-results. The corrected guard must still be confirmed on approved staging execution.
+results. The corrected guard required subsequent approved staging confirmation;
+that later confirmation and integration PASS are now recorded in the closure report.
 No frontend/business workflow, production configuration, managed roles or AGENTS.md
-was changed. No deployment/commit/push occurred.
+was changed. No deployment/commit/push occurred during the original preparation task.

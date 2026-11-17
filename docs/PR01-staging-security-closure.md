@@ -12,6 +12,10 @@ STAGING SECURITY GATE: PASS
 GITHUB MERGE: PENDING
 PRODUCTION DEPLOYMENT: NOT APPROVED
 
+The testing results below are the recorded operator evidence for commit 5b860f7.
+The subsequent read-only source audit reviewed PR01 at
+43681ddadd13692044270d1d6db35a65b2f96303; it did not rerun database tests.
+
 This report records staging evidence only. It does not
 authorize a merge, migration replay, production deployment,
 database restore or application release.
@@ -87,29 +91,68 @@ The current frontend still contains direct legacy table
 and RPC calls.
 
 The current application client also contains a fallback
-to the production Supabase project.
+to the production Supabase project when explicit environment variables are absent.
+The new pure environment validators are not integrated into this client. Local,
+SSR or preview execution must not be assumed isolated from production by those
+validators. Runtime fallback changes require a separate reviewed task.
 
 Applying the PR01 containment migration to production
 before implementing compatible secure APIs may break
-customer, store and administrative functionality.
+customer, store and administrative functionality. PR01 does not supply the PR02
+secure APIs or customer/store/admin ownership model needed to replace these paths.
+A repository merge is not itself a database migration, but external automation
+must be checked before any merge or push is approved.
 
 The Lovable Git synchronization and deployment behavior
 has not been completely verified.
 
-No GitHub CI workflow run was returned during the
-initial PR review. Local test PASS is not a CI PASS.
+The read-only GitHub check at head 43681dd returned zero check runs, zero commit
+status contexts and zero Actions workflows; the checkout has no .github directory.
+The combined status response was pending with no contexts. Neither mergeability
+nor local test PASS is CI PASS. External Lovable/hosting automation remains
+unverified; the absence of Actions does not establish the absence of deployments.
 
-Secret-pattern screening found three matches in test
-files. Test-fixture context was identified, but provenance
-of every credential-like string has not been fully verified.
+## Secret-scanning audit (2026-11-17)
+
+Two reported generic-api-key findings were reviewed against their historical source
+and the official Gitleaks v8.30.1 rule configuration. Capture values are deliberately
+omitted. No scanner suppression or runtime change was made in this audit.
+
+| Finding | Historical location | Classification and evidence | Disposition |
+| --- | --- | --- | --- |
+| A | fb71f761, supabase/staging/pr01/windows-session-pooler.md:78 | Migration SHA-256 checksum; capture exactly matches the approved PR01 migration artifact hash | False positive; no credential rotation required |
+| B | 1d66395a, src/lib/cbt.ts:7 | Supabase publishable-format key passed to the browser client; unchanged in PR01 relative to main at the reviewed base | Not a privileged secret; no rotation required on this finding alone |
+
+The publishable client key is not a service_role/secret key. Its classification does
+not verify project ownership, current validity or production RLS/permissions; no
+Supabase request was made. The production fallback remains a separate release risk.
+
+The reviewed test patterns are explicit synthetic constants (including privileged-key
+negative-test sentinels and synthetic database passwords) or locally generated mock
+JWTs with a synthetic signature. They are not evidence of live privileged credentials.
+This conclusion is scoped to the reviewed strings, not a guarantee about all possible
+secrets in history. Gitleaks was not installed in the audit environment: the full
+history scan was not rerun and is not declared clean. The previously reported scan
+must not be represented as a zero-findings PASS.
+
+If scanner exceptions are separately approved, use only the verified finding
+fingerprints from a redacted scanner report. Do not broadly ignore the document,
+cbt.ts, all hashes or all Supabase key prefixes. No secret values should be copied
+into an allowlist. A future genuine-secret finding requires a stop and separate
+rotation/revocation authorization.
 
 ## Pre-merge requirements
 
-- [ ] Finish credential and secret-fixture review.
-- [ ] Review the exact proposed GitHub PR diff.
+- [x] Classify the two reported Gitleaks findings and reviewed synthetic fixtures.
+- [x] Verify the 58-file PR scope at 43681dd and review security-relevant changes;
+      this was not an exhaustive independent line-by-line audit of every file.
+- [ ] Review this documentation-only follow-up before commit/push.
+- [ ] Decide whether to record narrow scanner dispositions or separately approve
+      fingerprint exceptions; do not claim a clean history scan without evidence.
 - [ ] Ensure migration cannot be automatically applied
       to production as an unintended merge side effect.
-- [ ] Reconcile staging runbooks that still say NOT APPLIED.
+- [x] Reconcile PR01 runbooks with the staging closure; retain original
+      preparation, failed-attempt and patch-transfer procedures as historical only.
 - [ ] Verify CI or document the independent review gate.
 - [ ] Approve merge separately from production deployment.
 

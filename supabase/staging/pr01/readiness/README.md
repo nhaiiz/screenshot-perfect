@@ -1,6 +1,14 @@
-# TASK09A.3 — controlled staging execution preparation (NOT EXECUTED)
+# PR01 readiness — historical first-execution preparation
 
-## Local readiness: PASS; remote execution: WAITING FOR EXPLICIT APPROVAL
+> **Current status — 2026-11-17:** PR01 is applied to staging only. The operator
+> recorded 12/12 integration attempts and RLS/ACL/data-integrity post-checks PASS
+> at tested commit 5b860f7. See the [closure report](../../../../docs/PR01-staging-security-closure.md).
+> PR #1 remains Draft; merge and production deployment are not approved.
+> The TASK09A.3 preparation below originally preceded execution. Its old pre-state
+> and approval sequence are historical, not the current database state or permission
+> to rerun anything. Do not replay the migration on initialized staging.
+
+## Historical TASK09A.3 status: local readiness PASS; execution awaited approval
 
 Only target: cuubuatoi-staging, ref hcwojuuunylyevedibsw,
 https://hcwojuuunylyevedibsw.supabase.co. Trusted approval registry is
@@ -24,7 +32,7 @@ permissions. Definer bodies/payment/stock semantics, baseline and seed are uncha
 Postconditions run before COMMIT and abort on effective-privilege/inheritance,
 role attributes/membership, routine overload or catalog metadata/definition mismatch.
 
-## Gates
+## Historical approval gates (no standing authorization)
 
 - Preserve pre-state schema/policy/grant snapshots and seed provenance. Recreate
   staging is the operator's previously accepted recovery strategy; actually doing
@@ -39,7 +47,7 @@ role attributes/membership, routine overload or catalog metadata/definition mism
 - Approval 3 (separate future task): guarded integration attempts using all three
   hashes and secure credentials. Do not run them during this preparation/execution.
 
-## Pre-migration SELECTs (prepared, NOT run)
+## Historical pre-migration SELECTs and expected pre-state
 
 Run `01-pre-migration.sql` as one SELECT after read approval. Export the complete
 single JSON result, not a truncated preview. Requirements:
@@ -66,7 +74,7 @@ IDs/row content as well as counts; they are not anonymization and should stay in
 restricted staging evidence, not logs/Git. Only use this on verified synthetic
 staging, never production. The data are operator-reported; this task hasn't read DB.
 
-## Exact future execution — do not run until approval 2
+## Historical first-application sequence — do not replay on current staging
 
 1. Recompute migration hash from the exact local file. Confirm current pre-state,
    isolated target and no concurrent activity. Stop on any mismatch/UNKNOWN.
@@ -99,8 +107,11 @@ staging, never production. The data are operator-reported; this task hasn't read
 - Both client role attribute/membership/CREATE checks false.
 - Four base RLS flags true, owner postgres, policy_count=0; no client row policies.
   This proves deny-all RLS CONFIGURATION, not runtime enforcement with real actors.
-  SQL Editor runs as postgres/BYPASSRLS; its direct counts prove fixture state only.
-  Runtime RLS/ACL assertion suites remain UNRUN until separate integration approval.
+  Operator metadata inspection is not a non-bypass actor test; its direct counts
+  prove fixture state only.
+  At the preparation stage, runtime RLS/ACL suites were unrun. The subsequent
+  approved 12/12 PASS is recorded separately in the closure report; these metadata
+  queries alone are not runtime evidence.
 
 Repeat synthetic snapshot: counts still 2/5/6/3 and each digest EXACTLY equals its
 pre-state. Any change means FAIL/INVESTIGATE; do not explain it away as expected
@@ -129,5 +140,6 @@ be replayed (DROP POLICY/CREATE VIEW are intentionally non-idempotent).
 Do not rerun baseline against the now-populated schema. Prefer reviewed forward-fix
 or temporary functional restriction. Any recreate/restore or reverse-permission SQL
 requires explicit approval for verified disposable staging. Never reopen broad ALL/
-PUBLIC access as automatic rollback. If migration committed but tests aren't approved,
-keep staging isolated and report 'migration applied, integration unrun'.
+PUBLIC access as automatic rollback. For a future separately authorized operation
+where migration committed but tests are not approved, report that specific untested state. The recorded PR01 staging
+run is already complete; this historical contingency does not supersede it.

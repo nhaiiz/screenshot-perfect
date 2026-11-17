@@ -1,4 +1,14 @@
-# PR01: Windows Session Pooler setup (TASK09A.12B)
+# PR01: Windows Session Pooler operator reference
+
+> **Current status — 2026-11-17:** PR01 has been applied to staging only. At tested
+> commit 5b860f7, the operator recorded all 12 integration attempts and the
+> post-integration RLS/ACL/data-integrity checks PASS. See the
+> [closure report](../../../docs/PR01-staging-security-closure.md).
+> Initial setup, failed-run diagnostics and patch-transfer commands below are
+> retained for historical context. Do not execute them to reproduce a completed
+> run, recreate removed credentials or reapply old patches. Any future connection
+> or integration attempt requires separate explicit approval. PR #1 stays Draft;
+> merge and production deployment are not approved.
 
 No migration or integration execution was performed when preparing this guide.
 Use Node24 and an operator-trusted PostgreSQL17 installation; PATH lookup is forbidden. Run commands from the repository root, in the same
@@ -181,7 +191,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Full offline preflight failed; do not execute.
 
 **Stop here for review.** Nothing above executes a database query.
 
-## Future execution only after all gates (NOT run during this task)
+## Historical integration command — future reuse requires separate approval
 
 ```powershell
 try {
@@ -201,7 +211,8 @@ $pr01EnvFile -Force`. File removal is not a guarantee of secure disk erasure.
 
 The runner enforces TLS verify-full and this CA, with no ambient PGOPTIONS,
 PGSERVICE or PGHOSTADDR. Session Pooler supports the transaction-local role/claims
-used here; actual deployment compatibility is UNRUN. This is SQL actor testing,
+used here; the subsequent approved staging run exercised that tested configuration.
+This remains SQL actor testing,
 not real Auth login, API/E2E coverage or complete network isolation. There is no
 fallback to production, transaction mode, direct mode or weaker TLS.
 
@@ -242,11 +253,13 @@ change. Status3 does not identify which assertion failed; status2 does not prove
 that the server never executed SQL. Old PROCESS_EXIT records cannot be reclassified
 retrospectively because their numeric statuses were not retained.
 
-This update is not an integration retry approval. First apply/review the minimal
+Historical TASK09A.14H patch-transfer note (superseded by the committed runner;
+do not reapply): that update was not an integration retry approval. The then-required
+step was to apply/review the minimal
 `pr01-exit-status-diagnostics.patch` and verify its separate manifest/preimage hashes;
-then run typecheck, unit tests and git diff --check offline. The Windows commit
-7e1607b is not available in cloud: matching reviewed source bytes, not assuming
-matching commit IDs, establishes the patch preimage. Do not reapply the older 12B
+then run typecheck, unit tests and git diff --check offline. At that preparation
+stage, Windows commit 7e1607b was not available in cloud: matching reviewed source bytes, not assuming
+matching commit IDs, established the patch preimage. Do not reapply the older 12B
 or 12D patches. There is no automatic retry or new connection in patch application.
 Before any future execution, separately approve the exact staging attempt and
 reconfirm target, CA, artifact hashes, isolation and backup. Never enable raw logging.
@@ -268,11 +281,16 @@ deleted private config using hidden prompts and restricted ACLs, verify staging 
 isolation/backup and all three hashes, then obtain separate explicit retry approval.
 Approval of this code change is NOT approval of another database connection.
 
-## Transfer uncommitted reviewed changes without GitHub
+## Historical transfer of uncommitted changes (TASK09A.12B)
 
-A Git bundle contains committed objects only; the old bundle still ends at fb71f76.
-For this uncommitted update use the separately exported `pr01-windows-diagnostics.patch`
-and its SHA-256 reported in the review response. The patch includes exactly seven
+The patch workflow below targeted the old fb71f76 checkout before these runner
+changes were committed. It is not the update procedure for current PR01. Do not
+apply it to 5b860f7 or later commits; preserve unrelated work and stop on mismatch.
+
+A Git bundle contains committed objects only. The bundle referenced by this
+historical procedure ended at fb71f76. The then-uncommitted update was transferred
+using `pr01-windows-diagnostics.patch` and its SHA-256 from the review response.
+That patch included exactly seven
 runner/test/template/guide files, not credentials, SQL artifacts or AGENTS.md.
 Download it using Save as in a supported Codex client. Use the existing NEW
 screenshot-perfect clone, never cuubuoitoi / nhaiiz/ten-app.
