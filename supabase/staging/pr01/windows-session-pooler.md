@@ -1,7 +1,7 @@
-# PR01: Windows Session Pooler setup (TASK09A.6C)
+# PR01: Windows Session Pooler setup (TASK09A.12B)
 
 No migration or integration execution was performed when preparing this guide.
-Use Node24 and psql17 in PATH. Run commands from the repository root, in the same
+Use Node24 and an operator-trusted PostgreSQL17 installation; PATH lookup is forbidden. Run commands from the repository root, in the same
 PowerShell session. No password, API key or connection URI belongs in command args,
 console output, screenshots, Git or chat. Do not enable transcripts.
 
@@ -23,6 +23,47 @@ username must match the staging ref. Actual connectivity/CA acceptance is not pr
 offline. Existing CA must be independently trusted for this hostname; stop on TLS
 errors, do not switch to require/prefer or disable verification.
 
+## Trusted executable: credential-free OFFLINE preflight
+
+Confirmed Windows observations: the old runner's `psql` PATH lookup produced ENOENT
+with and without SystemRoot; the absolute official executable launched successfully.
+This confirms executable resolution failure in that diagnostic. The historical generic
+FAILED/BLOCKED output alone cannot prove how far that earlier integration attempt got.
+SystemRoot was not shown to cause that ENOENT; it remains an explicitly required
+Windows process prerequisite, not a reason to inherit the entire ambient environment.
+
+The runner now requires `STAGING_PSQL_PATH`. The reviewed Windows location is:
+
+```dotenv
+STAGING_PSQL_PATH='C:\Program Files\PostgreSQL\17\bin\psql.exe'
+```
+
+Only that installation location (case insensitive), or Linux `/usr/bin/psql` and
+`/usr/lib/postgresql/17/bin/psql`, is accepted. Realpath must stay in the reviewed
+locations; the packaged Linux `/usr/share/postgresql-common/pg_wrapper` is supported.
+Relative/UNC/device/temp paths, shell scripts selected by env, arbitrary PATH lookup
+and other installation locations fail closed. A different installation needs review.
+The file must exist and be regular. Operator must trust the official installation
+and its filesystem ACLs; location/version validation is not Authenticode/signature
+verification and cannot protect against an administrator replacing a trusted binary.
+
+Run from the updated repository, without a private config file or credentials:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$psqlPath = 'C:\Program Files\PostgreSQL\17\bin\psql.exe'
+node --experimental-transform-types src/test/security/pr01/integration-runner.ts --preflight-executable "$psqlPath"
+if ($LASTEXITCODE -ne 0) { throw 'Executable preflight failed. Stop.' }
+```
+
+This mode reads no SQL/config artifacts and only runs `--version` with a 5-second
+limit. It cannot enter integration attempts. It validates major17, not an exact
+minor version. Windows SystemRoot must be an existing canonical drive-local Windows
+directory. Only SystemRoot/WINDIR and a constructed trusted PATH are passed;
+ambient PGOPTIONS/PGHOSTADDR/PGSERVICE/OPENSSL_CONF/NODE_OPTIONS are not inherited.
+No shell is used and child cwd is the approved executable directory. A future
+integration still uses verify-full, the reviewed CA and the unchanged endpoint.
+
 ## Configure the existing private env file (offline)
 
 Use the private, access-restricted env file already prepared in TASK09A.6B, outside
@@ -37,12 +78,13 @@ contains placeholders only, not usable credentials.
 ```powershell
 $ErrorActionPreference = 'Stop'
 node --version
-psql --version
+# Do not use bare psql; run the executable-only preflight above first.
 $pr01EnvFile = Read-Host 'Absolute path to existing private PR01 env file'
 if (-not (Test-Path -LiteralPath $pr01EnvFile -PathType Leaf)) { throw 'Missing private config.' }
 $pr01CA = 'C:\Users\hai.postgresql\supabase-staging-ca.crt'
 if (-not (Test-Path -LiteralPath $pr01CA -PathType Leaf)) { throw 'Missing trusted CA.' }
 $updates = [ordered]@{
+    STAGING_PSQL_PATH = "'C:\Program Files\PostgreSQL\17\bin\psql.exe'"
     STAGING_DB_CONNECTION_MODE = 'session-pooler'
     STAGING_DB_HOST = 'aws-0-ap-southeast-2.pooler.supabase.com'
     STAGING_DB_PORT = '5432'
@@ -115,6 +157,7 @@ try {
 @'
 import { readFileSync, existsSync } from 'node:fs';
 import { validateIntegrationConfig } from './src/test/security/pr01/integration-runner.ts';
+import { preparePsql } from './src/test/security/pr01/psql-runtime.ts';
 try {
   const config = validateIntegrationConfig(
     readFileSync(process.argv[2], 'utf8'),
@@ -126,6 +169,7 @@ try {
     }
   );
   if (!existsSync(config.rootCertificate)) throw new Error();
+  preparePsql(config.psqlPath); // Local --version only, never SQL or a connection.
   console.log('PASS: full runner configuration validated OFFLINE; no connection made.');
 } catch {
   console.error('BLOCKED: offline runner configuration rejected.');
@@ -160,3 +204,80 @@ PGSERVICE or PGHOSTADDR. Session Pooler supports the transaction-local role/clai
 used here; actual deployment compatibility is UNRUN. This is SQL actor testing,
 not real Auth login, API/E2E coverage or complete network isolation. There is no
 fallback to production, transaction mode, direct mode or weaker TLS.
+
+## Safe failure diagnostics and retry gate
+
+Failures emit one fixed prefix `PR01 FAILED/BLOCKED` and a JSON object containing
+only stage/category, phase, actor/suite from fixed lists, attempt (0..12) and validated
+receipt count (0..12). No exception message, raw stdout/stderr, SQL rows, URI, executable
+path, credentials or environment objects are logged. Unexpected exceptions default
+to CONFIG_VALIDATION/REJECTED. These diagnostics do not turn any failure into PASS.
+
+| Stage | Meaning / next safe action |
+| --- | --- |
+| CONFIG_VALIDATION | Configuration, trusted installation, version or Windows prerequisites rejected; inspect locally |
+| EXECUTABLE_NOT_FOUND | Trusted executable could not be inspected; verify installation locally |
+| PROCESS_SPAWN | Process could not start or another process-level failure occurred; use credential-free preflight |
+| PROCESS_TIMEOUT | Local version check (5s) or integration process (30s) timed out; stop, do not retry |
+| CONNECTION_OR_SQL_FAILURE | Process exited nonzero; could be TLS/auth/connection, SQL, or client failure; no automatic classification as an RLS bug |
+| RECEIPT_VALIDATION | Process returned, but strict completion evidence failed; do not filter output or relax evidence |
+| RUN_COMPLETION | Full 6x2 receipt set rejected; no passing security claim |
+
+`phase=OFFLINE_PREFLIGHT` means no integration subprocess was started. Its process
+failure may be the local `--version` check. `phase=INTEGRATION` means an attempt was
+prepared; spawn failure does not prove a connection. Connection/SQL failure and
+receipt failure mean a connection may have occurred. `validated` counts accepted
+receipts only, not all server work. The runner never retries or advances after a
+failure. Every attempt retains BEGIN/SET LOCAL ROLE/ROLLBACK. On failure it relies on
+transaction abort/disconnect; timeout cleanup on the remote pooler cannot be proven
+from this local log. Do not assume a connection loss means no SQL ran. Keep staging
+isolated until any separately approved inspection is complete.
+
+Share only this fixed diagnostic record after reviewing it. Never enable raw exception
+logging or send console history, config contents, password or raw database errors.
+Before any future attempt: review the updated code, rerun offline checks, recreate the
+deleted private config using hidden prompts and restricted ACLs, verify staging state,
+isolation/backup and all three hashes, then obtain separate explicit retry approval.
+Approval of this code change is NOT approval of another database connection.
+
+## Transfer uncommitted reviewed changes without GitHub
+
+A Git bundle contains committed objects only; the old bundle still ends at fb71f76.
+For this uncommitted update use the separately exported `pr01-windows-diagnostics.patch`
+and its SHA-256 reported in the review response. The patch includes exactly seven
+runner/test/template/guide files, not credentials, SQL artifacts or AGENTS.md.
+Download it using Save as in a supported Codex client. Use the existing NEW
+screenshot-perfect clone, never cuubuoitoi / nhaiiz/ten-app.
+
+```powershell
+# Run inside the screenshot-perfect clone at the original reviewed commit.
+$ErrorActionPreference = 'Stop'
+$patch = Join-Path $env:USERPROFILE 'Downloads\pr01-windows-diagnostics.patch'
+$expectedPatchHash = Read-Host 'Paste the reviewed PATCH SHA-256 from the Codex report'
+if ((Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expectedPatchHash) {
+    throw 'Patch hash mismatch. Stop.'
+}
+$branch = git branch --show-current
+if ($LASTEXITCODE -ne 0 -or $branch -cne 'chore/pr01-staging-test-setup') { throw 'Wrong branch.' }
+$head = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $head -cne 'fb71f761d150679ae9fb0c9d0aaa589a246b1303') { throw 'Wrong base.' }
+$dirty = git status --porcelain
+if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Worktree is not clean. Preserve work and stop.' }
+git -c core.autocrlf=false apply --check "$patch"
+if ($LASTEXITCODE -ne 0) { throw 'Patch check failed. Do not force.' }
+git -c core.autocrlf=false apply "$patch"
+if ($LASTEXITCODE -ne 0) { throw 'Patch application failed. Stop.' }
+git diff --check
+if ($LASTEXITCODE -ne 0) { throw 'Whitespace check failed.' }
+npm run typecheck
+if ($LASTEXITCODE -ne 0) { throw 'Typecheck failed.' }
+npm test
+if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed.' }
+git status --short
+```
+
+Recheck the three SQL hashes with the earlier hash block, then run only the executable
+preflight. No commit, push, SQL or integration command is included in this transfer.
+If apply fails, stop; do not reset/clean or overwrite existing work. To back out before
+other edits, the same patch can be checked/applied with `git apply --reverse` after
+review; this is not a database rollback. Do not restore the old runner and retry.

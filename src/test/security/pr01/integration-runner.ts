@@ -2,9 +2,9 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { validateStagingFiles } from '../staging-preflight.ts';
+import { preparePsql, callPsql, localRuntime, RunnerFailure, diagnostic, type Runtime, type Progress, type PreparedPsql } from './psql-runtime.ts';
 
 export const actors = ['anon', 'customer-a', 'customer-b', 'store-owner-attempt', 'store-staff-attempt', 'self-promoted-admin-attempt'] as const;
 export type Actor = typeof actors[number];
@@ -14,6 +14,7 @@ export const suites = {
   rls: { id: 'pr01-rls-v2', count: 13, sha256: 'c523ae80abe6007f3a3b5eb52cca02c31d2cf5c6662a1fab837b97cf21b652e8' },
 } as const;
 export interface IntegrationConfig {
+  readonly psqlPath: string;
   readonly host: string;
   readonly port: '5432';
   readonly database: 'postgres';
@@ -75,12 +76,12 @@ export function validateIntegrationConfig(envText: string, policy: unknown, migr
   } else return reject();
   if (values['STAGING_PR01_TESTS_APPROVED'] !== 'yes'
       || values['STAGING_PR01_MIGRATION_SHA256'] !== sha256(migrationText)
-      || !values['STAGING_DB_PASSWORD'] || !values['STAGING_DB_SSLROOTCERT']) return reject();
+      || !values['STAGING_DB_PASSWORD'] || !values['STAGING_DB_SSLROOTCERT'] || !values['STAGING_PSQL_PATH']) return reject();
   for (const suite of ['acl', 'rls'] as const) {
     if (typeof artifacts[suite] !== 'string' || sha256(artifacts[suite]) !== suites[suite].sha256
         || values[`STAGING_PR01_${suite.toUpperCase()}_SHA256`] !== suites[suite].sha256) return reject();
   }
-  return Object.freeze({ host: host ?? reject(), port, database, username, password: values['STAGING_DB_PASSWORD'], rootCertificate: values['STAGING_DB_SSLROOTCERT'] });
+  return Object.freeze({ psqlPath: values['STAGING_PSQL_PATH'], host: host ?? reject(), port, database, username, password: values['STAGING_DB_PASSWORD'], rootCertificate: values['STAGING_DB_SSLROOTCERT'] });
 }
 export function actorBatch(actor: Actor, assertions: string, runId: string = randomUUID()): string {
   const identity = actorIdentity(actor);
@@ -112,9 +113,42 @@ export function validateRunCompletion(receipts: readonly Receipt[]): void {
       || !expected.every(key => keys.includes(key))
       || new Set(receipts.map(r => r.runId)).size !== expected.length) return reject();
 }
-function main(): void {
+/** Uses only an already validated config/preflight; exported for mock-only process tests. */
+export function executeAttempts(config: IntegrationConfig, artifacts: Readonly<Record<Suite, string>>,
+    prepared: PreparedPsql, progress: Progress, runtime: Runtime = localRuntime): void {
+  const receipts: Receipt[] = [];
+  progress.phase = 'INTEGRATION';
+  for (const actor of actors) {
+    for (const suite of ['acl', 'rls'] as const) {
+      progress.actor = actor; progress.suite = suite; progress.attempt++;
+      const runId = randomUUID();
+      const batch = suite === 'acl' ? actorBatch(actor, artifacts[suite], runId) : rlsBatch(actor, artifacts[suite], runId);
+      const result = callPsql(prepared, [
+        '-X', '--no-password', '--set=ON_ERROR_STOP=1', '--quiet', '--tuples-only', '--no-align',
+        '--host', config.host, '--port', config.port, '--dbname', config.database, '--username', config.username,
+      ], runtime, batch, {
+        PGPASSWORD: config.password, PGSSLMODE: 'verify-full',
+        PGSSLROOTCERT: config.rootCertificate, PGCONNECT_TIMEOUT: '10',
+      });
+      try { receipts.push(validateCompletion(result, actor, suite, runId)); }
+      catch { throw new RunnerFailure('RECEIPT_VALIDATION', 'INVALID_RECEIPT'); }
+      progress.validated = receipts.length;
+    }
+  }
+  try { validateRunCompletion(receipts); }
+  catch { throw new RunnerFailure('RUN_COMPLETION', 'INCOMPLETE_RUN'); }
+}
+export function main(args: readonly string[] = process.argv.slice(2)): void {
+  const progress: Progress = { phase: 'OFFLINE_PREFLIGHT', actor: null, suite: null, attempt: 0, validated: 0 };
   try {
-    const [envFile, ...extra] = process.argv.slice(2);
+    // Executable-only mode reads no credentials/policy/SQL and cannot call attempts.
+    if (args[0] === '--preflight-executable') {
+      if (args.length !== 2 || !args[1]) return reject();
+      preparePsql(args[1]);
+      console.log('PASS: trusted PostgreSQL 17 executable validated OFFLINE; no connection made.');
+      return;
+    }
+    const [envFile, ...extra] = args;
     if (!envFile || extra.length) return reject();
     const migration = readFileSync(new URL('../../../../supabase/migrations/20261116000100_pr01_legacy_access_containment.sql', import.meta.url), 'utf8');
     const policy = JSON.parse(readFileSync(new URL('../../../../supabase/staging/readiness/approved-target.json', import.meta.url), 'utf8'));
@@ -124,29 +158,11 @@ function main(): void {
     };
     const config = validateIntegrationConfig(readFileSync(envFile, 'utf8'), policy, migration, artifacts);
     if (!existsSync(config.rootCertificate)) return reject();
-    const receipts: Receipt[] = [];
-    for (const actor of actors) {
-      for (const suite of ['acl', 'rls'] as const) {
-        const runId = randomUUID();
-        const batch = suite === 'acl' ? actorBatch(actor, artifacts[suite], runId) : rlsBatch(actor, artifacts[suite], runId);
-        const result = execFileSync('psql', [
-          '-X', '--no-password', '--set=ON_ERROR_STOP=1', '--quiet', '--tuples-only', '--no-align',
-          '--host', config.host, '--port', config.port, '--dbname', config.database, '--username', config.username,
-        ], {
-          input: batch, encoding: 'utf8', timeout: 30000, stdio: ['pipe', 'pipe', 'pipe'],
-          env: {
-            PATH: process.env['PATH'] ?? '/usr/bin:/bin', PGPASSWORD: config.password,
-            PGSSLMODE: 'verify-full', PGSSLROOTCERT: config.rootCertificate, PGCONNECT_TIMEOUT: '10',
-          },
-        });
-        // Nonzero psql exit/SQL error throws before any completion is accepted.
-        receipts.push(validateCompletion(result, actor, suite, runId));
-      }
-    }
-    validateRunCompletion(receipts);
+    const prepared = preparePsql(config.psqlPath);
+    executeAttempts(config, artifacts, prepared, progress);
     console.log('PASS: all 6 actors completed both hash-approved suites (12 rollback-only attempts).');
-  } catch {
-    console.error('PR01 INTEGRATION FAILED OR BLOCKED. No passing security claim; inspect sanitized staging diagnostics through the approved operator flow.');
+  } catch (error) {
+    console.error(diagnostic(error, progress));
     process.exitCode = 1;
   }
 }

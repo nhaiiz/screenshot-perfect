@@ -11,7 +11,7 @@ const artifacts = {
 };
 const hash = createHash('sha256').update(migration).digest('hex');
 const policy = { productionProjectRefs: [prod], approvedTargets: [{ environment: 'staging', origin: `https://${ref}.supabase.co`, projectRef: ref }] };
-const env = `VITE_APP_ENV=staging\nVITE_SUPABASE_URL=https://${ref}.supabase.co\nVITE_SUPABASE_PROJECT_REF=${ref}\nVITE_SUPABASE_ANON_KEY=sb_publishable_${'x'.repeat(24)}\nSTAGING_PR01_TESTS_APPROVED=yes\nSTAGING_PR01_MIGRATION_SHA256=${hash}\nSTAGING_PR01_ACL_SHA256=${suites.acl.sha256}\nSTAGING_PR01_RLS_SHA256=${suites.rls.sha256}\nSTAGING_DB_HOST=db.${ref}.supabase.co\nSTAGING_DB_PASSWORD=synthetic-only-not-real\nSTAGING_DB_SSLROOTCERT=/synthetic/ca.pem\n`;
+const env = `VITE_APP_ENV=staging\nVITE_SUPABASE_URL=https://${ref}.supabase.co\nVITE_SUPABASE_PROJECT_REF=${ref}\nVITE_SUPABASE_ANON_KEY=sb_publishable_${'x'.repeat(24)}\nSTAGING_PR01_TESTS_APPROVED=yes\nSTAGING_PR01_MIGRATION_SHA256=${hash}\nSTAGING_PR01_ACL_SHA256=${suites.acl.sha256}\nSTAGING_PR01_RLS_SHA256=${suites.rls.sha256}\nSTAGING_DB_HOST=db.${ref}.supabase.co\nSTAGING_PSQL_PATH=/usr/lib/postgresql/17/bin/psql\nSTAGING_DB_PASSWORD=synthetic-only-not-real\nSTAGING_DB_SSLROOTCERT=/synthetic/ca.pem\n`;
 afterEach(() => vi.unstubAllGlobals());
 describe('PR01 integration safety (offline)', () => {
   it('accepts only explicitly approved staging DB bound to artifact hash', () => {
@@ -25,6 +25,7 @@ describe('PR01 integration safety (offline)', () => {
     ['artifact mismatch', hash, '0'.repeat(64)],
     ['no TLS root', 'STAGING_DB_SSLROOTCERT=/synthetic/ca.pem', 'STAGING_DB_SSLROOTCERT='],
     ['no password', 'STAGING_DB_PASSWORD=synthetic-only-not-real', 'STAGING_DB_PASSWORD='],
+    ['no executable path', 'STAGING_PSQL_PATH=/usr/lib/postgresql/17/bin/psql', 'STAGING_PSQL_PATH='],
     ['production label', 'VITE_APP_ENV=staging', 'VITE_APP_ENV=production'],
   ])('rejects %s before spawning a DB process', (_name, from, to) => {
     expect(() => validateIntegrationConfig(env.replace(from,to), policy, migration, artifacts)).toThrow();

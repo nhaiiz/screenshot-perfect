@@ -60,7 +60,7 @@ RLS stays enabled, no policies permit normal client access to underlying tables.
 
 ## SQL integration runner — explicit opt-in, NOT run by npm test
 
-Requires Node24, psql (operator-installed), a verified provider root CA file, separate
+Requires Node24, a trusted absolute STAGING_PSQL_PATH to an operator-installed psql17, a verified provider root CA file, separate
 staging credentials in ignored local file, approved-target.json and migration hash.
 No dependencies installed, no project created, no connection made in implementation.
 Copy `.env.example` here to `.env.pr01.local` and supply values through approved
@@ -87,6 +87,10 @@ username postgres.hcwojuuunylyevedibsw in Supabase Connect for cuubuatoi-staging
 Port 6543 / transaction-pooler, missing session fields, lookalike hosts, other project
 usernames and unregistered endpoints fail closed. There is no automatic fallback.
 See windows-session-pooler.md for configuration and offline preflight commands.
+The runner first checks the trusted regular executable/realpath and local --version (major17).
+No PATH search or shell is used. See windows-session-pooler.md for executable-only
+offline preflight, fixed diagnostics and patch transfer. Windows explicitly requires
+a canonical SystemRoot; only constructed trusted process paths are passed.
 psql uses verify-full/root CA, no startup rc, no interactive password and a minimal
 environment (no ambient PGOPTIONS/PGSERVICE/PGHOSTADDR). Missing configuration fails
 before DB process creation; script never applies migration/seed or creates actors.
@@ -127,6 +131,7 @@ potentially disruptive attempts: no concurrent app/writers; never run on product
 This is NOT a claim of network isolation: no browser interception, OS firewall,
 HTTP/WS or SSR isolation is implemented. Runner's only intended network destination
 is the reviewed direct or Session Pooler staging endpoint; egress controls remain operator responsibility.
+Fixed allowlisted stage/category/attempt/validated diagnostics replace the generic error.
 Raw psql errors/rows/passwords are not emitted; failed runs are FAIL/BLOCKED, not
 passed/skipped. No default auto-skip conceals failed preflight. Real Auth/API/E2E
 coverage requires separate approved provisioning and endpoint work.
