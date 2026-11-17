@@ -1,4 +1,22 @@
-# PR01 — staging-only legacy access containment (NOT APPLIED)
+# PR01 — staging-only legacy access containment (APPLIED TO STAGING)
+
+> **Status update — 2026-11-17**
+>
+> The reviewed PR01 containment migration has already been
+> applied to Supabase Staging `hcwojuuunylyevedibsw`.
+>
+> Staging integration: 12/12 PASS.
+> RLS, ACL and data integrity post-checks: PASS.
+>
+> Earlier preparation and execution instructions below
+> are historical documentation, NOT authorization to rerun
+> the migration or integration tests.
+>
+> Production deployment is NOT approved.
+> GitHub PR01 remains Draft and must NOT be merged yet.
+>
+> See `docs/PR01-staging-security-closure.md` for the
+> evidence, limitations and outstanding release gates.
 
 ## Scope / evidence
 
