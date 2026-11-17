@@ -217,11 +217,39 @@ to CONFIG_VALIDATION/REJECTED. These diagnostics do not turn any failure into PA
 | --- | --- |
 | CONFIG_VALIDATION | Configuration, trusted installation, version or Windows prerequisites rejected; inspect locally |
 | EXECUTABLE_NOT_FOUND | Trusted executable could not be inspected; verify installation locally |
-| PROCESS_SPAWN | Process could not start or another process-level failure occurred; use credential-free preflight |
+| PROCESS_SPAWN | Spawn/other process failure, or OUTPUT_LIMIT if identified; stop without retry |
 | PROCESS_TIMEOUT | Local version check (5s) or integration process (30s) timed out; stop, do not retry |
-| CONNECTION_OR_SQL_FAILURE | Process exited nonzero; could be TLS/auth/connection, SQL, or client failure; no automatic classification as an RLS bug |
+| CONNECTION_OR_SQL_FAILURE | Exception with numeric process status; see fixed category mapping below, never assume an RLS bug |
 | RECEIPT_VALIDATION | Process returned, but strict completion evidence failed; do not filter output or relax evidence |
 | RUN_COMPLETION | Full 6x2 receipt set rejected; no passing security claim |
+
+TASK09A.14H maps numeric psql exit statuses to fixed categories only:
+
+| Internal status (never logged) | Diagnostic category | Interpretation |
+| --- | --- | --- |
+| 1 | PSQL_CLIENT_FAILURE | Client fatal error; underlying cause remains unknown |
+| 2 | PSQL_CONNECTION_FAILURE | Connection/startup/lost connection; may occur after SQL ran, not proof of TLS or password failure |
+| 3 | PSQL_SCRIPT_FAILURE | Script error with ON_ERROR_STOP; may be setup SQL or an assertion, not a specific failed check |
+| Any other numeric value | PSQL_EXIT_OTHER | Unknown process exit; never treated as success |
+
+An independently identified timeout, output limit (ENOBUFS or
+ERR_CHILD_PROCESS_STDIO_MAXBUFFER), or spawn error takes precedence over this mapping.
+Output limits use PROCESS_SPAWN/OUTPUT_LIMIT; process time/buffer limits are unchanged.
+Unknown errors remain fail-closed. The exception and numeric status are discarded;
+only the fixed category is retained. No raw stdout/stderr, SQLSTATE, exception message,
+SQL, environment or credentials are printed. No SQL artifacts or connection controls
+change. Status3 does not identify which assertion failed; status2 does not prove
+that the server never executed SQL. Old PROCESS_EXIT records cannot be reclassified
+retrospectively because their numeric statuses were not retained.
+
+This update is not an integration retry approval. First apply/review the minimal
+`pr01-exit-status-diagnostics.patch` and verify its separate manifest/preimage hashes;
+then run typecheck, unit tests and git diff --check offline. The Windows commit
+7e1607b is not available in cloud: matching reviewed source bytes, not assuming
+matching commit IDs, establishes the patch preimage. Do not reapply the older 12B
+or 12D patches. There is no automatic retry or new connection in patch application.
+Before any future execution, separately approve the exact staging attempt and
+reconfirm target, CA, artifact hashes, isolation and backup. Never enable raw logging.
 
 `phase=OFFLINE_PREFLIGHT` means no integration subprocess was started. Its process
 failure may be the local `--version` check. `phase=INTEGRATION` means an attempt was

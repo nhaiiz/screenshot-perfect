@@ -7,7 +7,8 @@ export const stages = ['CONFIG_VALIDATION', 'EXECUTABLE_NOT_FOUND', 'PROCESS_SPA
   'CONNECTION_OR_SQL_FAILURE', 'RECEIPT_VALIDATION', 'RUN_COMPLETION'] as const;
 export type Stage = typeof stages[number];
 const categories = ['REJECTED', 'NOT_FOUND', 'INVALID_EXECUTABLE', 'VERSION_MISMATCH',
-  'WINDOWS_ENV_MISSING', 'SPAWN_FAILED', 'TIMED_OUT', 'PROCESS_EXIT', 'INVALID_RECEIPT', 'INCOMPLETE_RUN'] as const;
+  'WINDOWS_ENV_MISSING', 'SPAWN_FAILED', 'TIMED_OUT', 'OUTPUT_LIMIT', 'PSQL_CLIENT_FAILURE',
+  'PSQL_CONNECTION_FAILURE', 'PSQL_SCRIPT_FAILURE', 'PSQL_EXIT_OTHER', 'INVALID_RECEIPT', 'INCOMPLETE_RUN'] as const;
 export type Category = typeof categories[number];
 export class RunnerFailure extends Error {
   constructor(readonly stage: Stage, readonly category: Category) { super('PR01 operation blocked.'); }
@@ -67,7 +68,18 @@ export function callPsql(prepared: PreparedPsql, args: readonly string[], runtim
     // Read only fixed classification fields; discard message/stdout/stderr/args/env.
     const fields = error && typeof error === 'object' ? error as { code?: unknown; status?: unknown } : {};
     if (fields.code === 'ETIMEDOUT') throw new RunnerFailure('PROCESS_TIMEOUT', 'TIMED_OUT');
-    if (typeof fields.status === 'number') throw new RunnerFailure('CONNECTION_OR_SQL_FAILURE', 'PROCESS_EXIT');
+    if (fields.code === 'ENOBUFS' || fields.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+      throw new RunnerFailure('PROCESS_SPAWN', 'OUTPUT_LIMIT');
+    }
+    if (fields.code === 'ENOENT' || fields.code === 'EACCES' || fields.code === 'EPERM' || fields.code === 'ENOEXEC') {
+      throw new RunnerFailure('PROCESS_SPAWN', 'SPAWN_FAILED');
+    }
+    if (typeof fields.status === 'number') {
+      const category = fields.status === 1 ? 'PSQL_CLIENT_FAILURE'
+        : fields.status === 2 ? 'PSQL_CONNECTION_FAILURE'
+        : fields.status === 3 ? 'PSQL_SCRIPT_FAILURE' : 'PSQL_EXIT_OTHER';
+      throw new RunnerFailure('CONNECTION_OR_SQL_FAILURE', category);
+    }
     throw new RunnerFailure('PROCESS_SPAWN', 'SPAWN_FAILED');
   }
 }

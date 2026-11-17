@@ -156,20 +156,48 @@ function completion(input: string): string {
   return JSON.stringify({suite:suites[suite].id,actor,role:claims.role,sub:claims.sub??null,run_id:run,assertions:suites[suite].count,status:'passed'});
 }
 describe('fail-closed orchestration and sanitized diagnostics', () => {
-  it.each([
-    [{code:'ENOENT'},'PROCESS_SPAWN','SPAWN_FAILED'],
-    [{code:'EACCES'},'PROCESS_SPAWN','SPAWN_FAILED'],
-    [{code:'ETIMEDOUT',status:null},'PROCESS_TIMEOUT','TIMED_OUT'],
-    [{status:2},'CONNECTION_OR_SQL_FAILURE','PROCESS_EXIT'],
-    [{status:3},'CONNECTION_OR_SQL_FAILURE','PROCESS_EXIT'],
-  ])('classifies process failure %# without retry or leaking exception content', (fields,stage,category) => {
-    const rt=runtime(); const prepared=preparePsql(exe,rt); const state=progress();
-    const error=Object.assign(new Error('SYNTHETIC_SECRET_MESSAGE'),fields,{stdout:'SYNTHETIC_SECRET_STDOUT',stderr:'SYNTHETIC_SECRET_STDERR'});
-    rt.execute=vi.fn(()=>{throw error;});
-    expectedFailure(()=>executeAttempts(config,artifacts,prepared,state,rt),stage,category);
-    expect(rt.execute).toHaveBeenCalledTimes(1);
-    expect(state).toEqual({phase:'INTEGRATION',actor:'anon',suite:'acl',attempt:1,validated:0});
-    expect(diagnostic(error,state)).not.toMatch(/SYNTHETIC_SECRET/);
+  describe.each(['win32','linux'] as const)('fixed process diagnostics on mocked %s', platform => {
+    it.each([
+      [{code:'ENOENT',status:3},'PROCESS_SPAWN','SPAWN_FAILED'],
+      [{code:'EACCES',status:2},'PROCESS_SPAWN','SPAWN_FAILED'],
+      [{code:'EPERM',status:1},'PROCESS_SPAWN','SPAWN_FAILED'],
+      [{code:'ENOEXEC',status:3},'PROCESS_SPAWN','SPAWN_FAILED'],
+      [{code:'ETIMEDOUT',status:3},'PROCESS_TIMEOUT','TIMED_OUT'],
+      [{code:'ENOBUFS',status:3},'PROCESS_SPAWN','OUTPUT_LIMIT'],
+      [{code:'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',status:2},'PROCESS_SPAWN','OUTPUT_LIMIT'],
+      [{status:1},'CONNECTION_OR_SQL_FAILURE','PSQL_CLIENT_FAILURE'],
+      [{status:2},'CONNECTION_OR_SQL_FAILURE','PSQL_CONNECTION_FAILURE'],
+      [{status:3},'CONNECTION_OR_SQL_FAILURE','PSQL_SCRIPT_FAILURE'],
+      [{status:0},'CONNECTION_OR_SQL_FAILURE','PSQL_EXIT_OTHER'],
+      [{status:9},'CONNECTION_OR_SQL_FAILURE','PSQL_EXIT_OTHER'],
+      [{status:-1073741515},'CONNECTION_OR_SQL_FAILURE','PSQL_EXIT_OTHER'],
+      [{status:NaN},'CONNECTION_OR_SQL_FAILURE','PSQL_EXIT_OTHER'],
+      [{status:Infinity},'CONNECTION_OR_SQL_FAILURE','PSQL_EXIT_OTHER'],
+      [{status:'2',code:'SYNTHETIC_SECRET_CODE'},'PROCESS_SPAWN','SPAWN_FAILED'],
+      [{status:null},'PROCESS_SPAWN','SPAWN_FAILED'],
+    ])('classifies failure %# with redaction and no retry', (fields,stage,category) => {
+      const rt=runtime(platform);
+      const prepared=preparePsql(platform==='win32'?exe:'/usr/lib/postgresql/17/bin/psql',rt);
+      const state=progress();
+      const error=Object.assign(new Error('SYNTHETIC_SECRET_MESSAGE'),fields,{
+        stdout:'SYNTHETIC_SECRET_STDOUT',stderr:'SYNTHETIC_SECRET_STDERR',
+        env:{PGPASSWORD:config.password},connection:'postgresql://SYNTHETIC_SECRET_URI',
+      });
+      rt.execute=vi.fn(()=>{throw error;});
+      let failure: unknown;
+      try { executeAttempts(config,artifacts,prepared,state,rt); } catch (caught) { failure=caught; }
+      expect(failure).toBeInstanceOf(RunnerFailure);
+      expect(failure).toMatchObject({stage,category});
+      expect(rt.execute).toHaveBeenCalledTimes(1);
+      expect(state).toEqual({phase:'INTEGRATION',actor:'anon',suite:'acl',attempt:1,validated:0});
+      const output=diagnostic(failure,state);
+      expect(output).not.toMatch(/SYNTHETIC|postgresql:\/\/|PGPASSWORD|stdout|stderr/);
+      // Exact keys guarantee raw numeric status and exception fields are absent.
+      expect(JSON.parse(output.slice('PR01 FAILED/BLOCKED '.length))).toEqual({
+        stage,category,phase:'INTEGRATION',actor:'anon',suite:'acl',attempt:1,validated:0,
+      });
+      expect(execFileSync).not.toHaveBeenCalled();
+    });
   });
   it('fails the version subprocess before any attempt and never uses real processes', () => {
     const rt=runtime(); rt.execute=vi.fn(()=>{throw {code:'ENOENT'};});
@@ -189,7 +217,7 @@ describe('fail-closed orchestration and sanitized diagnostics', () => {
       if (state.attempt===3) throw {status:3};
       return completion(String(options.input));
     });
-    expectedFailure(()=>executeAttempts(config,artifacts,prepared,state,rt),'CONNECTION_OR_SQL_FAILURE','PROCESS_EXIT');
+    expectedFailure(()=>executeAttempts(config,artifacts,prepared,state,rt),'CONNECTION_OR_SQL_FAILURE','PSQL_SCRIPT_FAILURE');
     expect(rt.execute).toHaveBeenCalledTimes(3);
     expect(state).toEqual({phase:'INTEGRATION',actor:'customer-a',suite:'acl',attempt:3,validated:2});
   });
