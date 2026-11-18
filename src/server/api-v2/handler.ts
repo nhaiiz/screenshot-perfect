@@ -1,0 +1,165 @@
+import { z } from "zod";
+import { createAuthAdapter } from "./auth";
+import { getCatalog } from "./catalog";
+import { validateConfig, type ServerEnvironment } from "./config";
+import { ApiError, errorResponse, jsonResponse } from "./errors";
+import {
+  clearSession,
+  cookies,
+  csrfCookie,
+  csrfValue,
+  CSRF_COOKIE,
+  randomCsrf,
+  readSession,
+  SESSION_COOKIE,
+  setSession,
+  verifyMutation,
+} from "./session";
+import { PayloadLimitError, readJson, type Transport } from "./transport";
+
+const endpoints = new Map([
+  ["/api/v2/auth/login", "POST"],
+  ["/api/v2/auth/logout", "POST"],
+  ["/api/v2/auth/session", "GET"],
+  ["/api/v2/catalog/stores", "GET"],
+  ["/api/v2/catalog/bags", "GET"],
+]);
+const credentials = z
+  .object({ email: z.string().email().max(254), password: z.string().min(1).max(128) })
+  .strict();
+const LOGIN_BODY_LIMIT_BYTES = 4096;
+const LOGIN_BODY_DEADLINE_MS = 8_000;
+
+async function loginBody(request: Request) {
+  const rejectBody = (error: ApiError): never => {
+    void request.body?.cancel().catch(() => undefined);
+    throw error;
+  };
+  if (request.signal.aborted) rejectBody(new ApiError(400, "REQUEST_ABORTED"));
+  if (
+    request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json"
+  )
+    rejectBody(new ApiError(400, "BAD_REQUEST"));
+  if (Number(request.headers.get("content-length") ?? "0") > LOGIN_BODY_LIMIT_BYTES)
+    rejectBody(new ApiError(413, "PAYLOAD_TOO_LARGE"));
+
+  const deadline = new AbortController();
+  const signal = AbortSignal.any([request.signal, deadline.signal]);
+  const timeout = setTimeout(() => deadline.abort(), LOGIN_BODY_DEADLINE_MS);
+  try {
+    const data = await readJson(request, LOGIN_BODY_LIMIT_BYTES, signal);
+    signal.throwIfAborted();
+    return credentials.parse(data);
+  } catch (error) {
+    if (deadline.signal.aborted) throw new ApiError(408, "REQUEST_TIMEOUT");
+    if (request.signal.aborted) throw new ApiError(400, "REQUEST_ABORTED");
+    if (error instanceof PayloadLimitError) throw new ApiError(413, "PAYLOAD_TOO_LARGE");
+    throw new ApiError(400, "BAD_REQUEST");
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export interface HandlerDependencies {
+  readonly environment: ServerEnvironment;
+  readonly transport: Transport;
+  readonly now?: () => number;
+}
+
+/** No ambient env/network reads: tests supply dependencies, runtime supplies them per request. */
+export async function handleApiRequest(
+  request: Request,
+  deps: HandlerDependencies,
+): Promise<Response> {
+  try {
+    const url = new URL(request.url);
+    const method = endpoints.get(url.pathname);
+    if (!method) throw new ApiError(404, "NOT_FOUND");
+    if (request.method !== method) {
+      const response = errorResponse(new ApiError(405, "METHOD_NOT_ALLOWED"));
+      response.headers.set("Allow", method);
+      return response;
+    }
+    const config = validateConfig(deps.environment);
+    if (url.origin !== config.appOrigin) throw new ApiError(403, "FORBIDDEN");
+    if (url.pathname.startsWith("/api/v2/catalog/")) {
+      const kind = url.pathname.endsWith("/stores") ? "stores" : "bags";
+      return jsonResponse(
+        await getCatalog(kind, url.searchParams, config, deps.transport, request.signal),
+      );
+    }
+    if (url.search) throw new ApiError(400, "BAD_REQUEST");
+    const jar = cookies(request);
+    const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
+    const auth = createAuthAdapter(config, deps.transport, now, request.signal);
+    if (request.method === "POST") verifyMutation(request, config, jar);
+    else {
+      const origin = request.headers.get("origin");
+      const site = request.headers.get("sec-fetch-site");
+      if (
+        (origin !== null && origin !== config.appOrigin) ||
+        (site !== null && !["same-origin", "none"].includes(site))
+      ) {
+        throw new ApiError(403, "FORBIDDEN");
+      }
+    }
+    if (url.pathname.endsWith("/login")) {
+      const body = await loginBody(request);
+      if (request.signal.aborted) throw new ApiError(400, "REQUEST_ABORTED");
+      const session = await auth.login(body.email, body.password);
+      const csrfToken = randomCsrf();
+      const response = jsonResponse({
+        authenticated: true,
+        user: session.user,
+        capabilities: [],
+        expiresAt: new Date(session.expiresAt * 1000).toISOString(),
+        csrfToken,
+      });
+      await setSession(response, config, session, now());
+      csrfCookie(response, csrfToken);
+      return response;
+    }
+    if (url.pathname.endsWith("/logout")) {
+      if (request.body !== null) throw new ApiError(400, "BAD_REQUEST");
+      let failure: unknown;
+      try {
+        const session = await readSession(config, jar.get(SESSION_COOKIE), now());
+        if (session) await auth.logout(session.accessToken);
+      } catch (error) {
+        // Invalid/expired cookies can always be removed after CSRF verification.
+        if (!(error instanceof ApiError && error.code === "UNAUTHENTICATED")) failure = error;
+      }
+      const csrfToken = randomCsrf();
+      const response = failure ? errorResponse(failure) : jsonResponse({ ok: true, csrfToken });
+      clearSession(response);
+      csrfCookie(response, csrfToken);
+      return response;
+    }
+    const oldCsrf = jar.get(CSRF_COOKIE);
+    const csrfToken = csrfValue(oldCsrf) ? oldCsrf : randomCsrf();
+    let response: Response;
+    try {
+      const session = await readSession(config, jar.get(SESSION_COOKIE), now());
+      const identity = session ? await auth.user(session.accessToken) : null;
+      if (session && identity?.id !== session.userId) throw new ApiError(401, "UNAUTHENTICATED");
+      if (session && session.expiresAt <= now()) throw new ApiError(401, "UNAUTHENTICATED");
+      response = jsonResponse({
+        authenticated: identity !== null,
+        user: identity,
+        capabilities: [],
+        expiresAt: session ? new Date(session.expiresAt * 1000).toISOString() : null,
+        csrfToken,
+      });
+    } catch (error) {
+      const safe = error instanceof ApiError ? error : new ApiError(500, "INTERNAL_ERROR");
+      // Still allow a same-origin caller to reauthenticate/clear a corrupt or expired cookie.
+      response = jsonResponse({ error: { code: safe.code }, csrfToken }, safe.status);
+    }
+    if (csrfToken !== oldCsrf) csrfCookie(response, csrfToken);
+    // Never rewrite/delete the auth cookie in GET responses, including expiry errors.
+    return response;
+  } catch (error) {
+    // Deliberately no console/error cause forwarding into the existing SSR error logger.
+    return errorResponse(error);
+  }
+}
