@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/_admin'
 import { Route as AdminAdminRouteImport } from './routes/_admin.admin'
 import { Route as StoreSlugRouteImport } from './routes/store.$slug'
+import { Route as ApiV2SplatRouteImport } from './routes/api.v2.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -33,16 +34,23 @@ const StoreSlugRoute = StoreSlugRouteImport.update({
   path: '/store/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV2SplatRoute = ApiV2SplatRouteImport.update({
+  id: '/api/v2/$',
+  path: '/api/v2/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminAdminRoute
   '/store/$slug': typeof StoreSlugRoute
+  '/api/v2/$': typeof ApiV2SplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminAdminRoute
   '/store/$slug': typeof StoreSlugRoute
+  '/api/v2/$': typeof ApiV2SplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -50,19 +58,27 @@ export interface FileRoutesById {
   '/_admin': typeof AdminRouteWithChildren
   '/_admin/admin': typeof AdminAdminRoute
   '/store/$slug': typeof StoreSlugRoute
+  '/api/v2/$': typeof ApiV2SplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/store/$slug'
+  fullPaths: '/' | '/admin' | '/store/$slug' | '/api/v2/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/store/$slug'
-  id: '__root__' | '/' | '/_admin' | '/_admin/admin' | '/store/$slug'
+  to: '/' | '/admin' | '/store/$slug' | '/api/v2/$'
+  id:
+    | '__root__'
+    | '/'
+    | '/_admin'
+    | '/_admin/admin'
+    | '/store/$slug'
+    | '/api/v2/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   StoreSlugRoute: typeof StoreSlugRoute
+  ApiV2SplatRoute: typeof ApiV2SplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -95,6 +111,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoreSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v2/$': {
+      id: '/api/v2/$'
+      path: '/api/v2/$'
+      fullPath: '/api/v2/$'
+      preLoaderRoute: typeof ApiV2SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -112,6 +135,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   StoreSlugRoute: StoreSlugRoute,
+  ApiV2SplatRoute: ApiV2SplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
