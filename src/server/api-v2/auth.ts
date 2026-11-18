@@ -13,6 +13,18 @@ const loginSchema = z.object({
 export interface Identity {
   readonly id: string;
 }
+
+const verifiedIdentity: unique symbol = Symbol("verifiedAuthIdentity");
+export type VerifiedIdentity = Identity & { readonly [verifiedIdentity]: true };
+
+export function isVerifiedIdentity(identity: unknown): identity is VerifiedIdentity {
+  return (
+    typeof identity === "object" &&
+    identity !== null &&
+    Object.hasOwn(identity, verifiedIdentity) &&
+    (identity as Partial<VerifiedIdentity>)[verifiedIdentity] === true
+  );
+}
 export interface LoginSession {
   readonly accessToken: string;
   readonly expiresAt: number;
@@ -27,7 +39,7 @@ export function createAuthAdapter(
   signal?: AbortSignal,
 ) {
   const headers = { apikey: config.publicKey, "Content-Type": "application/json" };
-  async function user(accessToken: string): Promise<Identity> {
+  async function user(accessToken: string): Promise<VerifiedIdentity> {
     return upstream(
       transport,
       `${config.supabaseUrl}/auth/v1/user`,
@@ -42,7 +54,8 @@ export function createAuthAdapter(
         if (!response.ok) throw new ApiError(502, "AUTH_UNAVAILABLE");
         const value = userSchema.parse(await readJson(response, 65_536, upstreamSignal));
         if (value.is_anonymous === true) throw new ApiError(401, "UNAUTHENTICATED");
-        return { id: value.id };
+        const identity = Object.defineProperty({ id: value.id }, verifiedIdentity, { value: true });
+        return Object.freeze(identity) as VerifiedIdentity;
       },
     );
   }
