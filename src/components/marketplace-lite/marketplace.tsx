@@ -1,16 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
-  ArrowDown,
   ArrowUpRight,
   ChevronDown,
   Clock3,
   Leaf,
   MapPin,
   Search,
+  ShoppingBag,
   X,
 } from "lucide-react";
 
-import heroImage from "@/assets/marketplace-hero.webp";
 import {
   Dialog,
   DialogClose,
@@ -27,18 +27,29 @@ import {
   type Category,
   type Listing,
 } from "@/lib/marketplace/catalog";
+import { mockMarketplace } from "@/lib/marketplace/mock-service";
+import { trackEvent } from "@/lib/marketplace/events";
+import { CinematicStage } from "./cinematic-stage";
 
 import "./marketplace.css";
 
 const categoryOptions = Object.keys(categories) as Category[];
 
 function ListingCard({ listing }: { listing: Listing }) {
+  const discountPercent =
+    listing.originalPrice > listing.price
+      ? Math.round(((listing.originalPrice - listing.price) / listing.originalPrice) * 100)
+      : 0;
+
   return (
     <Dialog>
       <article className="marketplace-card">
         <div className="marketplace-card-photo">
           <img src={listing.image} width={1024} height={768} alt="" loading="lazy" />
-          <span>{categories[listing.category]}</span>
+          <span className="marketplace-card-category">{categories[listing.category]}</span>
+          {discountPercent > 0 && (
+            <span className="marketplace-card-discount">-{discountPercent}%</span>
+          )}
         </div>
         <div className="marketplace-card-copy">
           <p className="marketplace-card-store">{listing.store}</p>
@@ -60,7 +71,11 @@ function ListingCard({ listing }: { listing: Listing }) {
                 {formatPrice(listing.originalPrice)}
               </del>
             </div>
-            <span className="marketplace-stock">Còn {listing.stock} túi</span>
+            <span
+              className={`marketplace-stock ${listing.stock <= 2 ? "marketplace-stock-urgent" : ""}`}
+            >
+              {listing.stock <= 2 ? `Chỉ còn ${listing.stock} túi` : `Còn ${listing.stock} túi`}
+            </span>
           </div>
         </div>
       </article>
@@ -92,13 +107,22 @@ function ListingCard({ listing }: { listing: Listing }) {
             </div>
           </dl>
           <p className="marketplace-demo-note">Túi minh họa, chưa mở đặt chỗ.</p>
+          <div className="marketplace-detail-nav-actions">
+            <a href={`/bags/${listing.id}`} className="marketplace-reserve-action-link">
+              Xem trang chi tiết & Đặt túi →
+            </a>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-export function Marketplace() {
+export interface MarketplaceProps {
+  initialView?: "full" | "catalog";
+}
+
+export function Marketplace({ initialView = "full" }: MarketplaceProps) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "all">("all");
   const [sort, setSort] = useState<CatalogSort>("featured");
@@ -110,49 +134,94 @@ export function Marketplace() {
     setSort("featured");
   }
 
+  const showStorytelling = initialView === "full";
+  const [inCatalog, setInCatalog] = useState(!showStorytelling);
+
+  // Campaign attribution tracking
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const utmCampaign = params.get("utm_campaign");
+    const utmSource = params.get("utm_source");
+    const refCode = params.get("ref");
+
+    if (utmCampaign || utmSource || refCode) {
+      trackEvent("campaign_touch", {
+        utmCampaign,
+        utmSource,
+        refCode,
+        url: window.location.href,
+      });
+      if (utmCampaign) {
+        mockMarketplace.recordCampaignScan(utmCampaign);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showStorytelling) {
+      setInCatalog(true);
+      return;
+    }
+
+    if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
+      return;
+    }
+
+    const catalogEl = document.getElementById("danh-muc");
+    if (!catalogEl) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setInCatalog(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.05, rootMargin: "-70px 0px 0px 0px" },
+    );
+
+    observer.observe(catalogEl);
+    return () => observer.disconnect();
+  }, [showStorytelling]);
+
   return (
     <div className="marketplace-page" data-type="product" id="dau-trang">
       <a className="marketplace-skip" href="#danh-muc">
-        Đến danh mục
+        Đến danh mục túi đồ ăn
       </a>
-      <header className="marketplace-header">
+
+      {/* Global Navigation Header */}
+      <header
+        className={`marketplace-header ${!inCatalog ? "marketplace-header--cinematic" : "marketplace-header--catalog"}`}
+      >
         <div className="marketplace-wrap marketplace-nav">
-          <a className="marketplace-brand" href="#dau-trang">
+          <a className="marketplace-brand" href="#dau-trang" aria-label="Cứu Bữa Tối Trang chủ">
             <span className="marketplace-mark">
-              <Leaf size={23} aria-hidden="true" />
+              <Leaf size={18} aria-hidden="true" />
             </span>
-            Cứu Bữa Tối
+            <span className="marketplace-brand-text">Cứu Bữa Tối</span>
           </a>
-          <span className="marketplace-location">
-            <MapPin size={17} aria-hidden="true" /> TP. Hồ Chí Minh
-          </span>
+
+          <div className="marketplace-nav-actions">
+            <span className="marketplace-location">
+              <MapPin size={14} aria-hidden="true" />
+              <span>TP. Hồ Chí Minh</span>
+            </span>
+            <a className="marketplace-shortcut-btn" href="#danh-muc">
+              <ShoppingBag size={14} aria-hidden="true" />
+              <span>Khám phá túi ngon</span>
+            </a>
+          </div>
         </div>
       </header>
 
       <main>
-        <section
-          className="marketplace-wrap marketplace-hero"
-          aria-labelledby="marketplace-heading"
-        >
-          <div className="marketplace-hero-copy">
-            <h1 id="marketplace-heading">
-              Túi ngon cho <em>bữa tối nay</em>
-            </h1>
-            <p>Xem túi cơm, bánh và món chay cuối ngày từ các quán ở TP. Hồ Chí Minh.</p>
-            <a className="marketplace-primary" href="#danh-muc">
-              Xem túi đồ ăn <ArrowDown size={18} aria-hidden="true" />
-            </a>
-          </div>
-          <img
-            className="marketplace-hero-image"
-            src={heroImage}
-            alt="Các hộp cơm, rau và bánh trên bàn"
-            width={1280}
-            height={853}
-            fetchPriority="high"
-          />
-        </section>
+        {showStorytelling && <CinematicStage />}
 
+        {/* ===================================================================
+           CATALOG SECTION (A01 Marketplace)
+           =================================================================== */}
         <section
           className="marketplace-catalog"
           id="danh-muc"
@@ -241,9 +310,9 @@ export function Marketplace() {
 
       <footer className="marketplace-wrap marketplace-footer">
         <span>
-          <Leaf size={18} aria-hidden="true" /> Cứu Bữa Tối
+          <Leaf size={18} aria-hidden="true" /> Cứu Bữa Tối · Thêm ngon, bớt lãng phí
         </span>
-        <a href="#dau-trang">Về đầu trang</a>
+        <a href="#dau-trang">Về đầu trang ↑</a>
       </footer>
     </div>
   );

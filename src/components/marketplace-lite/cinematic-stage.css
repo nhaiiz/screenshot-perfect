@@ -1,0 +1,529 @@
+/* ==========================================================================
+   Cứu Bữa Tối — Cinematic Stage GSAP Stylesheet
+   Architecture: Pinned full-screen stage with camera zoom & directional scrim
+   Taste Skill: Authentic imagery, continuous narrative flow, zero chapter slop
+   ========================================================================== */
+
+.cinematic-stage-wrap {
+  position: relative;
+  width: 100%;
+  height: 350vh;
+  margin-top: -72px;
+  background-color: var(--market-night, #101915);
+}
+
+.cinematic-stage {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --------------------------------------------------------------------------
+   Camera Viewport & Background Layers
+   -------------------------------------------------------------------------- */
+.cinematic-camera-viewport {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Permanent directional cinematic scrim: soft vignette for crystal clear text readability */
+.cinematic-camera-viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(10, 18, 14, 0.2) 0%, rgba(10, 18, 14, 0.72) 100%),
+    linear-gradient(180deg, rgba(8, 14, 11, 0.65) 0%, transparent 35%, rgba(8, 14, 11, 0.75) 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cinematic-bg-layer {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  background-size: cover;
+  background-position: center;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform-origin: center center;
+}
+
+.cinematic-bg-layer--hero {
+  opacity: 1;
+  filter: brightness(0.92) contrast(1.05);
+}
+
+.cinematic-bg-layer--dusk {
+  opacity: 0;
+  filter: brightness(0.72) contrast(1.15) saturate(0.95);
+}
+
+.cinematic-bg-layer--solution {
+  opacity: 0;
+  filter: brightness(0.8) saturate(1.1);
+}
+
+.cinematic-lighting {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  background-color: rgba(14, 24, 19, 0.5);
+  mix-blend-mode: multiply;
+  will-change: background-color;
+  transition: background-color 0.1s linear;
+  z-index: 2;
+}
+
+/* --------------------------------------------------------------------------
+   Top HUD: Scrubbed Progress Bar
+   -------------------------------------------------------------------------- */
+.cinematic-progress-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  z-index: 50;
+  pointer-events: none;
+}
+
+.cinematic-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--market-coral, #f26a3d), var(--market-yellow, #fbbf24));
+  transition: width 0.05s linear;
+}
+
+/* --------------------------------------------------------------------------
+   Narrative Content Overlays (Layered on top of camera viewport)
+   -------------------------------------------------------------------------- */
+.cinematic-narrative-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.cinematic-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.5rem, 5vw, 4.5rem);
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+
+.cinematic-scene--1 {
+  opacity: 1;
+}
+
+.cinematic-scene--2,
+.cinematic-scene--3,
+.cinematic-scene--4 {
+  opacity: 0;
+}
+
+.cinematic-wrap {
+  width: min(100% - 32px, 840px);
+  margin-inline: auto;
+  color: #ffffff;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.75);
+}
+
+.cinematic-wrap--center {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* --------------------------------------------------------------------------
+   Typography: Editorial & Clean
+   -------------------------------------------------------------------------- */
+.cinematic-heading-hero {
+  font-family: var(--market-display);
+  font-size: clamp(2.75rem, 6.5vw, 5.25rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin: 0 0 1.25rem;
+  color: #ffffff;
+  text-transform: uppercase;
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8);
+}
+
+.cinematic-heading-narrative {
+  font-family: var(--market-display);
+  font-size: clamp(2.25rem, 5vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  margin: 0 0 1.25rem;
+  color: #f7f1e5;
+  text-transform: uppercase;
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8);
+}
+
+.cinematic-heading-climax {
+  font-family: var(--market-display);
+  font-size: clamp(2.75rem, 6.5vw, 5.5rem);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin: 0 0 0.85rem;
+  color: var(--market-yellow, #fbbf24);
+  text-transform: uppercase;
+  text-shadow: 0 4px 32px rgba(0, 0, 0, 0.85);
+}
+
+.cinematic-heading-finale {
+  font-family: var(--market-display);
+  font-size: clamp(2.25rem, 5vw, 4.25rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  margin: 0 0 1.25rem;
+  color: #ffffff;
+  text-transform: uppercase;
+  text-shadow: 0 4px 32px rgba(0, 0, 0, 0.9);
+}
+
+.cinematic-lead {
+  font-size: clamp(1.05rem, 1.8vw, 1.25rem);
+  line-height: 1.6;
+  max-width: 600px;
+  margin: 0 0 1.75rem;
+  color: #f1f5f9;
+  font-weight: 400;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
+}
+
+.cinematic-lead--light {
+  color: #e2e8f0;
+}
+
+.cinematic-lead--center {
+  margin-inline: auto;
+}
+
+.cinematic-subtext {
+  font-size: clamp(0.95rem, 1.35vw, 1.05rem);
+  line-height: 1.65;
+  max-width: 580px;
+  margin: 0 auto 1.75rem;
+  color: #cbd5e1;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
+}
+
+/* --------------------------------------------------------------------------
+   Atmospheric Badges & Action Controls
+   -------------------------------------------------------------------------- */
+.cinematic-stamp-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 1rem;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(8px);
+}
+
+.cinematic-actions {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.cinematic-actions--center {
+  justify-content: center;
+}
+
+.cinematic-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1.6rem;
+  background: var(--market-coral, #f26a3d);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.975rem;
+  border-radius: 8px;
+  text-decoration: none;
+  box-shadow: 0 4px 16px rgba(242, 106, 61, 0.4);
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 0.2s ease;
+}
+
+.cinematic-cta-primary:hover {
+  background: var(--market-coral-hover, #d9562b);
+  transform: translateY(-2px);
+}
+
+.cinematic-skip-link {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.925rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color 0.2s ease;
+}
+
+.cinematic-skip-link:hover {
+  color: #ffffff;
+}
+
+.cinematic-cta-coral {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.95rem 2rem;
+  background: var(--market-coral, #f26a3d);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.05rem;
+  border-radius: 8px;
+  text-decoration: none;
+  box-shadow: 0 6px 24px rgba(242, 106, 61, 0.45);
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 0.2s ease;
+}
+
+.cinematic-cta-coral:hover {
+  background: var(--market-coral-hover, #d9562b);
+  transform: translateY(-2px);
+}
+
+/* Climax visual in Scene 03 */
+.cinematic-climax-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  margin-top: 1.25rem;
+}
+
+.cinematic-duo-preview {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.cinematic-preview-card {
+  position: relative;
+  width: 140px;
+  height: 180px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  transform: rotate(-4deg);
+  background: #000;
+}
+
+.cinematic-preview-card--offset {
+  transform: rotate(5deg) translateY(12px);
+}
+
+.cinematic-preview-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cinematic-preview-card span {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(4px);
+  color: #fff;
+  padding: 4px 6px;
+  border-radius: 6px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cinematic-climax-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--market-coral, #f26a3d);
+  color: #ffffff;
+  border: 3px solid #ffffff;
+  box-shadow: 0 12px 30px rgba(242, 106, 61, 0.6);
+  transform: rotate(-10deg);
+  margin-left: -20px;
+  z-index: 2;
+}
+
+.cinematic-climax-stamp span {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.1;
+}
+
+.cinematic-climax-stamp strong {
+  font-size: 1.75rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.cinematic-climax-stamp small {
+  font-size: 0.7rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+/* --------------------------------------------------------------------------
+   Mobile Optimizations (max-width: 767px)
+   -------------------------------------------------------------------------- */
+@media (max-width: 767px) {
+  .cinematic-stage-wrap {
+    height: 250vh;
+    margin-top: -58px;
+  }
+
+  .cinematic-scene {
+    padding: 1.25rem;
+  }
+
+  .cinematic-heading-hero {
+    font-size: 2.35rem;
+  }
+
+  .cinematic-heading-narrative {
+    font-size: 1.75rem;
+  }
+
+  .cinematic-heading-climax {
+    font-size: 2.35rem;
+  }
+
+  .cinematic-heading-finale {
+    font-size: 1.75rem;
+  }
+
+  .cinematic-preview-card {
+    width: 105px;
+    height: 140px;
+  }
+
+  .cinematic-climax-stamp {
+    width: 76px;
+    height: 76px;
+    margin-left: -14px;
+  }
+
+  .cinematic-climax-stamp strong {
+    font-size: 1.35rem;
+  }
+
+  .cinematic-climax-stamp span {
+    font-size: 0.55rem;
+  }
+
+  .cinematic-climax-stamp small {
+    font-size: 0.6rem;
+  }
+
+  .cinematic-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    max-width: 300px;
+  }
+
+  .cinematic-cta-primary,
+  .cinematic-cta-coral {
+    justify-content: center;
+  }
+
+  .cinematic-skip-link {
+    text-align: center;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Accessibility: Reduced Motion Fallback
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-stage-wrap {
+    height: auto !important;
+    margin-top: 0 !important;
+  }
+
+  .cinematic-stage {
+    height: auto !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
+  .cinematic-camera-viewport {
+    display: none !important;
+  }
+
+  .cinematic-progress-track {
+    display: none !important;
+  }
+
+  .cinematic-narrative-overlay {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+  }
+
+  .cinematic-scene {
+    position: static !important;
+    opacity: 1 !important;
+    transform: none !important;
+    padding: 4rem 1.5rem !important;
+    height: auto !important;
+    border-bottom: 1px solid var(--market-line, #e5dfd3);
+  }
+
+  .cinematic-scene--1,
+  .cinematic-scene--2,
+  .cinematic-scene--3,
+  .cinematic-scene--4 {
+    background: var(--market-night, #101915);
+    color: #ffffff !important;
+  }
+}

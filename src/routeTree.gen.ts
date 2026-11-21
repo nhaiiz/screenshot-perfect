@@ -11,7 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/_admin'
+import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as OperationsRouteImport } from './routes/operations'
 import { Route as AdminAdminRouteImport } from './routes/_admin.admin'
+import { Route as AdminLoginRouteImport } from './routes/admin.login'
+import { Route as BagsIdRouteImport } from './routes/bags.$id'
+import { Route as ReserveIdRouteImport } from './routes/reserve.$id'
 import { Route as StoreSlugRouteImport } from './routes/store.$slug'
 import { Route as ApiV2SplatRouteImport } from './routes/api.v2.$'
 
@@ -24,10 +29,35 @@ const AdminRoute = AdminRouteImport.update({
   id: '/_admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ExploreRoute = ExploreRouteImport.update({
+  id: '/explore',
+  path: '/explore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OperationsRoute = OperationsRouteImport.update({
+  id: '/operations',
+  path: '/operations',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminAdminRoute = AdminAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
   getParentRoute: () => AdminRoute,
+} as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/admin/login',
+  path: '/admin/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BagsIdRoute = BagsIdRouteImport.update({
+  id: '/bags/$id',
+  path: '/bags/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReserveIdRoute = ReserveIdRouteImport.update({
+  id: '/reserve/$id',
+  path: '/reserve/$id',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const StoreSlugRoute = StoreSlugRouteImport.update({
   id: '/store/$slug',
@@ -42,13 +72,23 @@ const ApiV2SplatRoute = ApiV2SplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/explore': typeof ExploreRoute
+  '/operations': typeof OperationsRoute
   '/admin': typeof AdminAdminRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/bags/$id': typeof BagsIdRoute
+  '/reserve/$id': typeof ReserveIdRoute
   '/store/$slug': typeof StoreSlugRoute
   '/api/v2/$': typeof ApiV2SplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/explore': typeof ExploreRoute
+  '/operations': typeof OperationsRoute
   '/admin': typeof AdminAdminRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/bags/$id': typeof BagsIdRoute
+  '/reserve/$id': typeof ReserveIdRoute
   '/store/$slug': typeof StoreSlugRoute
   '/api/v2/$': typeof ApiV2SplatRoute
 }
@@ -56,20 +96,48 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_admin': typeof AdminRouteWithChildren
+  '/explore': typeof ExploreRoute
+  '/operations': typeof OperationsRoute
   '/_admin/admin': typeof AdminAdminRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/bags/$id': typeof BagsIdRoute
+  '/reserve/$id': typeof ReserveIdRoute
   '/store/$slug': typeof StoreSlugRoute
   '/api/v2/$': typeof ApiV2SplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/store/$slug' | '/api/v2/$'
+  fullPaths:
+    | '/'
+    | '/explore'
+    | '/operations'
+    | '/admin'
+    | '/admin/login'
+    | '/bags/$id'
+    | '/reserve/$id'
+    | '/store/$slug'
+    | '/api/v2/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/store/$slug' | '/api/v2/$'
+  to:
+    | '/'
+    | '/explore'
+    | '/operations'
+    | '/admin'
+    | '/admin/login'
+    | '/bags/$id'
+    | '/reserve/$id'
+    | '/store/$slug'
+    | '/api/v2/$'
   id:
     | '__root__'
     | '/'
     | '/_admin'
+    | '/explore'
+    | '/operations'
     | '/_admin/admin'
+    | '/admin/login'
+    | '/bags/$id'
+    | '/reserve/$id'
     | '/store/$slug'
     | '/api/v2/$'
   fileRoutesById: FileRoutesById
@@ -77,6 +145,11 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  ExploreRoute: typeof ExploreRoute
+  OperationsRoute: typeof OperationsRoute
+  AdminLoginRoute: typeof AdminLoginRoute
+  BagsIdRoute: typeof BagsIdRoute
+  ReserveIdRoute: typeof ReserveIdRoute
   StoreSlugRoute: typeof StoreSlugRoute
   ApiV2SplatRoute: typeof ApiV2SplatRoute
 }
@@ -97,12 +170,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/explore': {
+      id: '/explore'
+      path: '/explore'
+      fullPath: '/explore'
+      preLoaderRoute: typeof ExploreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/operations': {
+      id: '/operations'
+      path: '/operations'
+      fullPath: '/operations'
+      preLoaderRoute: typeof OperationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_admin/admin': {
       id: '/_admin/admin'
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminAdminRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/admin/login': {
+      id: '/admin/login'
+      path: '/admin/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bags/$id': {
+      id: '/bags/$id'
+      path: '/bags/$id'
+      fullPath: '/bags/$id'
+      preLoaderRoute: typeof BagsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reserve/$id': {
+      id: '/reserve/$id'
+      path: '/reserve/$id'
+      fullPath: '/reserve/$id'
+      preLoaderRoute: typeof ReserveIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/store/$slug': {
       id: '/store/$slug'
@@ -134,6 +242,11 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  ExploreRoute: ExploreRoute,
+  OperationsRoute: OperationsRoute,
+  AdminLoginRoute: AdminLoginRoute,
+  BagsIdRoute: BagsIdRoute,
+  ReserveIdRoute: ReserveIdRoute,
   StoreSlugRoute: StoreSlugRoute,
   ApiV2SplatRoute: ApiV2SplatRoute,
 }
