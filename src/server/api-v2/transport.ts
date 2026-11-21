@@ -66,7 +66,7 @@ export async function upstream<T>(
   transport: Transport,
   url: string,
   init: RequestInit,
-  failure: "AUTH_UNAVAILABLE" | "CATALOG_UNAVAILABLE",
+  failure: "AUTH_UNAVAILABLE" | "AUTHORIZATION_UNAVAILABLE" | "CATALOG_UNAVAILABLE",
   consume: (response: Response, signal: AbortSignal) => T | Promise<T>,
 ): Promise<T> {
   const controller = new AbortController();

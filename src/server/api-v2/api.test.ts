@@ -276,6 +276,7 @@ describe("Origin, CSRF and request boundary", () => {
     "/api/v2/auth/login",
     "/api/v2/auth/logout",
     "/api/v2/auth/session",
+    "/api/v2/auth/access",
     "/api/v2/catalog/stores",
     "/api/v2/catalog/bags",
   ])("returns JSON 405 for disallowed methods on %s", async (path) => {
@@ -648,6 +649,190 @@ describe("bounded session lifecycle without refresh", () => {
         now,
       ),
     ).rejects.toThrow("AUTH_UNAVAILABLE");
+  });
+});
+
+describe("authenticated access projection", () => {
+  const accessPath = "/api/v2/auth/access";
+  const storeId = "10000000-0000-4000-8000-000000000003";
+  const otherStore = "10000000-0000-4000-8000-000000000004";
+  const enabledEnv = { ...env, BFF_AUTHORIZATION_RPC_ENABLED: "true" };
+  const snapshot = {
+    version: 1,
+    subject: userId,
+    stores: [{ storeId, role: "staff", status: "active" }],
+    system: [],
+  };
+  const authUrl = supabase + "/auth/v1/user";
+  const rpcUrl = supabase + "/rest/v1/rpc/get_my_access_v1";
+
+  function grantTransport(grants: () => Response, auth: () => Response = userResponse) {
+    return vi.fn<Transport>(async (url, init) => {
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer " + access);
+      if (url === authUrl && init.method === "GET") return auth();
+      expect(url).toBe(rpcUrl);
+      expect(init.method).toBe("POST");
+      expect(new Headers(init.headers).get("apikey")).toBe(publicKey);
+      expect(init.body).toBe("{}");
+      expect(init.cache).toBe("no-store");
+      expect(init.redirect).toBe("error");
+      expect(init.credentials).toBe("omit");
+      return grants();
+    });
+  }
+
+  async function accessRequest() {
+    return request(accessPath, { headers: { Cookie: await sessionCookie() } });
+  }
+
+  function runAccess(req: Request, transport: Transport, time = now) {
+    return handleApiRequest(req, { environment: enabledEnv, transport, now: () => time });
+  }
+
+  it.each(["missing", "corrupt", "expired"])(
+    "rejects a %s session before transport",
+    async (kind) => {
+      const transport = vi.fn<Transport>();
+      const req = kind === "expired" ? await accessRequest() : request(accessPath);
+      if (kind === "corrupt") req.headers.set("Cookie", SESSION_COOKIE + "=corrupt");
+      const response = await runAccess(req, transport, kind === "expired" ? now + 3600 : now);
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ error: { code: "UNAUTHENTICATED" } });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { id: userId, is_anonymous: true },
+    { id: otherId, is_anonymous: false },
+  ])(
+    "rejects a provider-anonymous or mismatched identity before the grants call %#",
+    async (user) => {
+      const transport = grantTransport(
+        () => json(snapshot),
+        () => json(user),
+      );
+      const response = await runAccess(await accessRequest(), transport);
+      expect(response.status).toBe(401);
+      expect(transport.mock.calls.map(([url]) => url)).toEqual([authUrl]);
+    },
+  );
+
+  it("keeps the grant RPC off by default and ignores a client opt-in header", async () => {
+    const req = await accessRequest();
+    req.headers.set("BFF_AUTHORIZATION_RPC_ENABLED", "true");
+    const transport = grantTransport(() => json(snapshot));
+    const response = await run(req, transport);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: { code: "AUTHORIZATION_UNAVAILABLE" } });
+    expect(transport.mock.calls.map(([url]) => url)).toEqual([authUrl]);
+  });
+
+  it("projects only effective capabilities and uses the sealed token despite client claims", async () => {
+    const req = await accessRequest();
+    req.headers.set("Authorization", "Bearer forged");
+    req.headers.set("X-Role", "owner");
+    req.headers.set("X-Store-Id", otherStore);
+    const transport = grantTransport(() =>
+      json({
+        ...snapshot,
+        stores: [...snapshot.stores, { storeId: otherStore, role: "owner", status: "revoked" }],
+        system: [
+          { capability: "finance.reconcile", status: "active" },
+          { capability: "admin.operations", status: "revoked" },
+        ],
+      }),
+    );
+    const response = await runAccess(req, transport);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("vary")).toBe("Cookie, Origin");
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await response.json()).toEqual({
+      subject: userId,
+      stores: [{ storeId, actions: ["operations.read", "orders.fulfill"] }],
+      system: ["finance.reconcile"],
+    });
+    expect(transport.mock.calls.map(([url]) => url)).toEqual([authUrl, rpcUrl]);
+  });
+
+  it.each([
+    { stores: [], system: [] },
+    {
+      stores: [{ storeId, role: "staff", status: "revoked" }],
+      system: [{ capability: "admin.operations", status: "revoked" }],
+    },
+  ])("returns 403 for a verified user with no active grants %#", async (grants) => {
+    const response = await runAccess(
+      await accessRequest(),
+      grantTransport(() => json({ ...snapshot, ...grants })),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: { code: "FORBIDDEN" } });
+  });
+
+  it.each([
+    ["RPC outage", () => json({ details: secretError }, 503)],
+    ["RPC absent", () => json({ details: secretError }, 404)],
+    [
+      "rejected transport",
+      () => {
+        throw new Error(secretError);
+      },
+    ],
+    ["invalid JSON", () => new Response(secretError)],
+    ["different snapshot subject", () => json({ ...snapshot, subject: otherId })],
+    ["malformed grant role", () => json({ ...snapshot, stores: [{ storeId, role: "admin" }] })],
+    [
+      "unsupported capability",
+      () => json({ ...snapshot, system: [{ capability: "finance.payout", status: "active" }] }),
+    ],
+    [
+      "conflicting grants for the same store",
+      () =>
+        json({
+          ...snapshot,
+          stores: [...snapshot.stores, { storeId, role: "owner", status: "revoked" }],
+        }),
+    ],
+  ] as const)("fails closed with a sanitized 503 for %s", async (_label, grants) => {
+    const response = await runAccess(await accessRequest(), grantTransport(grants));
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ error: { code: "AUTHORIZATION_UNAVAILABLE" } });
+  });
+
+  it.each(["userId", "role", "storeId"])("rejects a client-selected %s query", async (field) => {
+    const req = request(accessPath + "?" + field + "=" + otherId, {
+      headers: { Cookie: await sessionCookie() },
+    });
+    const transport = vi.fn<Transport>();
+    expect((await runAccess(req, transport)).status).toBe(400);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("rejects a cross-site capability read before the Auth or grant calls", async () => {
+    const req = await accessRequest();
+    req.headers.set("Sec-Fetch-Site", "cross-site");
+    const transport = vi.fn<Transport>();
+    expect((await runAccess(req, transport)).status).toBe(403);
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("rejects a session expiring while the grant source responds", async () => {
+    let time = now;
+    const req = await accessRequest();
+    const transport = grantTransport(() => {
+      time += 3600;
+      return json(snapshot);
+    });
+    const response = await handleApiRequest(req, {
+      environment: enabledEnv,
+      transport,
+      now: () => time,
+    });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: { code: "UNAUTHENTICATED" } });
   });
 });
 

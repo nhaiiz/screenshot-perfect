@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { createAuthAdapter } from "./auth";
+import { readEffectiveAccess } from "./authorization";
+import { createAuthorizationRepository } from "./authorization-repository";
 import { getCatalog } from "./catalog";
 import { validateConfig, type ServerEnvironment } from "./config";
 import { ApiError, errorResponse, jsonResponse } from "./errors";
@@ -21,6 +23,7 @@ const endpoints = new Map([
   ["/api/v2/auth/login", "POST"],
   ["/api/v2/auth/logout", "POST"],
   ["/api/v2/auth/session", "GET"],
+  ["/api/v2/auth/access", "GET"],
   ["/api/v2/catalog/stores", "GET"],
   ["/api/v2/catalog/bags", "GET"],
 ]);
@@ -135,19 +138,40 @@ export async function handleApiRequest(
       csrfCookie(response, csrfToken);
       return response;
     }
+    const verifiedSession = async () => {
+      const session = await readSession(config, jar.get(SESSION_COOKIE), now());
+      if (!session) return null;
+      const identity = await auth.user(session.accessToken);
+      if (identity.id !== session.userId || session.expiresAt <= now())
+        throw new ApiError(401, "UNAUTHENTICATED");
+      return { session, identity };
+    };
+    if (url.pathname === "/api/v2/auth/access") {
+      const verified = await verifiedSession();
+      if (!verified) throw new ApiError(401, "UNAUTHENTICATED");
+      const { identity, session } = verified;
+      const repository =
+        deps.environment["BFF_AUTHORIZATION_RPC_ENABLED"] === "true"
+          ? createAuthorizationRepository(config, deps.transport, identity, session.accessToken)
+          : undefined;
+      const access = await readEffectiveAccess(identity, request.signal, repository);
+      if (session.expiresAt <= now()) throw new ApiError(401, "UNAUTHENTICATED");
+      if (access === "unavailable") throw new ApiError(503, "AUTHORIZATION_UNAVAILABLE");
+      if (access === "forbidden") throw new ApiError(403, "FORBIDDEN");
+      const response = jsonResponse(access);
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    }
     const oldCsrf = jar.get(CSRF_COOKIE);
     const csrfToken = csrfValue(oldCsrf) ? oldCsrf : randomCsrf();
     let response: Response;
     try {
-      const session = await readSession(config, jar.get(SESSION_COOKIE), now());
-      const identity = session ? await auth.user(session.accessToken) : null;
-      if (session && identity?.id !== session.userId) throw new ApiError(401, "UNAUTHENTICATED");
-      if (session && session.expiresAt <= now()) throw new ApiError(401, "UNAUTHENTICATED");
+      const verified = await verifiedSession();
       response = jsonResponse({
-        authenticated: identity !== null,
-        user: identity,
+        authenticated: verified !== null,
+        user: verified?.identity ?? null,
         capabilities: [],
-        expiresAt: session ? new Date(session.expiresAt * 1000).toISOString() : null,
+        expiresAt: verified ? new Date(verified.session.expiresAt * 1000).toISOString() : null,
         csrfToken,
       });
     } catch (error) {

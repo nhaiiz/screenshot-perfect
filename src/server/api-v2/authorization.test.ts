@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuthAdapter, type VerifiedIdentity } from "./auth";
-import { authorize, type AccessSnapshot, type AuthorizationRequirement } from "./authorization";
-import type { AuthorizationRepository } from "./authorization-repository";
+import {
+  authorize,
+  orderFulfillmentRequirement,
+  type AccessSnapshot,
+  type AuthorizationRequirement,
+} from "./authorization";
+import {
+  createAuthorizationRepository,
+  type AuthorizationRepository,
+} from "./authorization-repository";
 import type { ApiConfig } from "./config";
-import { handleApiRequest } from "./handler";
 import type { Transport } from "./transport";
 
 const userA = "a0000000-0000-4000-8000-000000000001";
@@ -111,6 +118,49 @@ describe("offline authorization foundation", () => {
         await authorize(identity, { scope: "store", storeId: storeB, action }, signal, repo),
       ).toBe("forbidden");
     }
+  });
+
+  it.each([owner, staff])(
+    "allows $role to fulfill orders only in their own store",
+    async (grant) => {
+      const repo = fakeRepository({ ...empty(), stores: [grant] });
+      const otherStore = grant.storeId === storeA ? storeB : storeA;
+      expect(
+        await authorize(identity, orderFulfillmentRequirement(grant.storeId), signal, repo),
+      ).toBe("allowed");
+      expect(await authorize(identity, orderFulfillmentRequirement(otherStore), signal, repo)).toBe(
+        "forbidden",
+      );
+    },
+  );
+
+  it("keeps staff out of finance and admin even when able to fulfill", async () => {
+    const repo = fakeRepository({ ...empty(), stores: [staff] });
+    for (const requirement of [financeOnly, adminOnly]) {
+      expect(await authorize(identity, requirement, signal, repo)).toBe("forbidden");
+    }
+    expect(
+      await authorize(
+        identity,
+        orderFulfillmentRequirement(storeB),
+        signal,
+        fakeRepository({ ...empty(), stores: [{ ...staff, status: "revoked" }] }),
+      ),
+    ).toBe("forbidden");
+  });
+
+  it("does not reuse the RPC adapter for even the same user from a different request", async () => {
+    const transport = vi.fn<Transport>();
+    const repo = createAuthorizationRepository(
+      config,
+      transport,
+      identity,
+      "synthetic-access-token",
+    );
+    await expect(repo.readOwnAccess(await verifyFixture(userA), signal)).rejects.toThrow(
+      "AUTHORIZATION_UNAVAILABLE",
+    );
+    expect(transport).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -408,19 +458,5 @@ describe("offline authorization foundation", () => {
         ).toBe("allowed");
       }
     });
-  });
-
-  it("leaves the proposed self-access route unregistered and makes no outbound call", async () => {
-    const transport = vi.fn<Transport>();
-    const response = await handleApiRequest(
-      new Request("https://app.example.test/api/v2/auth/access"),
-      {
-        environment: {},
-        transport,
-      },
-    );
-    expect(response.status).toBe(404);
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(transport).not.toHaveBeenCalled();
   });
 });
