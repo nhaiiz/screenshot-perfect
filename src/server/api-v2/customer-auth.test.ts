@@ -361,7 +361,10 @@ describe("reservation BFF contract", () => {
     expect(await response.json()).toEqual({ error: { code: message } });
   });
 
-  it("returns a cancelled reservation without usable ticket material and hides missing detail", async () => {
+  it.each([
+    { label: "no body", body: undefined },
+    { label: "a zero-byte body stream", body: emptyPostBody },
+  ])("cancels with $label, removes usable ticket material and hides missing detail", async ({ body }) => {
     const cancelled = { ...reservation, status: "cancelled", cancelled_at: "2027-01-15T09:30:00Z" };
     const { run } = runtime({
       reservations: (rpc) => {
@@ -372,7 +375,7 @@ describe("reservation BFF contract", () => {
       },
     });
     const jar = await login(run);
-    const response = await run(detail + "/cancel", "POST", undefined, jar);
+    const response = await run(detail + "/cancel", "POST", body, jar);
     expect(response.status).toBe(200);
     const payload = await response.json();
     expect(payload.reservation).toMatchObject({
@@ -388,6 +391,24 @@ describe("reservation BFF contract", () => {
     const missing = await run(detail, "GET", undefined, jar);
     expect(missing.status).toBe(404);
     expect(await missing.json()).toEqual({ error: { code: "RESERVATION_NOT_FOUND" } });
+  });
+
+  it("rejects invalid cancellation bodies, CSRF, and anonymous callers before the cancellation RPC", async () => {
+    const { run, transport } = runtime({ reservations: () => Response.json({}) });
+    const cancelPath = detail + "/cancel";
+    expect((await run(cancelPath, "POST")).status).toBe(401);
+    const jar = await login(run);
+    const csrfFailure = await run(cancelPath, "POST", emptyPostBody, jar, true, {
+      "X-CSRF-Token": "wrong",
+    });
+    expect(csrfFailure.status).toBe(403);
+    expect(await csrfFailure.json()).toEqual({ error: { code: "CSRF_REJECTED" } });
+    for (const body of [{}, "unexpected"]) {
+      const response = await run(cancelPath, "POST", body, jar);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: "BAD_REQUEST" } });
+    }
+    expect(transport.mock.calls.some(([url]) => url.endsWith("/cancel_reservation_v1"))).toBe(false);
   });
 
   it("fails closed when upstream returns another customer's reservation", async () => {

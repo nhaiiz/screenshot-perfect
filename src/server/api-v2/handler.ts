@@ -258,7 +258,7 @@ export async function handleApiRequest(
       const id = reservationId.safeParse(reservationDetail[1]);
       if (!id.success) throw new ApiError(404, "RESERVATION_NOT_FOUND");
       if (!reservationDetail[2]) return await execute({ action: "list", id: id.data });
-      if (request.body !== null) throw new ApiError(400, "BAD_REQUEST");
+      await requireEmptyBody(request);
       return await execute({ action: "cancel", id: id.data });
     }
     if (url.pathname === "/api/v2/auth/otp/start") {
