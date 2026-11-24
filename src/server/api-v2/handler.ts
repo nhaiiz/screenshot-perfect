@@ -58,7 +58,7 @@ const credentials = z
 const otpEmail = z.object({ email: z.string().trim().toLowerCase().email().max(254) }).strict();
 const otpVerification = otpEmail.extend({ code: z.string().regex(/^[0-9]{6}$/) });
 const JSON_BODY_LIMIT_BYTES = 4096;
-const JSON_BODY_DEADLINE_MS = 8_000;
+const REQUEST_BODY_DEADLINE_MS = 8_000;
 
 async function requestJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
   const rejectBody = (error: ApiError): never => {
@@ -75,7 +75,7 @@ async function requestJson<T>(request: Request, schema: z.ZodType<T>): Promise<T
 
   const deadline = new AbortController();
   const signal = AbortSignal.any([request.signal, deadline.signal]);
-  const timeout = setTimeout(() => deadline.abort(), JSON_BODY_DEADLINE_MS);
+  const timeout = setTimeout(() => deadline.abort(), REQUEST_BODY_DEADLINE_MS);
   try {
     const data = await readJson(request, JSON_BODY_LIMIT_BYTES, signal);
     signal.throwIfAborted();
@@ -87,6 +87,36 @@ async function requestJson<T>(request: Request, schema: z.ZodType<T>): Promise<T
     throw new ApiError(400, "BAD_REQUEST");
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+async function requireEmptyBody(request: Request): Promise<void> {
+  if (!request.body) return;
+
+  // Workers can represent a zero-byte POST as a readable stream.
+  const deadline = new AbortController();
+  const signal = AbortSignal.any([request.signal, deadline.signal]);
+  const reader = request.body.getReader();
+  const cancel = () => void reader.cancel().catch(() => undefined);
+  const timeout = setTimeout(() => deadline.abort(), REQUEST_BODY_DEADLINE_MS);
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    signal.throwIfAborted();
+    for (;;) {
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return;
+      if (value.byteLength > 0) throw new ApiError(400, "BAD_REQUEST");
+    }
+  } catch {
+    cancel();
+    if (deadline.signal.aborted) throw new ApiError(408, "REQUEST_TIMEOUT");
+    if (request.signal.aborted) throw new ApiError(400, "REQUEST_ABORTED");
+    throw new ApiError(400, "BAD_REQUEST");
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    clearTimeout(timeout);
+    reader.releaseLock();
   }
 }
 
@@ -239,7 +269,7 @@ export async function handleApiRequest(
     if (url.pathname === "/api/v2/auth/otp/verify" || url.pathname === "/api/v2/auth/refresh") {
       const refreshing = url.pathname.endsWith("/refresh");
       const prior = refreshing ? await customerSession() : null;
-      if (refreshing && request.body !== null) throw new ApiError(400, "BAD_REQUEST");
+      if (refreshing) await requireEmptyBody(request);
       if (refreshing && !prior) throw new ApiError(401, "UNAUTHENTICATED");
       const login = prior
         ? await auth.refreshCustomer(prior.refreshToken)
@@ -295,7 +325,7 @@ export async function handleApiRequest(
       return response;
     }
     if (url.pathname.endsWith("/logout")) {
-      if (request.body !== null) throw new ApiError(400, "BAD_REQUEST");
+      await requireEmptyBody(request);
       let failure: unknown;
       try {
         const session = await readSession(config, jar.get(SESSION_COOKIE), now());

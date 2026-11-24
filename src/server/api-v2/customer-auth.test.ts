@@ -28,6 +28,7 @@ const verifiedEmail = "customer@example.test";
 const profile = { full_name: "Synthetic Customer", contact_phone: "+84912345678" };
 const verifyPath = "/api/v2/auth/otp/verify";
 const refreshPath = "/api/v2/auth/refresh";
+const emptyPostBody = Symbol("zero-byte POST body");
 const profilePath = "/api/v2/me/profile";
 const otp = { email: verifiedEmail, code: "012345" };
 const refreshFirst = "synthetic-refresh-first";
@@ -167,7 +168,9 @@ function runtime(
           "Content-Type": "application/json",
           ...extraHeaders,
         },
-        ...(fields === undefined ? {} : { body: JSON.stringify(fields) }),
+        ...(fields === undefined
+          ? {}
+          : { body: fields === emptyPostBody ? "" : JSON.stringify(fields) }),
       }),
       {
         environment: {
@@ -465,7 +468,7 @@ describe("customer authentication and profile", () => {
     expect((await run("/api/v2/auth/access", "GET", undefined, legacyCookie)).status).toBe(401);
     advance(61);
     expect((await run(profilePath, "GET", undefined, jar)).status).toBe(401);
-    const refreshed = await run(refreshPath, "POST", undefined, jar);
+    const refreshed = await run(refreshPath, "POST", emptyPostBody, jar);
     expect(refreshed.status).toBe(200);
     expect(await refreshed.text()).not.toContain(refreshNext);
     expect(cookie(refreshed, CUSTOMER_SESSION_COOKIE)).not.toBe(jar.split(";")[0]);
@@ -473,12 +476,23 @@ describe("customer authentication and profile", () => {
       cookie(refreshed, CUSTOMER_SESSION_COOKIE),
       cookie(refreshed, CSRF_COOKIE),
     ].join("; ");
-    const logout = await run("/api/v2/auth/logout", "POST", undefined, latest);
+    const logout = await run("/api/v2/auth/logout", "POST", emptyPostBody, latest);
     expect(logout.status).toBe(200);
     expect(cookie(logout, CUSTOMER_SESSION_COOKIE)).toBe(`${CUSTOMER_SESSION_COOKIE}=`);
     advance(7 * 24 * 60 * 60);
     expect((await run(refreshPath, "POST", undefined, latest)).status).toBe(401);
   });
+
+  it.each([refreshPath, "/api/v2/auth/logout"])(
+    "rejects a JSON object before calling Auth on %s",
+    async (path) => {
+      const { run, transport } = runtime();
+      const response = await run(path, "POST", {});
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: "BAD_REQUEST" } });
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects a different subject on refresh and requires CSRF for profile writes", async () => {
     const { run } = runtime({ wrongRefreshSubject: true });
