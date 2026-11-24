@@ -6,6 +6,10 @@
     "directory": "..\\public"
   },
   "name": "vnvh-staging",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "staging.vuangonvuahoi.id.vn", "custom_domain": true }
+  ],
   "compatibility_flags": [
     "nodejs_compat"
   ],
