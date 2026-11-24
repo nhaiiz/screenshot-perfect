@@ -398,7 +398,7 @@ export async function handleApiRequest(
         const { expiresAt } = await requestJson(request, pickupPinRotation);
         return await rotatePickupPin(pickup, pinStore.data, expiresAt, session.accessToken);
       }
-      if (request.body !== null) throw new ApiError(400, "BAD_REQUEST");
+      await requireEmptyBody(request);
       return await revokePickupPin(pickup, pinStore.data, session.accessToken);
     }
     if (url.pathname === "/api/v2/auth/access") {

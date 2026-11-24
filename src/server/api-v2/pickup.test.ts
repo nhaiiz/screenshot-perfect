@@ -17,6 +17,7 @@ const key = "10000000-0000-4000-8000-000000000006";
 const csrf = "a".repeat(43);
 const now = 1_800_000_000;
 const expiry = new Date((now + 300) * 1000).toISOString();
+const emptyPostBody = Symbol("zero-byte POST body");
 const previousKey = Buffer.alloc(32, 4).toString("base64url");
 const config = {
   environment: "development" as const,
@@ -126,7 +127,7 @@ function runtime(options: { admin?: boolean; previous?: boolean; limited?: boole
           Cookie: CSRF_COOKIE + "=" + csrf + (session ? "; " + session : ""),
           ...extra,
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: body === emptyPostBody ? "" : JSON.stringify(body) }),
       }),
       {
         environment: {
@@ -234,6 +235,24 @@ describe("PR05.3 BFF pickup", () => {
     const csrfRejected = await mock.run(verifyPath, {}, "", { "X-CSRF-Token": "invalid" });
     expect(await csrfRejected.json()).toEqual({ error: { code: "CSRF_REJECTED" } });
     expect(mock.rpcCalls).toEqual([]);
+  });
+
+  it("accepts a zero-byte ADMIN revoke stream and rejects JSON or invalid CSRF before revoking", async () => {
+    const mock = runtime();
+    const session = await adminCookie();
+    const path = pinPath + "revoke";
+    const invalidBody = await mock.run(path, {}, session);
+    expect(invalidBody.status).toBe(400);
+    expect(await invalidBody.json()).toEqual({ error: { code: "BAD_REQUEST" } });
+    const invalidCsrf = await mock.run(path, emptyPostBody, session, { "X-CSRF-Token": "invalid" });
+    expect(invalidCsrf.status).toBe(403);
+    expect(await invalidCsrf.json()).toEqual({ error: { code: "CSRF_REJECTED" } });
+    expect(mock.rpcCalls).toEqual([]);
+
+    const revoked = await mock.run(path, emptyPostBody, session);
+    expect(revoked.status).toBe(200);
+    expect(await revoked.json()).toEqual({ ok: true });
+    expect(mock.rpcCalls).toEqual(["revoke_store_pickup_pin_v1"]);
   });
 
   it("accepts exactly the configured previous QR key and forwards durable rate limiting", async () => {
