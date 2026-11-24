@@ -69,7 +69,11 @@ export async function upstream<T>(
   failure:
     | "AUTH_UNAVAILABLE"
     | "AUTHORIZATION_UNAVAILABLE"
+    | "PROFILE_UNAVAILABLE"
     | "CATALOG_UNAVAILABLE"
+    | "RESERVATION_UNAVAILABLE"
+    | "ADMIN_UNAVAILABLE"
+    | "PICKUP_UNAVAILABLE"
     | "INTEREST_UNAVAILABLE",
   consume: (response: Response, signal: AbortSignal) => T | Promise<T>,
 ): Promise<T> {

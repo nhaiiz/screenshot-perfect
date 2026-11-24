@@ -756,6 +756,61 @@ describe("authenticated access projection", () => {
     expect(transport.mock.calls.map(([url]) => url)).toEqual([authUrl, rpcUrl]);
   });
 
+  const nativeSnapshots = [
+    {
+      payload: process.env["CBT_PR02_NATIVE_OWNER"],
+      subject: "a0000000-0000-4000-8000-000000000001",
+      store: "10000000-0000-4000-8000-000000000001",
+      actions: [
+        "dashboard.read",
+        "operations.read",
+        "inventory.manage",
+        "bags.configure",
+        "orders.fulfill",
+      ],
+      system: [],
+    },
+    {
+      payload: process.env["CBT_PR02_NATIVE_STAFF"],
+      subject: "a0000000-0000-4000-8000-000000000002",
+      store: "10000000-0000-4000-8000-000000000002",
+      actions: ["operations.read", "orders.fulfill"],
+      system: ["finance.reconcile"],
+    },
+  ];
+
+  it.runIf(nativeSnapshots.some(({ payload }) => payload !== undefined)).each(nativeSnapshots)(
+    "accepts native PostgreSQL snapshot for $subject through the BFF adapter",
+    async ({ payload, subject, store, actions, system }) => {
+      expect(payload).toBeTruthy();
+      const token = jwt({ sub: subject });
+      const sealed = new Response();
+      await setSession(
+        sealed,
+        config,
+        { user: { id: subject }, accessToken: token, expiresAt: now + 3600 },
+        now,
+      );
+      const req = request(accessPath, { headers: { Cookie: cookie(sealed, SESSION_COOKIE) } });
+      const transport = vi.fn<Transport>(async (url, init) => {
+        expect(new Headers(init.headers).get("Authorization")).toBe(`Bearer ${token}`);
+        if (url === authUrl) return json({ id: subject, is_anonymous: false });
+        expect(url).toBe(rpcUrl);
+        expect(init.method).toBe("POST");
+        expect(init.body).toBe("{}");
+        return new Response(payload, { headers: { "Content-Type": "application/json" } });
+      });
+      const response = await runAccess(req, transport);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        subject,
+        stores: [{ storeId: store, actions }],
+        system,
+      });
+      expect(transport.mock.calls.map(([url]) => url)).toEqual([authUrl, rpcUrl]);
+    },
+  );
+
   it.each([
     { stores: [], system: [] },
     {
@@ -774,6 +829,7 @@ describe("authenticated access projection", () => {
   it.each([
     ["RPC outage", () => json({ details: secretError }, 503)],
     ["RPC absent", () => json({ details: secretError }, 404)],
+    ["database size rejection", () => json({ code: "54000", details: secretError }, 500)],
     [
       "rejected transport",
       () => {

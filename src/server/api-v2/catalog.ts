@@ -43,6 +43,13 @@ const bag = z.object({
   active_date: date,
   created_at: time.nullable(),
 });
+const reservationBag = bag.extend({
+  availability: z.enum(["not_scheduled", "opens_later", "open", "paused", "closed", "sold_out"]),
+  reservationOpensAt: time.nullable(),
+  reservationClosesAt: time.nullable(),
+  pickupStartsAt: time.nullable(),
+  pickupEndsAt: time.nullable(),
+});
 export const STORE_COLUMNS = Object.keys(store.shape).join(",");
 export const BAG_COLUMNS = Object.keys(bag.shape).join(",");
 
@@ -80,6 +87,7 @@ export async function getCatalog(
   config: ApiConfig,
   transport: Transport,
   signal: AbortSignal,
+  reservationAvailability = false,
 ) {
   const input: Record<string, string> = {};
   for (const [key, value] of search) {
@@ -88,8 +96,9 @@ export async function getCatalog(
   }
   const parsed = (kind === "stores" ? storeQuery : bagQuery).safeParse(input);
   if (!parsed.success) throw new ApiError(400, "BAD_REQUEST");
+  const bagSchema = reservationAvailability ? reservationBag : bag;
   const params = new URLSearchParams({
-    select: kind === "stores" ? STORE_COLUMNS : BAG_COLUMNS,
+    select: kind === "stores" ? STORE_COLUMNS : Object.keys(bagSchema.shape).join(","),
     order: "created_at.asc,id.asc",
     limit: String(parsed.data.limit),
     offset: String(parsed.data.offset),
@@ -98,7 +107,8 @@ export async function getCatalog(
     if (name !== "limit" && name !== "offset" && value !== undefined)
       params.set(name, `eq.${value}`);
   }
-  const view = kind === "stores" ? "catalog_stores" : "catalog_rescue_bags";
+  const bagView = reservationAvailability ? "catalog_reservation_bags_v1" : "catalog_rescue_bags";
+  const view = kind === "stores" ? "catalog_stores" : bagView;
   return upstream(
     transport,
     `${config.supabaseUrl}/rest/v1/${view}?${params}`,
@@ -114,7 +124,7 @@ export async function getCatalog(
       const items =
         kind === "stores"
           ? z.array(store).max(parsed.data.limit).parse(data)
-          : z.array(bag).max(parsed.data.limit).parse(data);
+          : z.array(bagSchema).max(parsed.data.limit).parse(data);
       return {
         items,
         pagination: {
