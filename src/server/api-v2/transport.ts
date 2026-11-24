@@ -90,15 +90,29 @@ export async function upstream<T>(
       signal.addEventListener("abort", onAbort, { once: true });
     });
     const operation = async () => {
-      const response = await transport(url, {
-        ...init,
-        redirect: "error",
-        credentials: "omit",
-        cache: "no-store",
-        signal,
-      });
+      let response: Response;
+      try {
+        response = await transport(url, {
+          ...init,
+          redirect: "manual",
+          credentials: "omit",
+          cache: "no-store",
+          signal,
+        });
+      } catch (error) {
+        if (!signal.aborted) console.warn("[BFF transport] Fetch failed", { code: failure });
+        throw error;
+      }
       try {
         signal.throwIfAborted();
+        // Workers only support manual or follow. Reject redirects before any consumer reads them.
+        if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+          console.warn("[BFF transport] Redirect rejected", {
+            code: failure,
+            status: response.status,
+          });
+          throw new ApiError(502, failure);
+        }
         return await consume(response, signal);
       } finally {
         // Also discard responses that arrive after the deadline. The transport

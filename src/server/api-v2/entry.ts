@@ -18,10 +18,10 @@ export async function apiV2Entry(request: Request): Promise<Response> {
     }
     return await handleApiRequest(request, {
       environment,
-      transport: (url, init) => fetch(url, init),
+      transport: (url, init) => globalThis.fetch(url, init),
     });
   } catch (error) {
-    console.error("[apiV2Entry error]", error);
+    if (!(error instanceof ApiError)) console.error("[apiV2Entry] Unexpected runtime error");
     return errorResponse(error);
   }
 }

@@ -54,7 +54,7 @@ describe("public interest signup", () => {
     expect(transport).toHaveBeenCalledTimes(2);
     for (const [url, init] of transport.mock.calls) {
       expect(url).toBe(`${supabase}/rest/v1/rpc/create_interest_signup_v1`);
-      expect(init).toMatchObject({ method: "POST", credentials: "omit", redirect: "error" });
+      expect(init).toMatchObject({ method: "POST", credentials: "omit", redirect: "manual" });
       const headers = new Headers(init.headers);
       expect(headers.get("apikey")).toBe(secret);
       expect(headers.get("Authorization")).toBeNull();
@@ -136,7 +136,9 @@ describe("public interest signup", () => {
         expect(await response.json()).toEqual({ error: { code: "INTEREST_UNAVAILABLE" } });
         expect(JSON.stringify([...response.headers])).not.toContain(secret);
         expect(log).not.toHaveBeenCalled();
-        expect(warn).not.toHaveBeenCalled();
+        expect(warn.mock.calls).toEqual(
+          failure === "network" ? [["[BFF transport] Fetch failed", { code: "INTEREST_UNAVAILABLE" }]] : [],
+        );
         expect(error).not.toHaveBeenCalled();
       } finally {
         log.mockRestore();

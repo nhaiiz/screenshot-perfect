@@ -8,6 +8,17 @@ const customerUserSchema = userSchema.extend({
   email: z.string().email().optional(),
   email_confirmed_at: z.string().datetime({ offset: true }).nullish(),
 });
+const otpDiagnosticCodes = new Set([
+  "email_address_invalid",
+  "email_address_not_authorized",
+  "email_provider_disabled",
+  "over_email_send_rate_limit",
+  "over_request_rate_limit",
+  "signup_disabled",
+  "unexpected_failure",
+  "validation_failed",
+]);
+
 const loginSchema = z.object({
   access_token: z.string().min(1).max(12_000),
   expires_in: z.number().int().positive(),
@@ -161,7 +172,32 @@ export function createAuthAdapter(
           signal: signal ?? null,
         },
         "AUTH_UNAVAILABLE",
-        (response) => {
+        async (response, upstreamSignal) => {
+          if (!response.ok) {
+            let errorCode = "none";
+            try {
+              if (response.body) {
+                const errBody = (await readJson(response, 4096, upstreamSignal)) as {
+                  error_code?: unknown;
+                };
+                if (
+                  typeof errBody?.error_code === "string" &&
+                  otpDiagnosticCodes.has(errBody.error_code)
+                ) {
+                  errorCode = errBody.error_code;
+                }
+              }
+            } catch {
+              // Non-JSON or unreadable body falls back to none
+            }
+            console.warn(
+              `[BFF Diagnostic] Supabase Auth OTP rejected: status=${response.status}, error_code=${errorCode}`,
+            );
+          } else {
+            console.info(
+              `[BFF Diagnostic] Supabase Auth OTP successful: status=${response.status}`,
+            );
+          }
           if (response.status === 429) throw new ApiError(429, "RATE_LIMITED");
           // Give the same receipt for provider refusals that may reveal account status.
           if (!response.ok && ![400, 403, 422].includes(response.status))

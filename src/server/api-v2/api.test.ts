@@ -675,7 +675,7 @@ describe("authenticated access projection", () => {
       expect(new Headers(init.headers).get("apikey")).toBe(publicKey);
       expect(init.body).toBe("{}");
       expect(init.cache).toBe("no-store");
-      expect(init.redirect).toBe("error");
+      expect(init.redirect).toBe("manual");
       expect(init.credentials).toBe("omit");
       return grants();
     });
@@ -1034,7 +1034,7 @@ describe("catalog projections and query constraints", () => {
       expect(new Headers(init.headers).get("authorization")).toBeNull();
       expect(new Headers(init.headers).get("cookie")).toBeNull();
       expect(init.method).toBe("GET");
-      expect(init.redirect).toBe("error");
+      expect(init.redirect).toBe("manual");
       expect(init.credentials).toBe("omit");
     },
   );
@@ -1259,7 +1259,7 @@ describe("transport controls", () => {
       pagination: { limit: 20, offset: 0, returned: 1 },
     });
     expect(transport.mock.calls[0]?.[1]).toMatchObject({
-      redirect: "error",
+      redirect: "manual",
       credentials: "omit",
       cache: "no-store",
     });
@@ -1301,6 +1301,40 @@ describe("transport controls", () => {
     await check;
     expect(transport).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+  it("rejects every 3xx before consuming it and logs only sanitized diagnostics", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const consume = vi.fn();
+    try {
+      for (let status = 300; status < 400; status++) {
+        const cancel = vi.fn();
+        const body = status === 304 ? null : new ReadableStream({ cancel });
+        const transport = vi.fn<Transport>().mockResolvedValue(
+          new Response(body, { status, headers: { Location: secretError } }),
+        );
+        await expect(upstream(transport, supabase, {}, "AUTH_UNAVAILABLE", consume)).rejects.toEqual(
+          new ApiError(502, "AUTH_UNAVAILABLE"),
+        );
+        expect(transport).toHaveBeenCalledTimes(1);
+        expect(cancel).toHaveBeenCalledTimes(body ? 1 : 0);
+        expect(warn).toHaveBeenLastCalledWith("[BFF transport] Redirect rejected", {
+          code: "AUTH_UNAVAILABLE",
+          status,
+        });
+      }
+      expect(consume).not.toHaveBeenCalled();
+
+      const transport = vi.fn<Transport>().mockRejectedValue(new TypeError(secretError));
+      await expect(upstream(transport, supabase, {}, "AUTH_UNAVAILABLE", consume)).rejects.toEqual(
+        new ApiError(502, "AUTH_UNAVAILABLE"),
+      );
+      expect(warn).toHaveBeenLastCalledWith("[BFF transport] Fetch failed", {
+        code: "AUTH_UNAVAILABLE",
+      });
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(secretError);
+    } finally {
+      warn.mockRestore();
+    }
   });
   it("bounds streamed JSON and rejects invalid JSON without leaking the body", async () => {
     await expect(readJson(new Response("x".repeat(100)), 10)).rejects.toThrow("RESPONSE_LIMIT");
