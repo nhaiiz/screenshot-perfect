@@ -2,16 +2,20 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ReservationFlow } from "@/components/marketplace-lite/reservation-flow";
 import { mockMarketplace } from "@/lib/marketplace/mock-service";
 import { catalog } from "@/lib/marketplace/catalog";
+import { findCatalogItemByBagId, resolveBagUuid } from "@/lib/marketplace/interest-api";
 
 export const Route = createFileRoute("/reserve/$id")({
   head: ({ params }) => {
     const bag =
+      findCatalogItemByBagId(params.id) ||
       mockMarketplace.getBagById(params.id) ||
-      catalog.find((c) => c.id === params.id) ||
-      mockMarketplace.getBags()[0];
+      catalog[0];
 
-    const title = bag ? `Giữ túi: ${bag.title} — Cứu Bữa Tối` : "Giữ túi cứu bữa — Cứu Bữa Tối";
-    const description = "Quy trình giữ phần ăn cứu bữa nhanh chóng, an toàn và tiện lợi.";
+    const title = bag
+      ? `Đăng ký quan tâm: ${bag.title} — Cứu Bữa Tối`
+      : "Đăng ký quan tâm phần ăn — Cứu Bữa Tối";
+    const description =
+      "Đăng ký quan tâm phần ăn cứu bữa — Cứu Bữa Tối. Để lại thông tin liên hệ khi phần ăn được triển khai mở bán.";
 
     return {
       meta: [

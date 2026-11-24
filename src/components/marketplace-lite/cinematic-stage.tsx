@@ -350,7 +350,7 @@ export function CinematicStage() {
                 <a className="cinematic-cta-primary" href="#chuong-2">
                   Khám phá câu chuyện <ArrowDown size={16} aria-hidden="true" />
                 </a>
-                <a className="cinematic-skip-link" href="#danh-muc">
+                <a className="cinematic-skip-link" href="#dinner-edition">
                   Đến túi đồ ăn →
                 </a>
               </div>
@@ -415,7 +415,7 @@ export function CinematicStage() {
                 tròn vị.
               </p>
               <div className="cinematic-actions cinematic-actions--center">
-                <a className="cinematic-cta-coral" href="#danh-muc">
+                <a className="cinematic-cta-coral" href="#dinner-edition">
                   <ShoppingBag size={17} aria-hidden="true" /> Khám phá túi ngon ↓
                 </a>
               </div>

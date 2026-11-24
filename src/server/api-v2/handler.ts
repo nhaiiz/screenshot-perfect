@@ -5,6 +5,7 @@ import { createAuthorizationRepository } from "./authorization-repository";
 import { getCatalog } from "./catalog";
 import { validateConfig, type ServerEnvironment } from "./config";
 import { ApiError, errorResponse, jsonResponse } from "./errors";
+import { interestSignup, submitInterest } from "./interests";
 import {
   clearSession,
   cookies,
@@ -26,14 +27,15 @@ const endpoints = new Map([
   ["/api/v2/auth/access", "GET"],
   ["/api/v2/catalog/stores", "GET"],
   ["/api/v2/catalog/bags", "GET"],
+  ["/api/v2/interests", "POST"],
 ]);
 const credentials = z
   .object({ email: z.string().email().max(254), password: z.string().min(1).max(128) })
   .strict();
-const LOGIN_BODY_LIMIT_BYTES = 4096;
-const LOGIN_BODY_DEADLINE_MS = 8_000;
+const JSON_BODY_LIMIT_BYTES = 4096;
+const JSON_BODY_DEADLINE_MS = 8_000;
 
-async function loginBody(request: Request) {
+async function requestJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
   const rejectBody = (error: ApiError): never => {
     void request.body?.cancel().catch(() => undefined);
     throw error;
@@ -43,16 +45,16 @@ async function loginBody(request: Request) {
     request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json"
   )
     rejectBody(new ApiError(400, "BAD_REQUEST"));
-  if (Number(request.headers.get("content-length") ?? "0") > LOGIN_BODY_LIMIT_BYTES)
+  if (Number(request.headers.get("content-length") ?? "0") > JSON_BODY_LIMIT_BYTES)
     rejectBody(new ApiError(413, "PAYLOAD_TOO_LARGE"));
 
   const deadline = new AbortController();
   const signal = AbortSignal.any([request.signal, deadline.signal]);
-  const timeout = setTimeout(() => deadline.abort(), LOGIN_BODY_DEADLINE_MS);
+  const timeout = setTimeout(() => deadline.abort(), JSON_BODY_DEADLINE_MS);
   try {
-    const data = await readJson(request, LOGIN_BODY_LIMIT_BYTES, signal);
+    const data = await readJson(request, JSON_BODY_LIMIT_BYTES, signal);
     signal.throwIfAborted();
-    return credentials.parse(data);
+    return schema.parse(data);
   } catch (error) {
     if (deadline.signal.aborted) throw new ApiError(408, "REQUEST_TIMEOUT");
     if (request.signal.aborted) throw new ApiError(400, "REQUEST_ABORTED");
@@ -94,7 +96,6 @@ export async function handleApiRequest(
     if (url.search) throw new ApiError(400, "BAD_REQUEST");
     const jar = cookies(request);
     const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
-    const auth = createAuthAdapter(config, deps.transport, now, request.signal);
     if (request.method === "POST") verifyMutation(request, config, jar);
     else {
       const origin = request.headers.get("origin");
@@ -106,8 +107,13 @@ export async function handleApiRequest(
         throw new ApiError(403, "FORBIDDEN");
       }
     }
+    if (url.pathname === "/api/v2/interests") {
+      const body = await requestJson(request, interestSignup);
+      return await submitInterest(body, config, deps.environment, deps.transport, request.signal);
+    }
+    const auth = createAuthAdapter(config, deps.transport, now, request.signal);
     if (url.pathname.endsWith("/login")) {
-      const body = await loginBody(request);
+      const body = await requestJson(request, credentials);
       if (request.signal.aborted) throw new ApiError(400, "REQUEST_ABORTED");
       const session = await auth.login(body.email, body.password);
       const csrfToken = randomCsrf();

@@ -29,7 +29,11 @@ export type MeasurementEventName =
   | "pickup_verified"
   | "rating_submitted"
   | "referral_shared"
-  | "notify_me_subscribed";
+  | "notify_me_subscribed"
+  // Time-to-Action Editorial Redesign Events
+  | "reminder_click"
+  | "shop_row_click"
+  | "hold_bag_click";
 
 export interface AnalyticsEvent {
   eventId: string;

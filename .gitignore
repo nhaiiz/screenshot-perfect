@@ -38,3 +38,6 @@ dist-ssr
 
 # Reviewed staging target policy stays local; examples remain trackable.
 /supabase/staging/*.local.json
+
+# Local skills and cache
+.taste-skill/

@@ -24,6 +24,7 @@ import type {
   VerifiedRating,
 } from "./contracts";
 import { trackEvent } from "./events";
+import { catalog } from "./catalog";
 
 // ----------------------------------------------------------------------------
 // INITIAL MOCK DATA
@@ -280,7 +281,36 @@ class MockMarketplaceService {
   }
 
   public getBagById(id: string): DailyRescueBagItem | undefined {
-    return this.bags.find((b) => b.id === id);
+    const existing = this.bags.find((b) => b.id === id);
+    if (existing) return existing;
+
+    // Support catalog UUIDs seamlessly
+    const cat = catalog.find((c) => c.id === id);
+    if (cat) {
+      const item: DailyRescueBagItem = {
+        id: cat.id,
+        storeId: cat.storeId,
+        storeName: cat.store,
+        storeAddress: `${cat.district}, TP. Hồ Chí Minh`,
+        storeDistrict: cat.district,
+        title: cat.title,
+        description: cat.description,
+        category: cat.category,
+        originalPrice: cat.originalPrice,
+        rescuePrice: cat.price,
+        stock: cat.stock,
+        initialStock: cat.stock + 2,
+        pickupWindow: cat.pickup,
+        activeDate: new Date().toISOString().slice(0, 10),
+        status: cat.stock > 0 ? "published" : "sold_out",
+        allergens: ["Thông tin chi tiết tại quán"],
+        imageUrl: cat.image,
+      };
+      this.bags.push(item);
+      return item;
+    }
+
+    return undefined;
   }
 
   public updateBagStock(

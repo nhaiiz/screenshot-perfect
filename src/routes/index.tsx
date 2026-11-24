@@ -5,6 +5,12 @@ const title = "Túi ngon hôm nay — Cứu Bữa Tối";
 const description = "Xem danh mục túi cơm, bánh và món chay cuối ngày ở TP. Hồ Chí Minh.";
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { bag?: string | undefined } => {
+    const bagParam = search["bag"];
+    return {
+      bag: typeof bagParam === "string" ? bagParam : undefined,
+    };
+  },
   head: () => ({
     meta: [
       { title },
@@ -13,5 +19,7 @@ export const Route = createFileRoute("/")({
       { property: "og:description", content: description },
     ],
   }),
-  component: Marketplace,
+  component: function IndexRoute() {
+    return <Marketplace embeddedDinnerEdition={true} />;
+  },
 });

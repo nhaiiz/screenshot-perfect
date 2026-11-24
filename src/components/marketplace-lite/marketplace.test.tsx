@@ -1,5 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@tanstack/react-router", async () => {
+  const actual = await vi.importActual<Record<string, unknown>>("@tanstack/react-router");
+  return {
+    ...actual,
+    Link: ({ to, search, hash, children, className, onClick, ...props }: any) => (
+      <a href={typeof to === "string" ? to : "#"} className={className} onClick={onClick} {...props}>
+        {children}
+      </a>
+    ),
+  };
+});
 
 import { Marketplace } from "./marketplace";
 

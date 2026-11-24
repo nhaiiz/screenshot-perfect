@@ -1,15 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
+  ArrowRight,
   ArrowUpRight,
   ChevronDown,
   Clock3,
+  Dices,
   Leaf,
+  List,
   MapPin,
   Search,
   ShoppingBag,
+  Sparkles,
+  UtensilsCrossed,
   X,
 } from "lucide-react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 import {
   Dialog,
@@ -29,84 +36,307 @@ import {
 } from "@/lib/marketplace/catalog";
 import { mockMarketplace } from "@/lib/marketplace/mock-service";
 import { trackEvent } from "@/lib/marketplace/events";
+import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import { CinematicStage } from "./cinematic-stage";
+import { DinnerEdition } from "./dinner-edition/dinner-edition";
+import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 
 import "./marketplace.css";
 
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
+
 const categoryOptions = Object.keys(categories) as Category[];
 
-function ListingCard({ listing }: { listing: Listing }) {
+const categoryLabels: Record<Category, string> = {
+  dinner: "Bữa tối",
+  bakery: "Bánh",
+  vegetarian: "Món chay",
+  cafe: "Cà phê",
+};
+
+interface TableDishProps {
+  listing: Listing;
+  index: number;
+  isSpotlight: boolean;
+  onHover: (id: string | null) => void;
+}
+
+/**
+ * Ceramic Table Platter (Bàn Ăn Tương Tác V8)
+ * Presents each rescued meal as a sculptural dish on a communal dining table.
+ */
+function TableDishPlatter({ listing, index, isSpotlight, onHover }: TableDishProps) {
+  const savings = listing.originalPrice - listing.price;
   const discountPercent =
-    listing.originalPrice > listing.price
-      ? Math.round(((listing.originalPrice - listing.price) / listing.originalPrice) * 100)
-      : 0;
+    listing.originalPrice > listing.price ? Math.round((savings / listing.originalPrice) * 100) : 0;
+
+  const courseNumber = String(index + 1).padStart(2, "0");
 
   return (
     <Dialog>
-      <article className="marketplace-card">
-        <div className="marketplace-card-photo">
-          <img src={listing.image} width={1024} height={768} alt="" loading="lazy" />
-          <span className="marketplace-card-category">{categories[listing.category]}</span>
-          {discountPercent > 0 && (
-            <span className="marketplace-card-discount">-{discountPercent}%</span>
-          )}
+      <article
+        className={`table-dish-article group ${isSpotlight ? "is-spotlight" : ""}`}
+        role="article"
+        onMouseEnter={() => onHover(listing.id)}
+        onMouseLeave={() => onHover(null)}
+      >
+        {/* Sculptural Ceramic Platter */}
+        <div className="dish-platter-wrapper">
+          <div className="dish-platter-ceramic">
+            <img
+              src={listing.image}
+              width={1024}
+              height={768}
+              alt={listing.title}
+              loading="lazy"
+              className="dish-platter-img"
+            />
+            {/* Ambient concentric lighting vignette */}
+            <div className="dish-platter-lighting" aria-hidden="true" />
+
+            {/* Course Tag & Discount Pill */}
+            <div className="dish-platter-tags">
+              <span className="dish-course-pill">MÓN SỐ {courseNumber}</span>
+              {discountPercent > 0 && (
+                <span className="dish-savings-pill">Tiết kiệm {discountPercent}%</span>
+              )}
+            </div>
+
+            {/* Spotlight Accent Ring */}
+            <div className="dish-platter-spotlight-ring" aria-hidden="true" />
+          </div>
+
+          {/* Ceramic Dish Contact Shadow on Tablecloth */}
+          <div className="dish-table-contact-shadow" aria-hidden="true" />
         </div>
-        <div className="marketplace-card-copy">
-          <p className="marketplace-card-store">{listing.store}</p>
-          <h3>
-            <DialogTrigger className="marketplace-card-trigger">
-              {listing.title}
-              <ArrowUpRight size={17} aria-hidden="true" />
+
+        {/* Table Menu Card (Nhãn thực đơn bàn ăn) */}
+        <div className="dish-menu-card">
+          {/* Origin & Kitchen */}
+          <div className="dish-origin-row">
+            <span className="dish-store-name">{listing.store}</span>
+            <span className="dish-dot-sep">·</span>
+            <span className="dish-district">{listing.district}</span>
+          </div>
+
+          {/* Dish Title (Dialog Trigger) */}
+          <h3 className="dish-title">
+            <DialogTrigger className="dish-title-trigger">
+              <span>{listing.title}</span>
+              <ArrowUpRight size={15} className="dish-title-arrow" aria-hidden="true" />
             </DialogTrigger>
           </h3>
-          <p className="marketplace-card-pickup">
-            <Clock3 size={15} aria-hidden="true" />
-            {listing.pickup} · {listing.district}
-          </p>
-          <div className="marketplace-card-bottom">
-            <div className="marketplace-prices">
-              <strong>{formatPrice(listing.price)}</strong>
-              <del>
-                <span className="sr-only">Giá gốc </span>
-                {formatPrice(listing.originalPrice)}
-              </del>
+
+          {/* Culinary Note */}
+          <p className="dish-description">{listing.description}</p>
+
+          {/* Schedule & Quantity on Table */}
+          <div className="dish-meta-row">
+            <div className="dish-pickup-badge">
+              <Clock3 size={13} aria-hidden="true" />
+              <span>{listing.pickup}</span>
             </div>
-            <span
-              className={`marketplace-stock ${listing.stock <= 2 ? "marketplace-stock-urgent" : ""}`}
-            >
+            <div className={`dish-stock-badge ${listing.stock <= 2 ? "dish-stock--urgent" : ""}`}>
               {listing.stock <= 2 ? `Chỉ còn ${listing.stock} túi` : `Còn ${listing.stock} túi`}
-            </span>
+            </div>
+          </div>
+
+          {/* Price & Direct Reservation Action */}
+          <div className="dish-action-row">
+            <div className="dish-pricing">
+              <span className="dish-price-rescue">{formatPrice(listing.price)}</span>
+              {listing.originalPrice > listing.price && (
+                <del className="dish-price-original">
+                  <span className="sr-only">Giá gốc </span>
+                  {formatPrice(listing.originalPrice)}
+                </del>
+              )}
+            </div>
+
+            <a
+              href={`/bags/${listing.id}`}
+              className="dish-reserve-cta"
+              aria-label={`Đặt món ${listing.title}`}
+            >
+              <span>Xem & Đặt</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </a>
           </div>
         </div>
       </article>
+
+      {/* Quick Preview Dialog */}
       <DialogContent className="marketplace-detail" showCloseButton={false}>
-        <img src={listing.image} width={1024} height={768} alt="" />
+        <div className="marketplace-detail-hero-wrap">
+          <img
+            src={listing.image}
+            width={1024}
+            height={768}
+            alt={listing.title}
+            className="marketplace-detail-img"
+          />
+          <div className="marketplace-detail-vignette" />
+        </div>
+
         <DialogClose className="marketplace-detail-close" aria-label="Đóng chi tiết">
-          <X size={20} aria-hidden="true" />
+          <X size={18} aria-hidden="true" />
         </DialogClose>
+
         <div className="marketplace-detail-copy">
-          <p>{listing.store}</p>
-          <DialogTitle>{listing.title}</DialogTitle>
-          <DialogDescription>{listing.description}</DialogDescription>
-          <dl>
-            <div>
-              <dt>Giờ nhận</dt>
+          <div className="dish-origin-row">
+            <span className="dish-store-name">{listing.store}</span>
+            <span className="dish-dot-sep">·</span>
+            <span className="dish-district">{listing.district}</span>
+          </div>
+
+          <DialogTitle className="marketplace-detail-title">{listing.title}</DialogTitle>
+          <DialogDescription className="marketplace-detail-desc">
+            {listing.description}
+          </DialogDescription>
+
+          <dl className="marketplace-detail-grid">
+            <div className="marketplace-detail-spec">
+              <dt>Khung giờ nhận</dt>
               <dd>{listing.pickup}</dd>
             </div>
-            <div>
-              <dt>Khu vực</dt>
+            <div className="marketplace-detail-spec">
+              <dt>Khu vực quán</dt>
               <dd>{listing.district}</dd>
             </div>
-            <div>
-              <dt>Giá túi</dt>
-              <dd>{formatPrice(listing.price)}</dd>
+            <div className="marketplace-detail-spec">
+              <dt>Giá cứu bữa</dt>
+              <dd className="text-[#173F35] font-bold">{formatPrice(listing.price)}</dd>
             </div>
-            <div>
-              <dt>Số túi</dt>
-              <dd>{listing.stock}</dd>
+            <div className="marketplace-detail-spec">
+              <dt>Số lượng còn</dt>
+              <dd>{listing.stock} phần</dd>
             </div>
           </dl>
-          <p className="marketplace-demo-note">Túi minh họa, chưa mở đặt chỗ.</p>
+
+          <p className="marketplace-demo-note">
+            Túi cứu bữa minh họa · Thanh toán trực tiếp tại quán khi nhận món.
+          </p>
+
+          <div className="marketplace-detail-nav-actions">
+            <a href={`/bags/${listing.id}`} className="marketplace-reserve-action-link">
+              Xem trang chi tiết & Đặt túi →
+            </a>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Editorial Index Row (Chế độ Mục Lục)
+ * Streamlined horizontal layout for high-density culinary scanning.
+ */
+function TableIndexRow({ listing, index }: { listing: Listing; index: number }) {
+  const savings = listing.originalPrice - listing.price;
+  const discountPercent =
+    listing.originalPrice > listing.price ? Math.round((savings / listing.originalPrice) * 100) : 0;
+  const courseNumber = String(index + 1).padStart(2, "0");
+
+  return (
+    <Dialog>
+      <article className="table-index-row group" role="article">
+        <span className="index-course-num">{courseNumber}</span>
+
+        {/* Thumbnail ceramic avatar */}
+        <div className="index-thumb-wrap">
+          <img src={listing.image} alt={listing.title} className="index-thumb-img" />
+        </div>
+
+        {/* Main Info */}
+        <div className="index-info-col">
+          <h3 className="index-dish-title">
+            <DialogTrigger className="dish-title-trigger">
+              <span>{listing.title}</span>
+              <ArrowUpRight size={14} className="dish-title-arrow" aria-hidden="true" />
+            </DialogTrigger>
+          </h3>
+          <span className="index-store-sub">
+            {listing.store} · {listing.district}
+          </span>
+        </div>
+
+        {/* Pickup & Stock */}
+        <div className="index-meta-col">
+          <span className="index-pickup-time">
+            <Clock3 size={12} aria-hidden="true" /> {listing.pickup}
+          </span>
+          <span className="index-stock-text">Còn {listing.stock} phần</span>
+        </div>
+
+        {/* Pricing */}
+        <div className="index-price-col">
+          <span className="index-price-current">{formatPrice(listing.price)}</span>
+          {discountPercent > 0 && <span className="index-discount-tag">-{discountPercent}%</span>}
+        </div>
+
+        {/* Direct Action */}
+        <div className="index-action-col">
+          <a
+            href={`/bags/${listing.id}`}
+            className="index-reserve-btn"
+            aria-label={`Đặt món ${listing.title}`}
+          >
+            <span>Đặt túi</span>
+            <ArrowRight size={13} aria-hidden="true" />
+          </a>
+        </div>
+      </article>
+
+      {/* Quick Preview Dialog */}
+      <DialogContent className="marketplace-detail" showCloseButton={false}>
+        <div className="marketplace-detail-hero-wrap">
+          <img
+            src={listing.image}
+            width={1024}
+            height={768}
+            alt={listing.title}
+            className="marketplace-detail-img"
+          />
+        </div>
+
+        <DialogClose className="marketplace-detail-close" aria-label="Đóng chi tiết">
+          <X size={18} aria-hidden="true" />
+        </DialogClose>
+
+        <div className="marketplace-detail-copy">
+          <div className="dish-origin-row">
+            <span className="dish-store-name">{listing.store}</span>
+            <span className="dish-dot-sep">·</span>
+            <span className="dish-district">{listing.district}</span>
+          </div>
+
+          <DialogTitle className="marketplace-detail-title">{listing.title}</DialogTitle>
+          <DialogDescription className="marketplace-detail-desc">
+            {listing.description}
+          </DialogDescription>
+
+          <dl className="marketplace-detail-grid">
+            <div className="marketplace-detail-spec">
+              <dt>Khung giờ nhận</dt>
+              <dd>{listing.pickup}</dd>
+            </div>
+            <div className="marketplace-detail-spec">
+              <dt>Khu vực quán</dt>
+              <dd>{listing.district}</dd>
+            </div>
+            <div className="marketplace-detail-spec">
+              <dt>Giá cứu bữa</dt>
+              <dd className="text-[#173F35] font-bold">{formatPrice(listing.price)}</dd>
+            </div>
+            <div className="marketplace-detail-spec">
+              <dt>Số lượng còn</dt>
+              <dd>{listing.stock} phần</dd>
+            </div>
+          </dl>
+
           <div className="marketplace-detail-nav-actions">
             <a href={`/bags/${listing.id}`} className="marketplace-reserve-action-link">
               Xem trang chi tiết & Đặt túi →
@@ -120,18 +350,73 @@ function ListingCard({ listing }: { listing: Listing }) {
 
 export interface MarketplaceProps {
   initialView?: "full" | "catalog";
+  embeddedDinnerEdition?: boolean;
 }
 
-export function Marketplace({ initialView = "full" }: MarketplaceProps) {
+export function Marketplace({
+  initialView = "full",
+  embeddedDinnerEdition = false,
+}: MarketplaceProps) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "all">("all");
   const [sort, setSort] = useState<CatalogSort>("featured");
+  const [viewMode, setViewMode] = useState<"table" | "index">("table");
+  const [spotlightDishId, setSpotlightDishId] = useState<string | null>(null);
+  const [roulettePick, setRoulettePick] = useState<Listing | null>(null);
+
   const listings = filterCatalog(query, category, sort);
+
+  const tableStageRef = useRef<HTMLElement>(null);
+  const tableSurfaceRef = useRef<HTMLDivElement>(null);
 
   function resetFilters() {
     setQuery("");
     setCategory("all");
     setSort("featured");
+    setSpotlightDishId(null);
+    setRoulettePick(null);
+  }
+
+  function handleCategoryChange(newCat: Category | "all") {
+    if (newCat !== category) {
+      setCategory(newCat);
+      trackAnalyticsEvent("filter_applied", {
+        filter_type: "category",
+        filter_value: newCat,
+      });
+    }
+  }
+
+  function handleSortChange(newSort: CatalogSort) {
+    if (newSort !== sort) {
+      setSort(newSort);
+      trackAnalyticsEvent("filter_applied", {
+        filter_type: "sort",
+        filter_value: newSort,
+      });
+    }
+  }
+
+  // Interactive "Hôm nay ăn gì?" - Random Dish Roulette
+  function handleRoulette() {
+    if (!listings.length) return;
+    const randomIndex = Math.floor(Math.random() * listings.length);
+    const chosen = listings[randomIndex];
+    if (!chosen) return;
+
+    setSpotlightDishId(chosen.id);
+    setRoulettePick(chosen);
+
+    // Scroll to the selected dish smoothly
+    const dishEl = document.querySelector(`[data-dish-id="${chosen.id}"]`);
+    if (dishEl) {
+      dishEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    trackEvent("click_explore", {
+      dishId: chosen.id,
+      dishTitle: chosen.title,
+    });
   }
 
   const showStorytelling = initialView === "full";
@@ -158,6 +443,7 @@ export function Marketplace({ initialView = "full" }: MarketplaceProps) {
     }
   }, []);
 
+  // Intersection observer for sticky header styling
   useEffect(() => {
     if (!showStorytelling) {
       setInCatalog(true);
@@ -185,33 +471,102 @@ export function Marketplace({ initialView = "full" }: MarketplaceProps) {
     return () => observer.disconnect();
   }, [showStorytelling]);
 
+  // GSAP animation for tabletop dish entrance
+  useEffect(() => {
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion || !tableStageRef.current || !tableSurfaceRef.current) return;
+
+    const ctx = gsap.context(() => {
+      const dishes = tableSurfaceRef.current?.querySelectorAll(".table-dish-article");
+      if (dishes && dishes.length > 0) {
+        if (showStorytelling) {
+          gsap.fromTo(
+            dishes,
+            { opacity: 0, y: 32, scale: 0.96 },
+            {
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              duration: 0.6,
+              stagger: 0.08,
+              ease: "power2.out",
+              scrollTrigger: {
+                trigger: tableStageRef.current,
+                start: "top 85%",
+                toggleActions: "play none none none",
+              },
+            },
+          );
+        } else {
+          gsap.fromTo(
+            dishes,
+            { opacity: 0, y: 20, scale: 0.98 },
+            {
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              duration: 0.45,
+              stagger: 0.06,
+              ease: "power2.out",
+            },
+          );
+        }
+      }
+    }, tableStageRef);
+
+    return () => ctx.revert();
+  }, [category, query, sort, showStorytelling, viewMode]);
+
   return (
     <div className="marketplace-page" data-type="product" id="dau-trang">
-      <a className="marketplace-skip" href="#danh-muc">
-        Đến danh mục túi đồ ăn
+      <a
+        className="marketplace-skip"
+        href={embeddedDinnerEdition ? "#dinner-edition" : "#danh-muc"}
+      >
+        {embeddedDinnerEdition
+          ? "Đến The Dinner Edition hôm nay"
+          : "Đến bàn ăn ẩm thực hôm nay"}
       </a>
 
       {/* Global Navigation Header */}
       <header
-        className={`marketplace-header ${!inCatalog ? "marketplace-header--cinematic" : "marketplace-header--catalog"}`}
+        className={`marketplace-header ${
+          !inCatalog ? "marketplace-header--cinematic" : "marketplace-header--catalog"
+        }`}
       >
         <div className="marketplace-wrap marketplace-nav">
-          <a className="marketplace-brand" href="#dau-trang" aria-label="Cứu Bữa Tối Trang chủ">
+          <Link
+            to="/"
+            search={() => ({})}
+            hash=""
+            onClick={() => {
+              transitionBridge.cleanup();
+              window.scrollTo({ top: 0, behavior: "instant" });
+            }}
+            className="marketplace-brand"
+            aria-label="Cứu Bữa Tối Trang chủ"
+          >
             <span className="marketplace-mark">
               <Leaf size={18} aria-hidden="true" />
             </span>
             <span className="marketplace-brand-text">Cứu Bữa Tối</span>
-          </a>
+          </Link>
 
           <div className="marketplace-nav-actions">
             <span className="marketplace-location">
               <MapPin size={14} aria-hidden="true" />
               <span>TP. Hồ Chí Minh</span>
             </span>
-            <a className="marketplace-shortcut-btn" href="#danh-muc">
-              <ShoppingBag size={14} aria-hidden="true" />
-              <span>Khám phá túi ngon</span>
-            </a>
+            <Link
+              to="/explore"
+              search={() => ({})}
+              hash=""
+              className="marketplace-shortcut-btn"
+              aria-label="Khám phá các túi cứu bữa trên sàn"
+            >
+              <UtensilsCrossed size={14} aria-hidden="true" />
+              <span>The Dinner Edition</span>
+            </Link>
           </div>
         </div>
       </header>
@@ -219,100 +574,260 @@ export function Marketplace({ initialView = "full" }: MarketplaceProps) {
       <main>
         {showStorytelling && <CinematicStage />}
 
-        {/* ===================================================================
-           CATALOG SECTION (A01 Marketplace)
-           =================================================================== */}
-        <section
-          className="marketplace-catalog"
-          id="danh-muc"
-          tabIndex={-1}
-          aria-labelledby="catalog-heading"
-        >
-          <div className="marketplace-wrap">
-            <div className="marketplace-catalog-heading">
-              <div>
-                <h2 id="catalog-heading">Danh mục túi ngon</h2>
-                <p>Dữ liệu minh họa, chưa mở đặt chỗ.</p>
-              </div>
-              <div className="marketplace-search">
-                <label htmlFor="marketplace-search">Tìm món hoặc tên quán</label>
-                <Search size={18} aria-hidden="true" />
-                <input
-                  id="marketplace-search"
-                  type="search"
-                  value={query}
-                  maxLength={120}
-                  placeholder="Món, quán hoặc khu vực"
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </div>
+        {embeddedDinnerEdition ? (
+          /* ===================================================================
+             THE DINNER EDITION V10 (EMBEDDED DIRECTLY ON HOMEPAGE)
+             =================================================================== */
+          <DinnerEdition embedded={true} originRoute="/" />
+        ) : (
+          /* ===================================================================
+             THE DINNER TABLE × FOOD UNIVERSE V8 (Bàn Ăn Chưa Khép Lại)
+             =================================================================== */
+          <section
+            ref={tableStageRef}
+            className="marketplace-catalog dinner-table-stage"
+            id="danh-muc"
+            tabIndex={-1}
+            aria-labelledby="catalog-heading"
+          >
+            {/* Spatial Atmospheric Watermark in Depth Layer */}
+            <div className="table-spatial-watermark" aria-hidden="true">
+              BÀN ĂN CHƯA KHÉP LẠI
             </div>
 
-            <div className="marketplace-filters">
-              <div className="marketplace-categories" role="group" aria-label="Lọc theo loại món">
-                <button
-                  type="button"
-                  aria-pressed={category === "all"}
-                  onClick={() => setCategory("all")}
+            <div className="marketplace-wrap dinner-table-container">
+              {/* Table Atmosphere Curatorial Header */}
+              <div className="dinner-table-header">
+                <div className="dinner-table-header-intro">
+                  <div className="dinner-table-eyebrow">
+                    <span className="table-eyebrow-pulsar" aria-hidden="true" />
+                    <span>THE DINNER TABLE × FOOD UNIVERSE · SÀI GÒN 2026</span>
+                  </div>
+                  <h2 id="catalog-heading" className="dinner-table-headline">
+                    Bàn ăn chưa khép lại.
+                  </h2>
+                  <p className="dinner-table-lead">
+                    Mỗi đĩa ăn trên chiếc bàn này là một phần ăn tươi ngon từ các bếp đối tác, sẵn
+                    sàng để bạn ghé lấy trước giờ đóng quầy tối nay.
+                  </p>
+                </div>
+
+                {/* Table Live Status & Roulette Trigger */}
+                <div className="dinner-table-meta-group">
+                  <div className="table-live-indicator">
+                    <span className="table-live-count" role="status">
+                      {listings.length} túi đồ ăn
+                    </span>
+                    <span className="table-live-refresh">Đang mở phục vụ</span>
+                  </div>
+
+                  {/* "Hôm Nay Ăn Gì?" Interactive Selector */}
+                  {listings.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleRoulette}
+                      className="table-roulette-pill-btn"
+                      aria-label="Chọn ngẫu nhiên một món ngon trên bàn ăn"
+                    >
+                      <Dices size={15} aria-hidden="true" className="roulette-icon-spin" />
+                      <span>Hôm nay ăn gì?</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Roulette Recommendation Banner */}
+              {roulettePick && (
+                <aside
+                  className="table-roulette-banner"
+                  aria-label="Gợi ý món ăn ngẫu nhiên"
+                  aria-live="polite"
                 >
-                  Tất cả
-                </button>
-                {categoryOptions.map((option) => (
+                  <div className="table-roulette-banner-inner">
+                    <Sparkles size={18} className="text-[#F26A3D] shrink-0" aria-hidden="true" />
+                    <div className="table-roulette-banner-text">
+                      <strong>Gợi ý cho bạn:</strong> {roulettePick.title} tại {roulettePick.store} (
+                      {roulettePick.district}) · Chỉ {formatPrice(roulettePick.price)}
+                    </div>
+                    <a href={`/bags/${roulettePick.id}`} className="table-roulette-banner-link">
+                      Xem ngay →
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => setRoulettePick(null)}
+                      className="table-roulette-banner-close"
+                      aria-label="Đóng gợi ý"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </aside>
+              )}
+
+              {/* Table Control Horizon (Categories, Search, Sort & View Mode) */}
+              <div className="table-control-horizon">
+                {/* Category Filter Horizon */}
+                <div className="table-category-group" role="group" aria-label="Lọc theo loại món">
                   <button
-                    key={option}
                     type="button"
-                    aria-pressed={category === option}
-                    onClick={() => setCategory(option)}
+                    className={`table-filter-chip ${category === "all" ? "is-active" : ""}`}
+                    aria-pressed={category === "all"}
+                    onClick={() => handleCategoryChange("all")}
                   >
-                    {categories[option]}
+                    Tất cả
                   </button>
-                ))}
-              </div>
-              <div className="marketplace-sort">
-                <label htmlFor="marketplace-sort">Sắp xếp</label>
-                <select
-                  id="marketplace-sort"
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value as CatalogSort)}
-                >
-                  <option value="featured">Nổi bật</option>
-                  <option value="price-asc">Giá thấp trước</option>
-                  <option value="price-desc">Giá cao trước</option>
-                </select>
-                <ChevronDown size={16} aria-hidden="true" />
-              </div>
-            </div>
+                  {categoryOptions.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      className={`table-filter-chip ${category === option ? "is-active" : ""}`}
+                      aria-pressed={category === option}
+                      onClick={() => handleCategoryChange(option)}
+                    >
+                      {categoryLabels[option]}
+                    </button>
+                  ))}
+                </div>
 
-            <p className="marketplace-result-count" role="status">
-              {listings.length} túi đồ ăn
-            </p>
-            {listings.length ? (
-              <ul className="marketplace-grid">
-                {listings.map((listing) => (
-                  <li key={listing.id}>
-                    <ListingCard listing={listing} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="marketplace-empty">
-                <Search size={24} aria-hidden="true" />
-                <h3>Không tìm thấy túi phù hợp</h3>
-                <p>Thử từ khóa khác hoặc bỏ bộ lọc.</p>
-                <button type="button" onClick={resetFilters}>
-                  Xóa bộ lọc
-                </button>
+                {/* Utility Tools: Search, Sort & Dual-View Switch */}
+                <div className="table-utilities-group">
+                  {/* Search Box */}
+                  <div className="marketplace-search table-search-box">
+                    <label htmlFor="marketplace-search">Tìm món hoặc tên quán</label>
+                    <Search size={15} aria-hidden="true" className="table-search-icon" />
+                    <input
+                      id="marketplace-search"
+                      type="search"
+                      aria-label="Tìm món hoặc tên quán"
+                      value={query}
+                      maxLength={120}
+                      placeholder="Tìm món, quán hoặc khu vực..."
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        onClick={() => setQuery("")}
+                        className="table-search-clear"
+                        aria-label="Xóa tìm kiếm"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Sort Selector */}
+                  <div className="marketplace-sort table-sort-box">
+                    <label htmlFor="marketplace-sort">Sắp xếp</label>
+                    <select
+                      id="marketplace-sort"
+                      aria-label="Sắp xếp"
+                      value={sort}
+                      onChange={(event) => handleSortChange(event.target.value as CatalogSort)}
+                    >
+                      <option value="featured">Nổi bật</option>
+                      <option value="price-asc">Giá thấp trước</option>
+                      <option value="price-desc">Giá cao trước</option>
+                    </select>
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </div>
+
+                  {/* View Mode Switcher */}
+                  <div
+                    className="table-view-toggle"
+                    role="radiogroup"
+                    aria-label="Chế độ hiển thị bàn ăn"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={viewMode === "table"}
+                      className={`table-view-btn ${viewMode === "table" ? "is-active" : ""}`}
+                      onClick={() => setViewMode("table")}
+                      aria-label="Chế độ Bàn ăn tương tác"
+                      title="Bàn ăn tương tác"
+                    >
+                      <UtensilsCrossed size={15} />
+                      <span className="hidden sm:inline">Bàn ăn</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={viewMode === "index"}
+                      className={`table-view-btn ${viewMode === "index" ? "is-active" : ""}`}
+                      onClick={() => setViewMode("index")}
+                      aria-label="Chế độ Mục lục chi tiết"
+                      title="Mục lục chi tiết"
+                    >
+                      <List size={15} />
+                      <span className="hidden sm:inline">Mục lục</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
-        </section>
+
+              {/* ===============================================================
+                 THE DINNER TABLE CANVAS SURFACE
+                 =============================================================== */}
+              {listings.length ? (
+                <div ref={tableSurfaceRef} className="table-canvas-surface">
+                  {viewMode === "table" ? (
+                    /* Spatial Banquet Tabletop Layout */
+                    <div className="table-banquet-spread">
+                      {listings.map((listing, index) => (
+                        <TableDishPlatter
+                          key={listing.id}
+                          listing={listing}
+                          index={index}
+                          isSpotlight={spotlightDishId === listing.id}
+                          onHover={setSpotlightDishId}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    /* Editorial Table Index View */
+                    <div className="table-index-spread">
+                      {listings.map((listing, index) => (
+                        <TableIndexRow key={listing.id} listing={listing} index={index} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* Empty Dinner Table State */
+                <div className="table-empty-spread">
+                  <div className="table-empty-icon">
+                    <UtensilsCrossed size={32} aria-hidden="true" />
+                  </div>
+                  <h3 className="table-empty-title">Bàn ăn hiện chưa có món phù hợp</h3>
+                  <p className="table-empty-lead">
+                    Thử tìm kiếm với từ khóa khác hoặc xóa bộ lọc để xem toàn bộ các phần ăn có sẵn
+                    trên bàn tiệc tối nay.
+                  </p>
+                  <button type="button" onClick={resetFilters} className="table-empty-reset-btn">
+                    Xóa bộ lọc
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
       </main>
 
+      {/* Culinary Table Footer */}
       <footer className="marketplace-wrap marketplace-footer">
-        <span>
-          <Leaf size={18} aria-hidden="true" /> Cứu Bữa Tối · Thêm ngon, bớt lãng phí
-        </span>
-        <a href="#dau-trang">Về đầu trang ↑</a>
+        <div className="marketplace-footer-inner">
+          <span className="marketplace-footer-brand">
+            <Leaf size={16} aria-hidden="true" /> Cứu Bữa Tối ·{" "}
+            {embeddedDinnerEdition ? "The Dinner Edition" : "Bàn ăn chưa khép lại"}
+          </span>
+          <span className="marketplace-footer-note">
+            Bản quyền © 2026 Cứu Bữa Tối · Ẩm thực cứu bữa bền vững TP.HCM
+          </span>
+          <a href="#dau-trang" className="marketplace-footer-top-link">
+            Về đầu trang ↑
+          </a>
+        </div>
       </footer>
     </div>
   );

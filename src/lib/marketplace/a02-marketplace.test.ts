@@ -143,6 +143,35 @@ describe("A02 Market Validation MVP — Domain & Business Rules", () => {
       expect(evt1).not.toBeNull();
       expect(evt2).toBeNull(); // Suppressed duplicate
     });
+
+    it("tracks reminder_click intent with full taxonomy and zero-PII protection", () => {
+      const evt = trackEvent(
+        "reminder_click",
+        {
+          placement: "next_dinner_timetable",
+          route: "/",
+          clock_mode: "countdown",
+          target_time: "16:30",
+          target_store: "Quầy Cà Phê Nâu",
+          target_timestamp: 1763901000000,
+          next_opening_at: "2026-11-23T09:30:00.000Z",
+          schedule_id: "sched_quay_ca_phe_nau",
+          source: "direct",
+          has_active_window: false,
+          phone: "0901234567", // Attempt to inject phone
+          token: "secret_token_123", // Attempt to inject token
+        },
+        { dedupeKey: "test_reminder_click_1" }
+      );
+
+      expect(evt).not.toBeNull();
+      expect(evt?.eventName).toBe("reminder_click");
+      expect(evt?.properties["placement"]).toBe("next_dinner_timetable");
+      expect(evt?.properties["clock_mode"]).toBe("countdown");
+      expect(evt?.properties["target_time"]).toBe("16:30");
+      expect(evt?.properties["phone"]).toBe("090***4567"); // Masked
+      expect(evt?.properties["token"]).toBe("[PROTECTED]"); // Shielded
+    });
   });
 
   describe("6. Daily Google Sheets Export Specification", () => {
