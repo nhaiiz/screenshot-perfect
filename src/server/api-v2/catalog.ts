@@ -69,6 +69,7 @@ const pagination = {
 const storeQuery = z
   .object({
     ...pagination,
+    id: z.string().uuid().optional(),
     category: z.enum(["bakery", "rice", "fresh"]).optional(),
     slug: z
       .string()
@@ -78,7 +79,7 @@ const storeQuery = z
   })
   .strict();
 const bagQuery = z
-  .object({ ...pagination, store_id: z.string().uuid().optional(), active_date: date.optional() })
+  .object({ ...pagination, id: z.string().uuid().optional(), store_id: z.string().uuid().optional(), active_date: date.optional() })
   .strict();
 
 export async function getCatalog(

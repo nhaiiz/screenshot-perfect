@@ -1038,6 +1038,17 @@ describe("catalog projections and query constraints", () => {
       expect(init.credentials).toBe("omit");
     },
   );
+  it.each(["bags", "stores"])("looks up a single %s projection by exact UUID", async (kind) => {
+    const transport = vi.fn<Transport>(async () => json([]));
+    const response = await run(request(`/api/v2/catalog/${kind}?id=${userId}&limit=1`), transport);
+    expect(response.status).toBe(200);
+    const search = new URL(transport.mock.calls[0]![0]).searchParams;
+    expect(search.get("id")).toBe(`eq.${userId}`);
+    expect(search.get("limit")).toBe("1");
+    expect((await run(request(`/api/v2/catalog/${kind}?id=bad`), transport)).status).toBe(400);
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
   it("passes validated filters as fixed equality parameters", async () => {
     const transport = vi.fn<Transport>(async () => json([]));
     expect(

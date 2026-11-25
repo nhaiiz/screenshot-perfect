@@ -74,7 +74,8 @@ export async function upstream<T>(
     | "RESERVATION_UNAVAILABLE"
     | "ADMIN_UNAVAILABLE"
     | "PICKUP_UNAVAILABLE"
-    | "INTEREST_UNAVAILABLE",
+    | "INTEREST_UNAVAILABLE"
+    | "EMAIL_UNAVAILABLE",
   consume: (response: Response, signal: AbortSignal) => T | Promise<T>,
 ): Promise<T> {
   const controller = new AbortController();
