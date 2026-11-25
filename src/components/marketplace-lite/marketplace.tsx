@@ -4,6 +4,7 @@ import {
   formatVietnamTimeRange,
   loadMarketplaceListings,
 } from "@/lib/marketplace/checkout";
+import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -73,17 +74,18 @@ interface TableDishProps {
   listing: Listing;
   isSpotlight: boolean;
   onHover: (id: string | null) => void;
+  nowMs: number;
 }
 
 /**
  * Editorial Product Card (Single Navigation Region)
  * Entire card navigates cleanly to /bags/$id with bidirectional shared-element support.
  */
-function TableDishPlatter({ listing, isSpotlight, onHover }: TableDishProps) {
+function TableDishPlatter({ listing, isSpotlight, onHover, nowMs }: TableDishProps) {
   const navigate = useNavigate();
   const imgRef = useRef<HTMLImageElement>(null);
   const savings = Math.max(0, listing.originalPrice - listing.price);
-  const statusInfo = evaluateListingStatus(listing);
+  const statusInfo = evaluateListingStatus(listing, nowMs);
   const cleanPickup =
     formatVietnamTimeRange(
       listing.schedule?.pickupStartsAt,
@@ -222,9 +224,9 @@ function TableDishPlatter({ listing, isSpotlight, onHover }: TableDishProps) {
 /**
  * Editorial Index Row (Chế độ Mục lục — Single Navigation Link)
  */
-function TableIndexRow({ listing, index }: { listing: Listing; index: number }) {
+function TableIndexRow({ listing, index, nowMs }: { listing: Listing; index: number; nowMs: number }) {
   const savings = Math.max(0, listing.originalPrice - listing.price);
-  const statusInfo = evaluateListingStatus(listing);
+  const statusInfo = evaluateListingStatus(listing, nowMs);
   const cleanPickup =
     formatVietnamTimeRange(
       listing.schedule?.pickupStartsAt,
@@ -301,6 +303,7 @@ export function Marketplace({
   const [liveCatalog, setLiveCatalog] = useState<Listing[]>([]);
   const [catalogStatus, setCatalogStatus] = useState<"loading" | "ready" | "error">("loading");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const nowMs = useLiveClock();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -319,7 +322,7 @@ export function Marketplace({
   }, [catalogAttempt]);
 
   const listings = filterCatalog(query, category, sort, liveCatalog);
-  const reservableListings = listings.filter((item) => evaluateListingStatus(item).isReservable);
+  const reservableListings = listings.filter((item) => evaluateListingStatus(item, nowMs).isReservable);
   const totalOpenPortions = reservableListings.reduce((sum, item) => sum + item.stock, 0);
   const hasActiveFilters =
     Boolean(query.trim()) || category !== "all" || sort !== "featured";
@@ -810,13 +813,14 @@ export function Marketplace({
                           listing={listing}
                           isSpotlight={spotlightDishId === listing.id}
                           onHover={setSpotlightDishId}
+                          nowMs={nowMs}
                         />
                       ))}
                     </div>
                   ) : (
                     <div className="table-index-spread">
                       {listings.map((listing, index) => (
-                        <TableIndexRow key={listing.id} listing={listing} index={index} />
+                        <TableIndexRow key={listing.id} listing={listing} index={index} nowMs={nowMs} />
                       ))}
                     </div>
                   )}

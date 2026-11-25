@@ -1204,7 +1204,8 @@ html {
   appearance: none;
   -webkit-appearance: none;
   background-image: none;
-  min-height: 42px;
+  height: 42px;
+  line-height: 40px;
   padding: 0 36px 0 16px;
   border: 1px solid var(--market-line);
   border-radius: 999px;

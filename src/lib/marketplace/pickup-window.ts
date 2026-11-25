@@ -324,6 +324,129 @@ export function calculatePickupProgress(
 // THE NEXT DINNER — DYNAMIC TIME-TO-ACTION EDITORIAL ENGINE
 // ============================================================================
 
+export const RESERVATION_CUTOFF_BEFORE_PICKUP_MS = 15 * 60 * 1000;
+
+export type EffectiveAvailabilityState =
+  | "not_scheduled"
+  | "opens_later"
+  | "open"
+  | "paused"
+  | "closed"
+  | "sold_out";
+
+/**
+ * Computes the effective reservation cutoff timestamp (ms).
+ * Always enforces a hard cutoff of at least 15 minutes before pickup starts.
+ */
+export function getEffectiveReservationClosesTimestamp(
+  openingTimestamp?: number | null,
+  reservationClosesTimestamp?: number | null
+): number | undefined {
+  const hasOpening = typeof openingTimestamp === "number" && Number.isFinite(openingTimestamp);
+  const hasExplicitClose =
+    typeof reservationClosesTimestamp === "number" && Number.isFinite(reservationClosesTimestamp);
+
+  const pickupCutoff = hasOpening ? openingTimestamp - RESERVATION_CUTOFF_BEFORE_PICKUP_MS : undefined;
+
+  if (pickupCutoff !== undefined && hasExplicitClose) {
+    return Math.min(pickupCutoff, reservationClosesTimestamp);
+  }
+  if (pickupCutoff !== undefined) {
+    return pickupCutoff;
+  }
+  if (hasExplicitClose) {
+    return reservationClosesTimestamp;
+  }
+  return undefined;
+}
+
+/**
+ * Formats a target timestamp or YYYY-MM-DD business date relative to `nowMs` in Asia/Ho_Chi_Minh timezone.
+ * Returns "hôm nay", "ngày mai", or "DD/MM".
+ */
+export function formatVietnamRelativeDayLabel(
+  targetTimestampOrDateStr: number | string,
+  nowMs: number = Date.now()
+): string {
+  const nowParts = getVietnamDateParts(new Date(nowMs));
+  const tomorrowProbe = new Date(Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day + 1, 12, 0, 0));
+  const tomorrowStr = getVietnamDateParts(tomorrowProbe).dateStr;
+
+  const targetDateStr =
+    typeof targetTimestampOrDateStr === "number"
+      ? getVietnamDateParts(new Date(targetTimestampOrDateStr)).dateStr
+      : targetTimestampOrDateStr;
+
+  if (targetDateStr === nowParts.dateStr) return "hôm nay";
+  if (targetDateStr === tomorrowStr) return "ngày mai";
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(targetDateStr)) {
+    const [, month, day] = targetDateStr.split("-");
+    return `${day}/${month}`;
+  }
+  return targetDateStr;
+}
+
+export interface EffectiveAvailabilityInput {
+  availability?: EffectiveAvailabilityState | undefined;
+  stock: number;
+  nowMs?: number | undefined;
+  reservationOpensTimestamp?: number | null | undefined;
+  reservationClosesTimestamp?: number | null | undefined;
+  openingTimestamp?: number | null | undefined;
+  closingTimestamp?: number | null | undefined;
+}
+
+/**
+ * Evaluates true online reservation eligibility independent of active pickup sessions.
+ * Respects ADMIN pause/closure, zero stock, reservation opening time, and the 15-minute pickup cutoff
+ * even if the UI holds a stale `availability === "open"` snapshot.
+ */
+export function resolveEffectiveAvailability(
+  input: EffectiveAvailabilityInput
+): EffectiveAvailabilityState {
+  const nowMs = input.nowMs ?? Date.now();
+  const raw = input.availability;
+
+  if (raw === "not_scheduled") return "not_scheduled";
+  if (raw === "paused") return "paused";
+  if (raw === "closed") return "closed";
+  if (raw === "sold_out" || input.stock <= 0) return "sold_out";
+
+  if (typeof input.closingTimestamp === "number" && Number.isFinite(input.closingTimestamp)) {
+    if (nowMs >= input.closingTimestamp) return "closed";
+  }
+
+  const cutoff = getEffectiveReservationClosesTimestamp(
+    input.openingTimestamp,
+    input.reservationClosesTimestamp
+  );
+  if (cutoff !== undefined && nowMs >= cutoff) {
+    return "closed";
+  }
+
+  if (
+    typeof input.reservationOpensTimestamp === "number" &&
+    Number.isFinite(input.reservationOpensTimestamp) &&
+    nowMs < input.reservationOpensTimestamp
+  ) {
+    return "opens_later";
+  }
+
+  if (raw === "opens_later") {
+    if (
+      typeof input.reservationOpensTimestamp === "number" &&
+      Number.isFinite(input.reservationOpensTimestamp) &&
+      nowMs >= input.reservationOpensTimestamp
+    ) {
+      return "open";
+    }
+    return "opens_later";
+  }
+
+  return "open";
+}
+
 export type NextDinnerOperationalState = "before_pickup" | "during_pickup" | "after_pickup";
 export type NextDinnerDisplayMode = "live_clock" | "countdown";
 
@@ -333,8 +456,9 @@ export interface ScheduleItemInput {
   district: string;
   timeWindow: string;
   stock: number;
-  availability?: "opens_later" | "open" | "paused" | "closed" | "sold_out" | undefined;
+  availability?: EffectiveAvailabilityState | undefined;
   reservationOpensTimestamp?: number | undefined;
+  reservationClosesTimestamp?: number | undefined;
   serviceDate?: string | undefined; // YYYY-MM-DD in Asia/Ho_Chi_Minh
   openingTimestamp?: number | undefined; // absolute UTC epoch ms
   closingTimestamp?: number | undefined; // absolute UTC epoch ms
@@ -349,7 +473,10 @@ export interface EvaluatedKitchenRow {
   serviceDate: string;
   openingTimestamp: number;
   closingTimestamp: number;
-  availability?: "opens_later" | "open" | "paused" | "closed" | "sold_out" | undefined;
+  reservationCutoffTimestamp?: number | undefined;
+  availability?: EffectiveAvailabilityState | undefined;
+  effectiveAvailability: EffectiveAvailabilityState;
+  canReserve: boolean;
   state: "upcoming" | "active" | "ended";
   statusText: string;
   remainingMinutes: number;
@@ -483,99 +610,81 @@ export function evaluateNextDinnerSchedule(
       endTotalMinutes: 20 * 60,
     };
 
-    const serviceDate = item.serviceDate || defaultServiceDate;
     const startFormatted = `${String(parsed.startHour).padStart(2, "0")}:${String(parsed.startMinute).padStart(2, "0")}`;
     const endFormatted = `${String(parsed.endHour).padStart(2, "0")}:${String(parsed.endMinute).padStart(2, "0")}`;
 
-    const openingTimestamp =
-      item.openingTimestamp ??
-      Date.parse(`${serviceDate}T${startFormatted}:00+07:00`);
+    const hasExplicitOpenTs =
+      typeof item.openingTimestamp === "number" && Number.isFinite(item.openingTimestamp);
+    const serviceDate = hasExplicitOpenTs
+      ? getVietnamDateParts(new Date(item.openingTimestamp!)).dateStr
+      : item.serviceDate || defaultServiceDate;
+
+    const openingTimestamp = hasExplicitOpenTs
+      ? item.openingTimestamp!
+      : Date.parse(`${serviceDate}T${startFormatted}:00+07:00`);
     const closingTimestamp =
-      item.closingTimestamp ??
-      Date.parse(`${serviceDate}T${endFormatted}:00+07:00`);
+      typeof item.closingTimestamp === "number" && Number.isFinite(item.closingTimestamp)
+        ? item.closingTimestamp
+        : Date.parse(`${serviceDate}T${endFormatted}:00+07:00`);
 
-    // Strict window evaluation: start <= now < end
-    const isWindowActive = nowMs >= openingTimestamp && nowMs < closingTimestamp;
-    const isWindowUpcoming = nowMs < openingTimestamp;
+    const reservationCutoffTimestamp = getEffectiveReservationClosesTimestamp(
+      openingTimestamp,
+      item.reservationClosesTimestamp
+    );
 
-    // Operational availability overrides when explicitly provided from backend
-    if (item.availability === "closed") {
-      return {
-        ...item,
-        parsedWindow: parsed,
-        serviceDate,
-        openingTimestamp,
-        closingTimestamp,
-        state: "ended",
-        statusText: "Đã kết thúc",
-        remainingMinutes: 0,
-        startFormatted,
-        endFormatted,
-      };
-    }
+    // Pickup session state depends strictly on pickup window timestamps, never reservation intake cutoff
+    const isNotScheduled = item.availability === "not_scheduled";
+    const isWindowActive = !isNotScheduled && nowMs >= openingTimestamp && nowMs < closingTimestamp;
+    const isWindowUpcoming = !isNotScheduled && nowMs < openingTimestamp;
 
-    if (item.availability === "sold_out" || (item.availability !== undefined && item.stock <= 0)) {
-      return {
-        ...item,
-        parsedWindow: parsed,
-        serviceDate,
-        openingTimestamp,
-        closingTimestamp,
-        state: isWindowActive ? "active" : isWindowUpcoming ? "upcoming" : "ended",
-        statusText: "Đã hết túi",
-        remainingMinutes: 0,
-        startFormatted,
-        endFormatted,
-      };
-    }
+    const state: EvaluatedKitchenRow["state"] = isWindowActive
+      ? "active"
+      : isWindowUpcoming
+        ? "upcoming"
+        : "ended";
 
-    if (item.availability === "paused") {
-      return {
-        ...item,
-        parsedWindow: parsed,
-        serviceDate,
-        openingTimestamp,
-        closingTimestamp,
-        state: isWindowActive ? "active" : isWindowUpcoming ? "upcoming" : "ended",
-        statusText: "Tạm ngưng",
-        remainingMinutes: 0,
-        startFormatted,
-        endFormatted,
-      };
-    }
+    const effectiveAvailability = resolveEffectiveAvailability({
+      availability: item.availability,
+      stock: item.stock,
+      nowMs,
+      reservationOpensTimestamp: item.reservationOpensTimestamp,
+      reservationClosesTimestamp: item.reservationClosesTimestamp,
+      openingTimestamp,
+      closingTimestamp,
+    });
+    const canReserve = effectiveAvailability === "open" && item.stock > 0;
 
-    if (isWindowUpcoming) {
-      const remainingMs = Math.max(0, openingTimestamp - nowMs);
-      const remainingMinutes = Math.floor(remainingMs / 60000);
-      return {
-        ...item,
-        parsedWindow: parsed,
-        serviceDate,
-        openingTimestamp,
-        closingTimestamp,
-        state: "upcoming",
-        statusText: `Mở sau ${formatMinutesShort(remainingMinutes)}`,
-        remainingMinutes,
-        startFormatted,
-        endFormatted,
-      };
-    }
+    const remainingMinutes = isWindowUpcoming
+      ? Math.floor(Math.max(0, openingTimestamp - nowMs) / 60000)
+      : isWindowActive
+        ? Math.floor(Math.max(0, closingTimestamp - nowMs) / 60000)
+        : 0;
 
-    if (isWindowActive) {
-      const remainingMs = Math.max(0, closingTimestamp - nowMs);
-      const remainingMinutes = Math.floor(remainingMs / 60000);
-      return {
-        ...item,
-        parsedWindow: parsed,
-        serviceDate,
-        openingTimestamp,
-        closingTimestamp,
-        state: "active",
-        statusText: `Đang mở · Còn ${formatMinutesShort(remainingMinutes)}`,
-        remainingMinutes,
-        startFormatted,
-        endFormatted,
-      };
+    let statusText: string;
+    if (effectiveAvailability === "paused") {
+      statusText = "Tạm ngưng nhận đặt";
+    } else if (effectiveAvailability === "not_scheduled") {
+      statusText = "Chưa công bố lịch";
+    } else if (effectiveAvailability === "sold_out") {
+      statusText = isWindowActive
+        ? "Đang nhận túi · Đã hết túi"
+        : isWindowUpcoming
+          ? `Đã hết túi · Nhận lúc ${startFormatted}`
+          : "Đã hết túi";
+    } else if (effectiveAvailability === "closed") {
+      statusText = isWindowActive
+        ? "Đang nhận túi · Hết giờ đặt"
+        : isWindowUpcoming
+          ? `Hết giờ đặt · Nhận lúc ${startFormatted}`
+          : "Đã kết thúc";
+    } else if (effectiveAvailability === "opens_later") {
+      statusText = isWindowUpcoming ? `Mở sau ${formatMinutesShort(remainingMinutes)}` : "Chưa đến giờ đặt";
+    } else if (isWindowActive) {
+      statusText = `Đang mở · Còn ${formatMinutesShort(remainingMinutes)}`;
+    } else if (isWindowUpcoming) {
+      statusText = `Mở sau ${formatMinutesShort(remainingMinutes)}`;
+    } else {
+      statusText = "Đã qua giờ";
     }
 
     return {
@@ -584,27 +693,44 @@ export function evaluateNextDinnerSchedule(
       serviceDate,
       openingTimestamp,
       closingTimestamp,
-      state: "ended",
-      statusText: "Đã qua giờ",
-      remainingMinutes: 0,
+      reservationCutoffTimestamp,
+      effectiveAvailability,
+      canReserve,
+      state,
+      statusText,
+      remainingMinutes,
       startFormatted,
       endFormatted,
     };
   });
 
-  const isEligibleRow = (i: EvaluatedKitchenRow) =>
-    i.stock > 0 &&
-    i.availability !== "sold_out" &&
-    i.availability !== "paused" &&
-    i.availability !== "closed";
+  const isEligibleRow = (i: EvaluatedKitchenRow) => i.canReserve;
+  const isReservableOrFutureRow = (i: EvaluatedKitchenRow) =>
+    i.canReserve || (i.effectiveAvailability === "opens_later" && i.stock > 0);
+  const isCountdownCandidate = (i: EvaluatedKitchenRow) => {
+    if (i.state !== "upcoming") return false;
+    if (i.effectiveAvailability === "paused" || i.effectiveAvailability === "not_scheduled") {
+      return false;
+    }
+    // Respect ADMIN permanent closure issued before the reservation cutoff window
+    if (
+      i.effectiveAvailability === "closed" &&
+      (i.reservationCutoffTimestamp === undefined || nowMs < i.reservationCutoffTimestamp)
+    ) {
+      return false;
+    }
+    return true;
+  };
 
   const activeItems = items.filter((i) => i.state === "active");
   const eligibleActiveItems = activeItems.filter(isEligibleRow);
   const upcomingItems = items.filter((i) => i.state === "upcoming");
-  const eligibleUpcomingItems = upcomingItems.filter(isEligibleRow);
+  const eligibleUpcomingItems = upcomingItems.filter(isCountdownCandidate);
   const endedItems = items.filter((i) => i.state === "ended");
   const allEnded = items.length > 0 && endedItems.length === items.length;
-  const totalStock = items.filter(isEligibleRow).reduce((sum, i) => sum + i.stock, 0);
+  const totalStock = items
+    .filter(isReservableOrFutureRow)
+    .reduce((sum, i) => sum + Math.max(0, i.stock), 0);
 
   // Derive operating period union dynamically from actual schedules (never hardcoded)
   const windowStartMinutes = items.map((i) => i.parsedWindow.startTotalMinutes);
@@ -621,19 +747,31 @@ export function evaluateNextDinnerSchedule(
 
   // ==========================================================================
   // MODE 1: LIVE-CLOCK MODE (Inside today's pickup operating window)
-  // When at least one pickup window is currently active (start <= now < end)
-  // Overlapping windows keep live-clock active until all active windows end
+  // Active pickup sessions remain in live_clock even after 15m reservation cutoff or stock exhaustion.
   // ==========================================================================
   if (activeItems.length > 0) {
-    const candidateActive = eligibleActiveItems.length > 0 ? eligibleActiveItems : activeItems;
-    const sortedActive = [...candidateActive].sort(
-      (a, b) => a.parsedWindow.endTotalMinutes - b.parsedWindow.endTotalMinutes
+    const nonPausedActive = activeItems.filter((i) => i.effectiveAvailability !== "paused");
+    const displayActivePool =
+      eligibleActiveItems.length > 0
+        ? eligibleActiveItems
+        : nonPausedActive.length > 0
+          ? nonPausedActive
+          : activeItems;
+    const sortedActive = [...displayActivePool].sort(
+      (a, b) =>
+        a.closingTimestamp - b.closingTimestamp ||
+        a.parsedWindow.endTotalMinutes - b.parsedWindow.endTotalMinutes
     );
     const primary = sortedActive[0]!;
     const remainingToClose = primary.remainingMinutes;
-    const canHoldPrimary = isEligibleRow(primary) && primary.availability !== "opens_later";
 
-    const headline = !canHoldPrimary
+    const upcomingHoldCandidates = [...upcomingItems.filter(isEligibleRow)].sort(
+      (a, b) => a.openingTimestamp - b.openingTimestamp
+    );
+    const holdTarget = eligibleActiveItems[0] ?? upcomingHoldCandidates[0];
+    const allActivePaused = nonPausedActive.length === 0;
+
+    const headline = allActivePaused
       ? `Đang trong khung giờ nhận túi tại các gian bếp đối tác.`
       : remainingToClose <= 30 && remainingToClose > 0
         ? `Khung giờ nhận sắp kết thúc: ${primary.store} còn ${remainingToClose} phút.`
@@ -644,19 +782,18 @@ export function evaluateNextDinnerSchedule(
         ? `${primary.store} phục vụ khung nhận đến ${primary.endFormatted}. Vui lòng ghé quầy đúng hẹn.`
         : `${activeItems.length} gian bếp đang trong ca nhận túi · Khung giờ sớm nhất đóng lúc ${primary.endFormatted}.`;
 
-    const primaryAction: NextDinnerScheduleEvaluation["primaryAction"] =
-      canHoldPrimary
-        ? {
-            label: `Giữ túi tại ${primary.store}`,
-            to: "/bags/$id",
-            isHold: true,
-            bagId: primary.id,
-          }
-        : {
-            label: "Xem chi tiết túi",
-            to: "/bags/$id",
-            bagId: primary.id,
-          };
+    const primaryAction: NextDinnerScheduleEvaluation["primaryAction"] = holdTarget
+      ? {
+          label: `Giữ túi tại ${holdTarget.store}`,
+          to: "/bags/$id",
+          isHold: true,
+          bagId: holdTarget.id,
+        }
+      : {
+          label: "Xem chi tiết túi",
+          to: "/bags/$id",
+          bagId: primary.id,
+        };
 
     return {
       operationalState: "during_pickup",
@@ -678,7 +815,7 @@ export function evaluateNextDinnerSchedule(
 
   // ==========================================================================
   // MODE 2: COUNTDOWN MODE (Outside pickup operating window, future schedule exists)
-  // 2A: An upcoming window exists in today's schedule collection
+  // 2A: An upcoming window exists in scheduled collection
   // ==========================================================================
   if (eligibleUpcomingItems.length > 0) {
     const sortedUpcoming = [...eligibleUpcomingItems].sort(
@@ -696,12 +833,20 @@ export function evaluateNextDinnerSchedule(
       ? `${days} ngày ${Math.floor((totalMinutes % 1440) / 60)} giờ ${cdMinutes} phút`
       : formatMinutesLong(totalMinutes);
 
+    const dayLabel = formatVietnamRelativeDayLabel(nextOpening.openingTimestamp, nowMs);
+    const dayPhrase =
+      dayLabel === "hôm nay" ? "" : dayLabel === "ngày mai" ? " ngày mai" : ` ngày ${dayLabel}`;
+    const subheadDetail =
+      totalStock > 0
+        ? `Còn ${durationText} đến khung giờ nhận tiếp theo · ${totalStock} phần ăn cứu bữa sẵn sàng cho ca này.`
+        : `Còn ${durationText} đến khung giờ nhận túi tiếp theo tại ${nextOpening.store}.`;
+
     return {
       operationalState: "before_pickup",
       displayMode: "countdown",
       stateBadge: "Chờ ca mở nhận",
-      headline: `Bữa tối tiếp theo mở nhận lúc ${nextOpening.startFormatted} tại ${nextOpening.store}.`,
-      subhead: `Còn ${durationText} đến khung giờ nhận tiếp theo · ${totalStock} phần ăn cứu bữa sẵn sàng cho ca này.`,
+      headline: `Bữa tối tiếp theo mở nhận lúc ${nextOpening.startFormatted}${dayPhrase} tại ${nextOpening.store}.`,
+      subhead: subheadDetail,
       primaryAction: {
         label: `Xem thực đơn ${nextOpening.store}`,
         to: "/bags/$id",
@@ -717,7 +862,7 @@ export function evaluateNextDinnerSchedule(
         targetLabel: `Đếm ngược giờ mở nhận tại ${nextOpening.store}`,
         targetStore: nextOpening.store,
         targetTimeFormatted: nextOpening.startFormatted,
-        targetDateFormatted: "hôm nay",
+        targetDateFormatted: dayLabel,
         supportingText: `Còn ${durationText} đến khung giờ nhận tiếp theo`,
       },
       items,
@@ -741,8 +886,12 @@ export function evaluateNextDinnerSchedule(
     const days = Math.floor(totalMinutes / 1440);
     const isOver24Hours = totalMinutes >= 1440;
     const storeName = options.confirmedNextOpening.storeName || "quán đối tác";
-    const timeStr = options.confirmedNextOpening.formattedTime || "16:30";
-    const dateStr = options.confirmedNextOpening.formattedDate || "ngày mai";
+    const timeStr =
+      options.confirmedNextOpening.formattedTime ||
+      `${String(getVietnamCurrentMinutes(new Date(options.confirmedNextOpening.timestamp)).hour).padStart(2, "0")}:${String(getVietnamCurrentMinutes(new Date(options.confirmedNextOpening.timestamp)).minute).padStart(2, "0")}`;
+    const dateStr =
+      options.confirmedNextOpening.formattedDate ||
+      formatVietnamRelativeDayLabel(options.confirmedNextOpening.timestamp, nowMs);
 
     const durationText = isOver24Hours
       ? `${days} ngày ${Math.floor((totalMinutes % 1440) / 60)} giờ ${cdMinutes} phút`
@@ -772,9 +921,9 @@ export function evaluateNextDinnerSchedule(
         supportingText: `Còn ${durationText} đến khung giờ nhận tiếp theo`,
       },
       items,
-      allEnded: true,
+      allEnded,
       activeCount: 0,
-      upcomingCount: 0,
+      upcomingCount: upcomingItems.length,
       totalStock,
       currentTimeFormatted,
       operatingPeriod,
@@ -798,9 +947,9 @@ export function evaluateNextDinnerSchedule(
     },
     countdown: undefined, // Strictly undefined: never display a fictional countdown
     items,
-    allEnded: true,
+    allEnded,
     activeCount: 0,
-    upcomingCount: 0,
+    upcomingCount: upcomingItems.length,
     totalStock,
     currentTimeFormatted,
     operatingPeriod,

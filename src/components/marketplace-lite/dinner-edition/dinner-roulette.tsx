@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { evaluateListingStatus } from "@/lib/marketplace/checkout";
+import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 
 interface DinnerRouletteProps {
   listings: readonly Listing[];
@@ -16,6 +17,7 @@ export function DinnerRoulette({
   const [isRolling, setIsRolling] = useState(false);
   const [resultMessage, setResultMessage] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
+  const nowMs = useLiveClock();
 
   useEffect(() => {
     return () => {
@@ -25,7 +27,7 @@ export function DinnerRoulette({
 
   const reservableIndices = listings
     .map((item, idx) => ({ item, idx }))
-    .filter(({ item }) => evaluateListingStatus(item).isReservable);
+    .filter(({ item }) => evaluateListingStatus(item, nowMs).isReservable);
 
   const hasReservable = reservableIndices.length > 0;
 

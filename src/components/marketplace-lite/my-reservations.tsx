@@ -97,6 +97,8 @@ export function MyReservations() {
   const destination = useRef<string | null>(null);
   const generation = useRef(0);
   const ticketPanelRef = useRef<HTMLDivElement>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -183,14 +185,36 @@ export function MyReservations() {
   }
 
   useEffect(() => {
-    const hash = new URLSearchParams(window.location.hash.slice(1));
-    const requested = hash.get("reservation");
-    destination.current = readDestination(requested);
-    if (window.location.hash) {
-      history.replaceState(history.state, "", location.pathname + location.search);
+    const captureHashDestination = (openIfReady: boolean) => {
+      const currentHash = window.location.hash;
+      const hashParams = new URLSearchParams(currentHash.slice(1));
+      const requested = hashParams.get("reservation");
+      if (requested) {
+        const nextId = readDestination(requested);
+        destination.current = nextId;
+        history.replaceState(history.state, "", location.pathname + location.search);
+        if (openIfReady && nextId && stateRef.current === "ready") {
+          void openTicket(nextId, generation.current);
+        }
+        return true;
+      }
+      if (currentHash) {
+        history.replaceState(history.state, "", location.pathname + location.search);
+      }
+      return false;
+    };
+
+    if (!captureHashDestination(false)) {
+      destination.current = readDestination(null);
     }
+
+    const onHashChange = () => {
+      captureHashDestination(true);
+    };
+    window.addEventListener("hashchange", onHashChange);
     void load();
     return () => {
+      window.removeEventListener("hashchange", onHashChange);
       generation.current++;
     };
   }, []);

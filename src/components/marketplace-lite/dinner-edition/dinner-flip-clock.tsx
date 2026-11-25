@@ -86,12 +86,12 @@ export function DinnerFlipClock({
   simulatedMinutes,
   confirmedNextOpening: propConfirmedNextOpening,
 }: DinnerFlipClockProps) {
-  const [vnTime, setVnTime] = useState(() => getVietnamCurrentMinutes());
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [showReminderModal, setShowReminderModal] = useState(false);
 
   useEffect(() => {
     const handleUpdate = () => {
-      setVnTime(getVietnamCurrentMinutes());
+      setNowMs(Date.now());
     };
 
     handleUpdate();
@@ -115,6 +115,8 @@ export function DinnerFlipClock({
       window.removeEventListener("focus", handleFocus);
     };
   }, []);
+
+  const vnTime = getVietnamCurrentMinutes(new Date(nowMs));
 
   useEffect(() => {
     if (!showReminderModal) return;
@@ -154,6 +156,9 @@ export function DinnerFlipClock({
         reservationOpensTimestamp: schedule.reservationOpensAt
           ? Date.parse(schedule.reservationOpensAt)
           : undefined,
+        reservationClosesTimestamp: schedule.reservationClosesAt
+          ? Date.parse(schedule.reservationClosesAt)
+          : undefined,
         serviceDate: schedule.serviceDate,
         openingTimestamp: starts.getTime(),
         closingTimestamp: ends.getTime(),
@@ -161,7 +166,7 @@ export function DinnerFlipClock({
     ];
   });
 
-  const evalRes = evaluateNextDinnerSchedule(partnerSchedules, simMinutes ?? new Date(), {
+  const evalRes = evaluateNextDinnerSchedule(partnerSchedules, simMinutes ?? new Date(nowMs), {
     confirmedNextOpening: propConfirmedNextOpening,
   });
 
@@ -373,32 +378,43 @@ export function DinnerFlipClock({
             <div className="cbt-directory-list" role="list">
               {evalRes.items.map((item) => {
                 const resOpenTime = reservationOpenByListingId.get(item.id);
-                const isSoldOutRow =
-                  item.availability === "sold_out" || item.stock <= 0;
-                const isPausedRow = item.availability === "paused";
-                const isClosedRow = item.availability === "closed" || item.state === "ended";
-                const isOpensLaterRow = item.availability === "opens_later";
+                const eff = item.effectiveAvailability;
 
                 let rowStatusNode;
-                if (isSoldOutRow) {
+                if (eff === "sold_out" || (eff !== "closed" && item.stock <= 0)) {
                   rowStatusNode = (
-                    <span className="cbt-dir-status-text is-ended-subtle">Đã hết túi</span>
+                    <span className="cbt-dir-status-text is-ended-subtle">
+                      {item.state === "active" ? "Đang nhận · Đã hết túi" : "Đã hết túi"}
+                    </span>
                   );
-                } else if (isPausedRow) {
+                } else if (eff === "paused") {
                   rowStatusNode = (
                     <span className="cbt-dir-status-text is-upcoming">Tạm ngưng</span>
                   );
-                } else if (isClosedRow) {
-                  rowStatusNode = (
-                    <span className="cbt-dir-status-text is-ended-subtle">Đã kết thúc</span>
-                  );
-                } else if (isOpensLaterRow) {
+                } else if (eff === "closed") {
+                  if (item.state === "active") {
+                    rowStatusNode = (
+                      <span className="cbt-dir-status-text is-active">
+                        <span className="cbt-status-pulse-dot" aria-hidden="true" />
+                        <span>Đang nhận túi · Hết giờ đặt</span>
+                      </span>
+                    );
+                  } else if (item.state === "upcoming") {
+                    rowStatusNode = (
+                      <span className="cbt-dir-status-text is-upcoming">Hết giờ đặt</span>
+                    );
+                  } else {
+                    rowStatusNode = (
+                      <span className="cbt-dir-status-text is-ended-subtle">Đã kết thúc</span>
+                    );
+                  }
+                } else if (eff === "opens_later") {
                   rowStatusNode = (
                     <span className="cbt-dir-status-text is-upcoming">
                       {resOpenTime ? `Mở giữ ${resOpenTime}` : item.statusText}
                     </span>
                   );
-                } else if (item.availability === "open" || item.state === "active") {
+                } else if (eff === "open" || item.state === "active") {
                   rowStatusNode = (
                     <span className="cbt-dir-status-text is-active">
                       <span className="cbt-status-pulse-dot" aria-hidden="true" />

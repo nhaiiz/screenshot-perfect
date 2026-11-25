@@ -134,18 +134,27 @@
   align-items: center;
   justify-content: center;
   padding: clamp(1.5rem, 5vw, 4.5rem);
-  pointer-events: auto;
+  pointer-events: none;
   box-sizing: border-box;
 }
 
 .cinematic-scene--1 {
   opacity: 1;
+  visibility: visible;
+  z-index: 4;
 }
 
 .cinematic-scene--2,
 .cinematic-scene--3,
 .cinematic-scene--4 {
   opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.cinematic-scene--1 .cinematic-actions,
+.cinematic-scene--4 .cinematic-actions {
+  pointer-events: auto;
 }
 
 .cinematic-wrap {
@@ -517,6 +526,8 @@
   .cinematic-scene {
     position: static !important;
     opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
     transform: none !important;
     padding: 4rem 1.5rem !important;
     height: auto !important;

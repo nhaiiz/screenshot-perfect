@@ -4,6 +4,7 @@ import cafe from "@/assets/cafe.jpg";
 import dinner from "@/assets/dinner.jpg";
 import vegetarian from "@/assets/vegetarian.jpg";
 import type { Category, Listing } from "./catalog";
+import { resolveEffectiveAvailability, type EffectiveAvailabilityState } from "./pickup-window";
 
 const stamp = z.string().datetime({ offset: true }).nullable();
 const uuid = z.string().uuid();
@@ -143,7 +144,41 @@ export async function loadCheckoutBag(bagId: string, signal?: AbortSignal) {
 
 export type CheckoutBag = NonNullable<Awaited<ReturnType<typeof loadCheckoutBag>>>;
 
-export function availabilityMessage(bag: Pick<CheckoutBag, "availability" | "opensAt" | "closesAt">) {
+function toEpochMs(iso: string | null | undefined): number | undefined {
+  if (!iso) return undefined;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function resolveBagEffectiveAvailability(
+  bag: Pick<CheckoutBag, "availability" | "opensAt" | "closesAt"> &
+    Partial<Pick<CheckoutBag, "stock" | "pickupStartsAt" | "pickupEndsAt">>,
+  nowMs: number = Date.now(),
+): EffectiveAvailabilityState {
+  return resolveEffectiveAvailability({
+    availability: bag.availability,
+    stock: bag.stock ?? 1,
+    nowMs,
+    reservationOpensTimestamp: toEpochMs(bag.opensAt),
+    reservationClosesTimestamp: toEpochMs(bag.closesAt),
+    openingTimestamp: toEpochMs(bag.pickupStartsAt),
+    closingTimestamp: toEpochMs(bag.pickupEndsAt),
+  });
+}
+
+export function isBagReservable(
+  bag: Pick<CheckoutBag, "availability" | "opensAt" | "closesAt" | "stock" | "pickupStartsAt" | "pickupEndsAt">,
+  nowMs: number = Date.now(),
+): boolean {
+  return resolveBagEffectiveAvailability(bag, nowMs) === "open" && bag.stock > 0;
+}
+
+export function availabilityMessage(
+  bag: Pick<CheckoutBag, "availability" | "opensAt" | "closesAt"> &
+    Partial<Pick<CheckoutBag, "stock" | "pickupStartsAt" | "pickupEndsAt">>,
+  nowMs: number = Date.now(),
+) {
+  const effectiveAvailability = resolveBagEffectiveAvailability(bag, nowMs);
   const format = (time: string | null) => (time ? vietnamDateTime.format(new Date(time)) : "");
   const messages: Record<BagAvailability, string> = {
     not_scheduled: "Cửa hàng chưa công bố lịch nhận.",
@@ -153,18 +188,33 @@ export function availabilityMessage(bag: Pick<CheckoutBag, "availability" | "ope
     closed: "Đã kết thúc nhận đặt.",
     sold_out: "Đã hết túi.",
   };
-  return messages[bag.availability];
+  return messages[effectiveAvailability];
 }
 
-export function detailActionLabel(bag: Pick<CheckoutBag, "availability" | "opensAt" | "stock">): string {
-  if (bag.availability === "open" && bag.stock > 0) return "Giữ túi ngay";
-  if (bag.availability === "sold_out" || (bag.availability === "open" && bag.stock <= 0)) return "Đã hết túi";
-  if (bag.availability === "opens_later") {
+export function detailActionLabel(
+  bag: Pick<CheckoutBag, "availability" | "opensAt" | "stock"> &
+    Partial<Pick<CheckoutBag, "closesAt" | "pickupStartsAt" | "pickupEndsAt">>,
+  nowMs: number = Date.now(),
+): string {
+  const effectiveAvailability = resolveEffectiveAvailability({
+    availability: bag.availability,
+    stock: bag.stock,
+    nowMs,
+    reservationOpensTimestamp: toEpochMs(bag.opensAt),
+    reservationClosesTimestamp: toEpochMs(bag.closesAt),
+    openingTimestamp: toEpochMs(bag.pickupStartsAt),
+    closingTimestamp: toEpochMs(bag.pickupEndsAt),
+  });
+  if (effectiveAvailability === "open" && bag.stock > 0) return "Giữ túi ngay";
+  if (effectiveAvailability === "sold_out" || (effectiveAvailability === "open" && bag.stock <= 0)) {
+    return "Đã hết túi";
+  }
+  if (effectiveAvailability === "opens_later") {
     const time = formatVietnamTime(bag.opensAt);
     return time ? `Chưa đến giờ giữ túi · Mở lúc ${time}` : "Chưa đến giờ giữ túi";
   }
-  if (bag.availability === "paused") return "Tạm ngưng nhận đặt";
-  if (bag.availability === "closed") return "Đã kết thúc nhận đặt";
+  if (effectiveAvailability === "paused") return "Tạm ngưng nhận đặt";
+  if (effectiveAvailability === "closed") return "Đã kết thúc nhận đặt";
   return "Chưa công bố lịch nhận";
 }
 
@@ -174,7 +224,10 @@ export interface CardAvailabilityStatus {
   readonly isReservable: boolean;
 }
 
-export function evaluateListingStatus(listing: Listing): CardAvailabilityStatus {
+export function evaluateListingStatus(
+  listing: Listing,
+  nowMs: number = Date.now(),
+): CardAvailabilityStatus {
   const availability = listing.schedule?.availability;
   if (!availability) {
     if (listing.stock <= 0) return { label: "Đã hết túi", tone: "unavailable", isReservable: false };
@@ -182,7 +235,17 @@ export function evaluateListingStatus(listing: Listing): CardAvailabilityStatus 
     return { label: `Còn ${listing.stock} túi`, tone: "available", isReservable: true };
   }
 
-  switch (availability) {
+  const effectiveAvailability = resolveEffectiveAvailability({
+    availability,
+    stock: listing.stock,
+    nowMs,
+    reservationOpensTimestamp: toEpochMs(listing.schedule?.reservationOpensAt),
+    reservationClosesTimestamp: toEpochMs(listing.schedule?.reservationClosesAt),
+    openingTimestamp: toEpochMs(listing.schedule?.pickupStartsAt),
+    closingTimestamp: toEpochMs(listing.schedule?.pickupEndsAt),
+  });
+
+  switch (effectiveAvailability) {
     case "open":
       if (listing.stock <= 0) return { label: "Đã hết túi", tone: "unavailable", isReservable: false };
       if (listing.stock <= 2) return { label: `Chỉ còn ${listing.stock} túi`, tone: "low", isReservable: true };
@@ -198,7 +261,7 @@ export function evaluateListingStatus(listing: Listing): CardAvailabilityStatus 
     case "paused":
       return { label: "Tạm ngưng giữ túi", tone: "unavailable", isReservable: false };
     case "closed":
-      return { label: "Đã kết thúc hôm nay", tone: "unavailable", isReservable: false };
+      return { label: "Đã kết thúc nhận đặt", tone: "unavailable", isReservable: false };
     case "sold_out":
       return { label: "Đã hết túi", tone: "unavailable", isReservable: false };
     default:

@@ -45,9 +45,12 @@ import { formatPrice } from "@/lib/marketplace/catalog";
 import {
   availabilityMessage,
   formatVietnamDate,
+  isBagReservable,
   loadCheckoutBag,
+  resolveBagEffectiveAvailability,
   type CheckoutBag,
 } from "@/lib/marketplace/checkout";
+import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 import {
   clearIntent,
   recordConversion,
@@ -197,7 +200,9 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
   const nameInputId = useId();
   const [pendingIntent, setPendingIntent] = useState<ReservationIntent | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
-  const serverAvailability = bag.availability;
+  const nowMs = useLiveClock();
+  const serverAvailability = resolveBagEffectiveAvailability(bag, nowMs);
+  const canReserveBag = isBagReservable(bag, nowMs);
 
   // Multi-step state machine
   const [currentStep, setCurrentStep] = useState<ReservationStep>("quantity");
@@ -300,7 +305,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
   }, [currentStep, otpSent, backendPendingNotice, reservationResult?.status]);
 
   const handleProceedToOtp = () => {
-    if (serverAvailability !== "open" || isSoldOut || sessionLoading) return;
+    if (!canReserveBag || sessionLoading) return;
     setCurrentStep(authenticatedUser ? "profile" : "otp");
   };
 
@@ -395,8 +400,8 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
     try {
       let intent = readIntent(authenticatedUser.id, bag.id);
       if (!intent) {
-        if (serverAvailability !== "open" || isSoldOut) {
-          setSubmissionError(availabilityMessage(bag));
+        if (!canReserveBag) {
+          setSubmissionError(availabilityMessage(bag, nowMs));
           return;
         }
         const name = customerName.trim();
@@ -668,7 +673,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                             {isSoldOut ? "Đã hết phần ăn" : `Còn ${bag.stock} phần`}
                           </span>
                           <span className="inline-flex items-center rounded-full border border-[#173F35]/15 bg-[#F7F1E5] px-2.5 py-0.5 text-[12px] font-medium text-[#173F35]">
-                            {availabilityMessage(bag)}
+                            {availabilityMessage(bag, nowMs)}
                           </span>
                         </div>
                       </div>
@@ -731,7 +736,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                     <div className="cbt-btn-row">
                       <button
                         type="button"
-                        disabled={isSoldOut || serverAvailability !== "open" || sessionLoading}
+                        disabled={!canReserveBag || sessionLoading}
                         onClick={handleProceedToOtp}
                         className="cbt-btn-primary"
                       >

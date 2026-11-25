@@ -8,6 +8,7 @@ import {
   formatVietnamDate,
   formatVietnamTimeRange,
 } from "@/lib/marketplace/checkout";
+import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 import { DinnerRoulette } from "./dinner-roulette";
 
@@ -35,9 +36,10 @@ export function DinnerGallery({
   const photoWrapRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const narrativeRef = useRef<HTMLDivElement>(null);
+  const nowMs = useLiveClock();
 
   const savings = Math.max(0, activeDish.originalPrice - activeDish.price);
-  const statusInfo = evaluateListingStatus(activeDish);
+  const statusInfo = evaluateListingStatus(activeDish, nowMs);
   const cleanPickupWindow =
     formatVietnamTimeRange(
       activeDish.schedule?.pickupStartsAt,

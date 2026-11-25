@@ -54,14 +54,18 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     vi.restoreAllMocks();
     sessionStorage.clear();
     localStorage.clear();
+    const now = Date.now();
     vi.spyOn(checkout, "loadCheckoutBag").mockResolvedValue({
       id: sampleBag.id, storeId: sampleBag.storeId, storeName: sampleBag.store,
       storeAddress: sampleBag.district, title: sampleBag.title, description: sampleBag.description,
       category: sampleBag.category,
       originalPrice: sampleBag.originalPrice, rescuePrice: sampleBag.price, stock: sampleBag.stock,
-      activeDate: "2026-11-25", availability: "open", opensAt: "2026-11-25T10:00:00Z",
-      closesAt: "2026-11-25T16:00:00Z", pickupStartsAt: "2026-11-25T11:00:00Z",
-      pickupEndsAt: "2026-11-25T13:00:00Z", pickupWindow: sampleBag.pickup, imageUrl: sampleBag.image,
+      activeDate: "2026-11-25", availability: "open",
+      opensAt: new Date(now - 30 * 60_000).toISOString(),
+      closesAt: new Date(now + 45 * 60_000).toISOString(),
+      pickupStartsAt: new Date(now + 60 * 60_000).toISOString(),
+      pickupEndsAt: new Date(now + 180 * 60_000).toISOString(),
+      pickupWindow: sampleBag.pickup, imageUrl: sampleBag.image,
     });
     vi.spyOn(reservationApi, "getCustomerSession").mockResolvedValue({
       ok: true, session: { authenticated: true, user: currentUser, csrfToken: "csrf-token-123",

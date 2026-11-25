@@ -76,7 +76,7 @@ export function CinematicStage() {
             textScene1Ref.current,
             {
               y: -60,
-              opacity: 0,
+              autoAlpha: 0,
               scale: 0.95,
               ease: "power2.inOut",
               duration: 1.4,
@@ -106,8 +106,8 @@ export function CinematicStage() {
           // Scene 02 typography enters with camera drift
           .fromTo(
             textScene2Ref.current,
-            { y: 60, opacity: 0, scale: 0.96 },
-            { y: 0, opacity: 1, scale: 1, ease: "power2.out", duration: 1.5 },
+            { y: 60, autoAlpha: 0, scale: 0.96 },
+            { y: 0, autoAlpha: 1, scale: 1, ease: "power2.out", duration: 1.5 },
             2.2,
           )
 
@@ -120,7 +120,7 @@ export function CinematicStage() {
             textScene2Ref.current,
             {
               y: -60,
-              opacity: 0,
+              autoAlpha: 0,
               scale: 0.95,
               ease: "power2.in",
               duration: 1.4,
@@ -165,8 +165,8 @@ export function CinematicStage() {
           )
           .fromTo(
             textScene3Ref.current,
-            { y: 60, opacity: 0 },
-            { y: 0, opacity: 1, ease: "power2.out", duration: 1.5 },
+            { y: 60, autoAlpha: 0 },
+            { y: 0, autoAlpha: 1, ease: "power2.out", duration: 1.5 },
             5.2,
           )
 
@@ -178,7 +178,7 @@ export function CinematicStage() {
             [textScene3Ref.current, rescueCardRef.current],
             {
               y: -60,
-              opacity: 0,
+              autoAlpha: 0,
               scale: 0.95,
               ease: "power2.in",
               duration: 1.4,
@@ -206,8 +206,8 @@ export function CinematicStage() {
           )
           .fromTo(
             textScene4Ref.current,
-            { y: 60, opacity: 0, scale: 0.96 },
-            { y: 0, opacity: 1, scale: 1, ease: "power2.out", duration: 1.5 },
+            { y: 60, autoAlpha: 0, scale: 0.96 },
+            { y: 0, autoAlpha: 1, scale: 1, ease: "power2.out", duration: 1.5 },
             8.0,
           );
       });
@@ -232,7 +232,7 @@ export function CinematicStage() {
         });
 
         tl.to(bgHeroRef.current, { scale: 1.15, duration: 2.5, ease: "none" }, 0)
-          .to(textScene1Ref.current, { opacity: 0, y: -40, duration: 1 }, 0.8)
+          .to(textScene1Ref.current, { autoAlpha: 0, y: -40, duration: 1 }, 0.8)
           .to(
             lightingOverlayRef.current,
             { backgroundColor: "rgba(12, 22, 18, 0.84)", duration: 1.5 },
@@ -241,11 +241,11 @@ export function CinematicStage() {
           .to(bgDuskRef.current, { opacity: 1, duration: 1.5 }, 1.2)
           .fromTo(
             textScene2Ref.current,
-            { opacity: 0, y: 40 },
-            { opacity: 1, y: 0, duration: 1.2 },
+            { autoAlpha: 0, y: 40 },
+            { autoAlpha: 1, y: 0, duration: 1.2 },
             1.5,
           )
-          .to(textScene2Ref.current, { opacity: 0, y: -40, duration: 1 }, 3.0)
+          .to(textScene2Ref.current, { autoAlpha: 0, y: -40, duration: 1 }, 3.0)
           .to(bgDuskRef.current, { opacity: 0, duration: 1.5 }, 3.2)
           .to(
             lightingOverlayRef.current,
@@ -255,13 +255,13 @@ export function CinematicStage() {
           .to(bgSolutionRef.current, { opacity: 0.85, duration: 1.5 }, 3.5)
           .fromTo(
             [textScene3Ref.current, rescueCardRef.current],
-            { opacity: 0, y: 40 },
-            { opacity: 1, y: 0, duration: 1.2 },
+            { autoAlpha: 0, y: 40 },
+            { autoAlpha: 1, y: 0, duration: 1.2 },
             3.8,
           )
           .to(
             [textScene3Ref.current, rescueCardRef.current],
-            { opacity: 0, y: -40, duration: 1 },
+            { autoAlpha: 0, y: -40, duration: 1 },
             5.2,
           )
           .to(
@@ -272,8 +272,8 @@ export function CinematicStage() {
           .to(bgSolutionRef.current, { opacity: 0.4, duration: 1.5 }, 5.5)
           .fromTo(
             textScene4Ref.current,
-            { opacity: 0, y: 40 },
-            { opacity: 1, y: 0, duration: 1.2 },
+            { autoAlpha: 0, y: 40 },
+            { autoAlpha: 1, y: 0, duration: 1.2 },
             5.8,
           );
       });

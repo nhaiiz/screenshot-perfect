@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadCheckoutBag, loadMarketplaceListings, availabilityMessage } from "./checkout";
+import {
+  loadCheckoutBag,
+  loadMarketplaceListings,
+  availabilityMessage,
+  detailActionLabel,
+  evaluateListingStatus,
+  isBagReservable,
+  resolveBagEffectiveAvailability,
+} from "./checkout";
+import type { Listing } from "./catalog";
 
 const bagId = "20000000-0000-4000-8000-000000000003";
 const storeId = "10000000-0000-4000-8000-000000000001";
@@ -74,5 +83,71 @@ describe("consistent published discovery", () => {
     await expect(loadCheckoutBag(bagId)).resolves.toBeNull();
     await expect(loadCheckoutBag(bagId)).rejects.toThrow("STORE_UNAVAILABLE");
     await expect(loadCheckoutBag(bagId)).rejects.toThrow("CATALOG_UNAVAILABLE");
+  });
+});
+
+describe("cutoff & stale snapshot eligibility consistency", () => {
+  const sampleListing: Listing = {
+    id: bagId,
+    storeId,
+    category: "dinner",
+    title: "Túi thử",
+    store: "Bếp thử",
+    district: "Quận 1",
+    price: 30000,
+    originalPrice: 60000,
+    stock: 4,
+    pickup: "18:00 – 20:00",
+    image: "/dinner.jpg",
+    description: "Mô tả",
+    schedule: {
+      availability: "open", // stale open snapshot
+      serviceDate: "2026-11-25",
+      pickupStartsAt: "2026-11-25T18:00:00+07:00",
+      pickupEndsAt: "2026-11-25T20:00:00+07:00",
+      reservationOpensAt: "2026-11-25T09:00:00+07:00",
+      reservationClosesAt: "2026-11-25T19:45:00+07:00",
+    },
+  };
+
+  const sampleDetailBag = {
+    availability: "open" as const,
+    opensAt: "2026-11-25T09:00:00+07:00",
+    closesAt: "2026-11-25T19:45:00+07:00",
+    pickupStartsAt: "2026-11-25T18:00:00+07:00",
+    pickupEndsAt: "2026-11-25T20:00:00+07:00",
+    stock: 4,
+  };
+
+  it("allows reservation at 17:44 ICT and blocks stale open snapshots at 17:45 and 18:15 ICT", () => {
+    const at1744 = Date.parse("2026-11-25T17:44:00+07:00");
+    const at1745 = Date.parse("2026-11-25T17:45:00+07:00");
+    const at1815 = Date.parse("2026-11-25T18:15:00+07:00");
+
+    expect(evaluateListingStatus(sampleListing, at1744).isReservable).toBe(true);
+    expect(isBagReservable(sampleDetailBag, at1744)).toBe(true);
+    expect(detailActionLabel(sampleDetailBag, at1744)).toBe("Giữ túi ngay");
+
+    for (const ts of [at1745, at1815]) {
+      const card = evaluateListingStatus(sampleListing, ts);
+      expect(card.isReservable).toBe(false);
+      expect(card.label).toBe("Đã kết thúc nhận đặt");
+      expect(resolveBagEffectiveAvailability(sampleDetailBag, ts)).toBe("closed");
+      expect(isBagReservable(sampleDetailBag, ts)).toBe(false);
+      expect(detailActionLabel(sampleDetailBag, ts)).toBe("Đã kết thúc nhận đặt");
+      expect(availabilityMessage(sampleDetailBag, ts)).toBe("Đã kết thúc nhận đặt.");
+    }
+  });
+
+  it("keeps ADMIN paused and closed respected regardless of clock progression", () => {
+    const at1700 = Date.parse("2026-11-25T17:00:00+07:00");
+    for (const status of ["paused", "closed"] as const) {
+      const card = evaluateListingStatus(
+        { ...sampleListing, schedule: { ...sampleListing.schedule!, availability: status } },
+        at1700,
+      );
+      expect(card.isReservable).toBe(false);
+      expect(isBagReservable({ ...sampleDetailBag, availability: status }, at1700)).toBe(false);
+    }
   });
 });

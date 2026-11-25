@@ -5,6 +5,9 @@ import {
   evaluatePickupWindow,
   calculatePickupProgress,
   evaluateNextDinnerSchedule,
+  resolveEffectiveAvailability,
+  formatVietnamRelativeDayLabel,
+  getEffectiveReservationClosesTimestamp,
   type ScheduleItemInput,
 } from "./pickup-window";
 
@@ -455,6 +458,206 @@ describe("Pickup Window Logic & State Evaluation", () => {
       expect(resNight.countdown?.targetStore).toBe("Quầy Cà Phê Nâu");
       // Timetable items are marked as ended (stock is not shown as tomorrow's available stock)
       expect(resNight.items.every((i) => i.state === "ended")).toBe(true);
+    });
+
+    it("Defect 1: Reservation cutoff at 17:45 preserves upcoming & active 18:00–20:00 pickup sessions", () => {
+      const dinnerSchedule: ScheduleItemInput[] = [
+        {
+          id: "bag_dinner",
+          store: "Bếp Mâm Nhỏ",
+          district: "Quận 1",
+          timeWindow: "18:00 – 20:00",
+          stock: 4,
+          availability: "closed",
+          serviceDate: "2026-11-25",
+          openingTimestamp: Date.parse("2026-11-25T18:00:00+07:00"),
+          closingTimestamp: Date.parse("2026-11-25T20:00:00+07:00"),
+          reservationOpensTimestamp: Date.parse("2026-11-25T09:00:00+07:00"),
+          reservationClosesTimestamp: Date.parse("2026-11-25T17:45:00+07:00"),
+        },
+      ];
+
+      // At 17:45 (cutoff reached): pickup session 18:00–20:00 is STILL upcoming, NOT ended!
+      const at1745 = new Date("2026-11-25T17:45:00+07:00");
+      const res1745 = evaluateNextDinnerSchedule(dinnerSchedule, at1745);
+      expect(res1745.items[0]?.state).toBe("upcoming");
+      expect(res1745.items[0]?.effectiveAvailability).toBe("closed");
+      expect(res1745.items[0]?.canReserve).toBe(false);
+      expect(res1745.allEnded).toBe(false);
+      expect(res1745.upcomingCount).toBe(1);
+      expect(res1745.displayMode).toBe("countdown");
+      expect(res1745.operationalState).toBe("before_pickup");
+      expect(res1745.countdown?.totalMinutes).toBe(15);
+      expect(res1745.primaryAction.isHold).toBeUndefined();
+
+      // At 18:15 (inside 18:00–20:00 pickup window, even when intake=closed or stock=0):
+      // Active pickup session stays in live_clock!
+      const at1815 = new Date("2026-11-25T18:15:00+07:00");
+      const res1815 = evaluateNextDinnerSchedule(dinnerSchedule, at1815);
+      expect(res1815.items[0]?.state).toBe("active");
+      expect(res1815.items[0]?.effectiveAvailability).toBe("closed");
+      expect(res1815.items[0]?.canReserve).toBe(false);
+      expect(res1815.operationalState).toBe("during_pickup");
+      expect(res1815.displayMode).toBe("live_clock");
+      expect(res1815.activeCount).toBe(1);
+      expect(res1815.allEnded).toBe(false);
+      expect(res1815.primaryAction.isHold).toBeUndefined();
+
+      // Exhausted stock during pickup window also preserves live_clock
+      const resSoldOutActive = evaluateNextDinnerSchedule(
+        [{ ...dinnerSchedule[0]!, stock: 0, availability: "sold_out" }],
+        at1815
+      );
+      expect(resSoldOutActive.operationalState).toBe("during_pickup");
+      expect(resSoldOutActive.displayMode).toBe("live_clock");
+      expect(resSoldOutActive.items[0]?.state).toBe("active");
+    });
+
+    it("Defect 2: Stale availability=open snapshot enforces 15m pre-pickup cutoff at 17:45 and 18:15", () => {
+      const openingTs = Date.parse("2026-11-25T18:00:00+07:00");
+      const closingTs = Date.parse("2026-11-25T20:00:00+07:00");
+      // Even if a stale payload has reservationClosesTimestamp after 17:45, pickupCutoff clamps to 17:45
+      expect(getEffectiveReservationClosesTimestamp(openingTs, closingTs - 15 * 60_000)).toBe(
+        Date.parse("2026-11-25T17:45:00+07:00")
+      );
+
+      const staleOpenSchedule: ScheduleItemInput[] = [
+        {
+          id: "bag_stale",
+          store: "Bếp Mâm Nhỏ",
+          district: "Quận 1",
+          timeWindow: "18:00 – 20:00",
+          stock: 4,
+          availability: "open", // STALE SNAPSHOT!
+          serviceDate: "2026-11-25",
+          openingTimestamp: openingTs,
+          closingTimestamp: closingTs,
+          reservationOpensTimestamp: Date.parse("2026-11-25T09:00:00+07:00"),
+          reservationClosesTimestamp: Date.parse("2026-11-25T19:45:00+07:00"),
+        },
+      ];
+
+      // 17:44 -> still open
+      const at1744 = Date.parse("2026-11-25T17:44:00+07:00");
+      expect(
+        resolveEffectiveAvailability({
+          availability: "open",
+          stock: 4,
+          nowMs: at1744,
+          openingTimestamp: openingTs,
+          closingTimestamp: closingTs,
+          reservationOpensTimestamp: Date.parse("2026-11-25T09:00:00+07:00"),
+          reservationClosesTimestamp: Date.parse("2026-11-25T19:45:00+07:00"),
+        })
+      ).toBe("open");
+
+      // 17:45 -> locked
+      const res1745 = evaluateNextDinnerSchedule(staleOpenSchedule, new Date("2026-11-25T17:45:00+07:00"));
+      expect(res1745.items[0]?.effectiveAvailability).toBe("closed");
+      expect(res1745.items[0]?.canReserve).toBe(false);
+      expect(res1745.items[0]?.state).toBe("upcoming");
+
+      // 18:15 -> stale "open" MUST NOT allow reservation, yet pickup session stays active
+      const res1815 = evaluateNextDinnerSchedule(staleOpenSchedule, new Date("2026-11-25T18:15:00+07:00"));
+      expect(res1815.items[0]?.effectiveAvailability).toBe("closed");
+      expect(res1815.items[0]?.canReserve).toBe(false);
+      expect(res1815.items[0]?.state).toBe("active");
+      expect(res1815.operationalState).toBe("during_pickup");
+      expect(res1815.displayMode).toBe("live_clock");
+      expect(res1815.primaryAction.isHold).toBeUndefined();
+      expect(res1815.primaryAction.label).toBe("Xem chi tiết túi");
+    });
+
+    it("Respects ADMIN pause and permanent closure regardless of clock time", () => {
+      const openingTs = Date.parse("2026-11-25T18:00:00+07:00");
+      const closingTs = Date.parse("2026-11-25T20:00:00+07:00");
+      const at1700 = Date.parse("2026-11-25T17:00:00+07:00");
+
+      expect(
+        resolveEffectiveAvailability({
+          availability: "paused",
+          stock: 4,
+          nowMs: at1700,
+          openingTimestamp: openingTs,
+          closingTimestamp: closingTs,
+        })
+      ).toBe("paused");
+
+      expect(
+        resolveEffectiveAvailability({
+          availability: "closed",
+          stock: 4,
+          nowMs: at1700,
+          openingTimestamp: openingTs,
+          closingTimestamp: closingTs,
+        })
+      ).toBe("closed");
+
+      const adminClosedSchedules: ScheduleItemInput[] = [
+        {
+          id: "bag_admin_closed",
+          store: "Bếp Mâm Nhỏ",
+          district: "Quận 1",
+          timeWindow: "18:00 – 20:00",
+          stock: 4,
+          availability: "closed",
+          serviceDate: "2026-11-25",
+          openingTimestamp: openingTs,
+          closingTimestamp: closingTs,
+          reservationOpensTimestamp: Date.parse("2026-11-25T09:00:00+07:00"),
+          reservationClosesTimestamp: Date.parse("2026-11-25T17:45:00+07:00"),
+        },
+      ];
+
+      // Before cutoff (17:00), ADMIN permanent closure does not promote a countdown or allow holding
+      const resAdminClosed = evaluateNextDinnerSchedule(adminClosedSchedules, new Date(at1700));
+      expect(resAdminClosed.items[0]?.canReserve).toBe(false);
+      expect(resAdminClosed.countdown).toBeUndefined();
+      expect(resAdminClosed.primaryAction.isHold).toBeUndefined();
+    });
+
+    it("Defect 3: Labels tomorrow countdown as 'ngày mai' and handles Asia/Ho_Chi_Minh date rollover cleanly", () => {
+      const tomorrowSchedules: ScheduleItemInput[] = [
+        {
+          id: "bag_tomorrow",
+          store: "Bếp Mâm Nhỏ",
+          district: "Quận 1",
+          timeWindow: "18:00 – 20:00",
+          stock: 4,
+          availability: "opens_later",
+          serviceDate: "2026-11-26",
+          openingTimestamp: Date.parse("2026-11-26T18:00:00+07:00"),
+          closingTimestamp: Date.parse("2026-11-26T20:00:00+07:00"),
+          reservationOpensTimestamp: Date.parse("2026-11-26T09:00:00+07:00"),
+          reservationClosesTimestamp: Date.parse("2026-11-26T17:45:00+07:00"),
+        },
+      ];
+
+      // At 22:00 ICT on 25/11 -> target on 26/11 MUST say "ngày mai", NEVER "hôm nay"
+      const now2200 = new Date("2026-11-25T22:00:00+07:00");
+      const resTomorrow = evaluateNextDinnerSchedule(tomorrowSchedules, now2200);
+      expect(resTomorrow.displayMode).toBe("countdown");
+      expect(resTomorrow.countdown?.targetDateFormatted).toBe("ngày mai");
+      expect(resTomorrow.headline).toContain("18:00 ngày mai");
+      expect(resTomorrow.headline).not.toContain("hôm nay");
+
+      // ICT midnight rollover boundary across UTC date:
+      // 23:55 ICT on 25/11 (16:55 UTC on 25/11) -> 26/11 is "ngày mai"
+      const justBeforeIctMidnight = Date.parse("2026-11-25T23:55:00+07:00");
+      expect(
+        formatVietnamRelativeDayLabel(Date.parse("2026-11-26T18:00:00+07:00"), justBeforeIctMidnight)
+      ).toBe("ngày mai");
+
+      // 00:05 ICT on 26/11 (17:05 UTC on 25/11!) -> 26/11 becomes "hôm nay" even though UTC is still Nov 25
+      const justAfterIctMidnight = new Date("2026-11-26T00:05:00+07:00");
+      const resRolled = evaluateNextDinnerSchedule(tomorrowSchedules, justAfterIctMidnight);
+      expect(resRolled.countdown?.targetDateFormatted).toBe("hôm nay");
+      expect(resRolled.headline).toBe("Bữa tối tiếp theo mở nhận lúc 18:00 tại Bếp Mâm Nhỏ.");
+
+      // Two days later -> formatted as DD/MM
+      expect(
+        formatVietnamRelativeDayLabel(Date.parse("2026-11-27T18:00:00+07:00"), now2200.getTime())
+      ).toBe("27/11");
     });
   });
 });

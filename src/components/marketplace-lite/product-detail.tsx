@@ -24,9 +24,12 @@ import {
   detailActionLabel,
   formatVietnamDate,
   formatVietnamTimeRange,
+  isBagReservable,
   loadCheckoutBag,
+  resolveBagEffectiveAvailability,
   type CheckoutBag,
 } from "@/lib/marketplace/checkout";
+import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 
 interface ProductDetailProps {
   bagId: string;
@@ -74,7 +77,8 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     [details]
   );
   const isValidBagId = Boolean(bag);
-  const canReserve = details?.availability === "open" && details.stock > 0;
+  const nowMs = useLiveClock();
+  const canReserve = Boolean(details && isBagReservable(details, nowMs));
 
   // Deduplicated PostHog bag_view tracking (strictly only valid backend bags)
   const hasTrackedBagViewRef = useRef<string | null>(null);
@@ -263,8 +267,9 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   }
 
   const savings = Math.max(0, bag.originalPrice - bag.rescuePrice);
-  const isSoldOut = bag.stock <= 0 || details.availability === "sold_out";
-  const ctaLabel = detailActionLabel(details);
+  const effectiveAvailability = resolveBagEffectiveAvailability(details, nowMs);
+  const isSoldOut = bag.stock <= 0 || effectiveAvailability === "sold_out";
+  const ctaLabel = detailActionLabel(details, nowMs);
   const cleanPickupTimeRange =
     formatVietnamTimeRange(details.pickupStartsAt, details.pickupEndsAt) || bag.pickupWindow;
   const cleanActiveDate = formatVietnamDate(bag.activeDate) || "Hôm nay";
@@ -459,7 +464,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                 {!canReserve && (
                   <div className="absolute inset-x-4 bottom-4 flex justify-center">
                     <span className="rounded-full bg-[#173F35]/92 px-4 py-2 text-[13px] font-semibold text-[#F7F1E5] shadow-md backdrop-blur-xs">
-                      {availabilityMessage(details)}
+                      {availabilityMessage(details, nowMs)}
                     </span>
                   </div>
                 )}
@@ -513,7 +518,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                     <span className="font-semibold text-stone-600">Đã hết túi</span>
                   ) : (
                     <span className="font-semibold text-[#173F35]">
-                      {canReserve ? `Còn ${bag.stock} phần` : availabilityMessage(details)}
+                      {canReserve ? `Còn ${bag.stock} phần` : availabilityMessage(details, nowMs)}
                     </span>
                   )}
                 </div>

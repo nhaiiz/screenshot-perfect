@@ -96,11 +96,47 @@ it("shows no ticket if the owner's API rejects the requested ID", async () => {
   expect(screen.queryByText(pickupCode)).not.toBeInTheDocument();
 });
 
-it("shows an expired reservation without the pickup code", async () => {
+  it("shows an expired reservation without the pickup code", async () => {
   const expired = { ...ticket, status: "expired" as const };
   vi.spyOn(api, "getMyReservations").mockResolvedValue({ ok: true, status: 200, reservations: [expired] });
   vi.spyOn(api, "getReservationDetail").mockResolvedValue({ ok: true, status: 200, reservation: expired });
   render(<MyReservations />);
   await waitFor(() => expect(screen.getByRole("heading", { name: "Dinner Ticket" })).toBeInTheDocument());
   expect(screen.queryByText(pickupCode)).not.toBeInTheDocument();
+});
+
+it("captures same-route hashchange deep-links after logout and reopens after OTP", async () => {
+  history.replaceState(null, "", "/my-reservations");
+  sessionStorage.clear();
+  vi.mocked(api.getCustomerSession)
+    .mockResolvedValueOnce({ ok: true, status: 200, session: anonymousSession })
+    .mockResolvedValueOnce({ ok: true, status: 200, session: authenticatedSession });
+  vi.spyOn(api, "getMyReservations").mockResolvedValue({ ok: true, status: 200, reservations: [ticket] });
+  vi.spyOn(api, "startCustomerOtp").mockResolvedValue({ ok: true, status: 202, message: "" });
+  vi.spyOn(api, "verifyCustomerOtp").mockResolvedValue({
+    ok: true,
+    data: {
+      authenticated: true,
+      user: { id, email: "test@example.com" },
+      capabilities: [],
+      expiresAt: "2026-11-25T14:00:00Z",
+      csrfToken: "test",
+    },
+  });
+  const detail = vi.spyOn(api, "getReservationDetail").mockResolvedValue({ ok: true, status: 200, reservation: ticket });
+
+  render(<MyReservations />);
+  await screen.findByLabelText("Email");
+
+  window.location.hash = `#reservation=${id}`;
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  expect(location.hash).toBe("");
+
+  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "test@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: /Gửi mã xác thực/i }));
+  fireEvent.change(await screen.findByLabelText("Mã 6 chữ số"), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Xác thực" }));
+
+  expect(await screen.findByText(pickupCode)).toBeInTheDocument();
+  expect(detail).toHaveBeenCalledWith(id);
 });
