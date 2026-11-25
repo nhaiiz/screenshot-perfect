@@ -376,8 +376,9 @@ export function trackPageView(pathname?: string): boolean {
     return false;
   }
 
-  lastCapturedPageTemplate = template;
-  return trackAnalyticsEvent("$pageview", { page_path: template });
+  const captured = trackAnalyticsEvent("$pageview", { page_path: template });
+  if (captured) lastCapturedPageTemplate = template;
+  return captured;
 }
 
 /**

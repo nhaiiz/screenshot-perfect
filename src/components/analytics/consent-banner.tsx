@@ -82,7 +82,7 @@ export function ConsentBanner() {
             style={{ color: "var(--cbt-champagne, #b69c72)", flexShrink: 0 }}
           />
           <span>
-            <strong>Quyền riêng tư:</strong> Cứu Bữa Tối sử dụng phân tích ẩn danh để đo lường nhu
+            <strong>Quyền riêng tư:</strong> Vừa Ngon Vừa Hời sử dụng phân tích ẩn danh để đo lường nhu
             cầu giải cứu phần ăn và tối ưu trải nghiệm. Dữ liệu tuyệt đối không định danh cá nhân.
           </span>
         </div>

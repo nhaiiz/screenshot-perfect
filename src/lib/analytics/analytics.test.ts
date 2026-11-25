@@ -373,6 +373,17 @@ describe("PR-MVP-03.3 PostHog Product Analytics Suite", () => {
       __resetPageTemplateForTesting();
     });
 
+    it("captures the initial landing once when consent is granted after render", () => {
+      setMockLocation("https://cuubuatoi.vn/?utm_source=staging_smoke");
+      withdrawConsent();
+      vi.mocked(posthog.capture).mockClear();
+      expect(trackPageView("/")).toBe(false);
+      expect(posthog.capture).not.toHaveBeenCalled();
+      grantConsent();
+      expect(posthog.capture).toHaveBeenCalledExactlyOnceWith("$pageview", expect.objectContaining({ page_path: "/" }));
+      expect(trackPageView("/")).toBe(false);
+    });
+
     it("emits single $pageview for public route and deduplicates on query/hash changes", () => {
       setMockLocation("https://cuubuatoi.vn/");
       const res1 = trackPageView("/");
