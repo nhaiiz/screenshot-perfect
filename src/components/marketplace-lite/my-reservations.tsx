@@ -4,7 +4,7 @@ import { Leaf, Ticket } from "lucide-react";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import { vietnamDateTime } from "@/lib/marketplace/checkout";
 import {
-  getMyReservations, getReservationDetail, isValidUuid, startCustomerOtp, verifyCustomerOtp,
+  getCustomerSession, getMyReservations, getReservationDetail, isValidUuid, startCustomerOtp, verifyCustomerOtp,
   type ConfirmedReservationData,
 } from "@/lib/marketplace/reservation-api";
 import { QrMatrix } from "./qr-matrix";
@@ -79,10 +79,27 @@ export function MyReservations() {
     setTicket(null);
     setTicketLoading(false);
     setState("loading");
+    // The history API returns 404 before checking identity when Reservation is disabled.
+    const session = await getCustomerSession();
+    if (attempt !== generation.current) return;
+    if (session.status === 401 || session.session?.authenticated === false) {
+      setList([]);
+      setOtpSent(false);
+      setCode("");
+      setState("signin");
+      return;
+    }
+    if (!session.ok || session.session?.authenticated !== true) {
+      setState("error");
+      return;
+    }
+
     const result = await getMyReservations();
     if (attempt !== generation.current) return;
     if (result.status === 401) {
       setList([]);
+      setOtpSent(false);
+      setCode("");
       setState("signin");
       return;
     }
@@ -132,8 +149,8 @@ export function MyReservations() {
         <Link to="/" className="inline-flex items-center gap-2 font-serif font-bold"><Leaf size={18} /> Vừa Ngon Vừa Hời</Link>
         <h1 className="font-serif text-3xl">Vé của tôi</h1>
         {state === "loading" && <p role="status">Đang tải vé của bạn…</p>}
-        {state === "unavailable" && <p>Tính năng đọc vé hiện chưa mở.</p>}
-        {state === "error" && <p>Chưa tải được lịch sử. <button className="underline" onClick={() => void load()}>Thử lại</button></p>}
+        {state === "unavailable" && <p>Bạn đã đăng nhập. Tính năng xem vé hiện chưa mở. Vui lòng quay lại sau.</p>}
+        {state === "error" && <p>Không thể kiểm tra phiên đăng nhập hoặc tải lịch sử vé. <button className="underline" onClick={() => void load()}>Thử lại</button></p>}
         {state === "signin" && (
           <form onSubmit={event => void authenticate(event)} className="space-y-3 rounded-2xl bg-white p-5">
             <p>Đăng nhập bằng email đã dùng để giữ túi.</p>

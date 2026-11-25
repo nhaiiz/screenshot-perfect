@@ -834,11 +834,11 @@ export function Marketplace({
       <footer className="marketplace-wrap marketplace-footer">
         <div className="marketplace-footer-inner">
           <span className="marketplace-footer-brand">
-            <Leaf size={16} aria-hidden="true" /> Cứu Bữa Tối ·{" "}
+            <Leaf size={16} aria-hidden="true" /> Vừa Ngon Vừa Hời ·{" "}
             {embeddedDinnerEdition ? "The Dinner Edition" : "Bàn ăn chưa khép lại"}
           </span>
           <span className="marketplace-footer-note">
-            Bản quyền © 2026 Cứu Bữa Tối · Ẩm thực cứu bữa bền vững TP.HCM
+            Bản quyền © 2026 Vừa Ngon Vừa Hời · Ẩm thực cứu bữa bền vững TP.HCM
           </span>
           <Link to="/my-reservations" className="marketplace-footer-top-link">Vé của tôi</Link>
           <a href="#dau-trang" className="marketplace-footer-top-link">

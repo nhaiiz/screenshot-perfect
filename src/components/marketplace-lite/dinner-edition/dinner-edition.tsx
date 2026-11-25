@@ -196,7 +196,7 @@ export function DinnerEdition({
         <footer className="v6-unified-footer">
           <div className="v6-footer-inner">
             <div className="v6-footer-col-left">
-              <span className="v6-footer-brand-title">CỨU BỮA TỐI</span>
+              <span className="v6-footer-brand-title">VỪA NGON VỪA HỜI</span>
               <p className="v6-footer-statement">
                 Nền tảng kết nối ẩm thực bền vững tại TP.HCM. Mỗi phần ăn được trao đi trong chiều tà là một ngọn lửa ấm được giữ lại trong lòng thành phố.
               </p>
@@ -211,7 +211,7 @@ export function DinnerEdition({
                 <span>Xem toàn bộ túi trên sàn →</span>
               </Link>
               <span className="v6-footer-copyright">
-                Cứu Bữa Tối · TP. Hồ Chí Minh, Việt Nam · © 2026
+                Vừa Ngon Vừa Hời · TP. Hồ Chí Minh, Việt Nam · © 2026
               </span>
             </div>
           </div>
