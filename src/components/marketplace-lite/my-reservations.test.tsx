@@ -48,7 +48,7 @@ it("reopens the requested owner ticket after OTP without sending the fragment in
   fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "test@example.com" } });
   expect(location.hash).toBe("");
   expect(detail).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Gửi mã" }));
+  fireEvent.click(screen.getByRole("button", { name: /Gửi mã xác thực/i }));
   fireEvent.change(await screen.findByLabelText("Mã 6 chữ số"), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "Xác thực" }));
   expect(await screen.findByText(pickupCode)).toBeInTheDocument();
@@ -59,7 +59,7 @@ it("opens OTP for a signed-out visitor even if reservation history is disabled",
   vi.mocked(api.getCustomerSession).mockResolvedValue({ ok: true, status: 200, session: anonymousSession });
   const historyApi = vi.spyOn(api, "getMyReservations").mockResolvedValue({ ok: false, status: 404, reservations: [] });
   render(<MyReservations />);
-  expect(await screen.findByRole("button", { name: "Gửi mã" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /Gửi mã xác thực/i })).toBeInTheDocument();
   expect(historyApi).not.toHaveBeenCalled();
   expect(screen.queryByText(/tính năng xem vé hiện chưa mở/i)).not.toBeInTheDocument();
 });
