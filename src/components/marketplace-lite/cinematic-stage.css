@@ -112,6 +112,10 @@
 /* --------------------------------------------------------------------------
    Narrative Content Overlays (Layered on top of camera viewport)
    -------------------------------------------------------------------------- */
+.cinematic-lead {
+  pointer-events: none;
+}
+
 .cinematic-narrative-overlay {
   position: absolute;
   inset: 0;

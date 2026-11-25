@@ -1117,7 +1117,7 @@ html {
   position: relative;
   display: flex;
   align-items: center;
-  width: 268px;
+  width: 300px;
 }
 
 .table-search-box label {
@@ -1213,6 +1213,30 @@ html {
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.table-sort-select-wrap select::picker-icon {
+  display: none;
+  content: none;
+}
+
+.table-sort-select-wrap select::-ms-expand {
+  display: none;
+}
+
+.table-search-box input {
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .marketplace-brand-text {
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .marketplace-mark {
+    display: none;
+  }
 }
 
 .table-sort-select-wrap select:focus {
