@@ -85,7 +85,15 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
   let adjustStockSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.spyOn(window, "prompt").mockReturnValue("Kiểm thử điều chỉnh");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify({
+      items: url.includes("/catalog/stores") ?
+        [{ id: "10000000-0000-4000-8000-000000000001", name: "Bếp thử", address: "Quận 1" }] :
+        [{ id: "20000000-0000-4000-8000-000000000001", store_id: "10000000-0000-4000-8000-000000000001",
+          title: "Túi thử", stock: 4, rescue_price: 30000, active_date: "2026-11-25", availability: "open" }],
+    }))));
 
     getBoardSpy = vi.spyOn(adminApi, "getAdminReservationsBoard").mockResolvedValue({
       ok: true,
@@ -111,13 +119,14 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
 
   afterEach(() => {
     sessionStorage.clear();
+    vi.unstubAllGlobals();
   });
 
   it("renders AdminWorkspace in Real Mode by default and displays 6 real metrics", async () => {
     render(<AdminWorkspace />);
 
     // Header Mode Switcher
-    expect(screen.getByText("Vận hành thực (PR05.4)")).toBeDefined();
+
 
     // Top Operational Banner
     expect(screen.getByText(/Cổng Quản trị Vận hành Thực tế/i)).toBeDefined();
@@ -134,17 +143,13 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
 
     // Check non-revenue disclaimer
     expect(
-      screen.getByText(/Tiền thu hộ tại quầy đối tác — Không tính vào doanh thu nền tảng/i),
+      screen.getByText(/Tiền cửa hàng thực thu · Không tính vào doanh thu nền tảng/i),
     ).toBeDefined();
   });
 
-  it("switches to Mock Mode and shows mock banner and mock metrics", async () => {
+  it("does not offer mock mode", () => {
     render(<AdminWorkspace />);
-
-    const mockBtn = screen.getByText("Mô phỏng (Mock)");
-    fireEvent.click(mockBtn);
-
-    expect(screen.getByText(/Môi trường Kiểm thử Thị trường \(Track A - Mô phỏng\)/i)).toBeDefined();
+    expect(screen.queryByText(/Mô phỏng \(Mock\)/i)).not.toBeInTheDocument();
   });
 
   it("navigates to Reservations tab and renders authoritative board items", async () => {
@@ -186,19 +191,12 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     });
   });
 
-  it("opens store creation modal in Stores tab when clicking Thêm cửa hàng mới", async () => {
+  it("loads the authoritative store and offers approved PIN management", async () => {
     render(<AdminWorkspace />);
-
-    const storesTab = screen.getAllByRole("button", { name: /Cửa hàng đối tác/i })[0]!;
-    fireEvent.click(storesTab);
-
-    const createBtn = screen.getByRole("button", { name: /Thêm cửa hàng mới \(PR05.4\)/i });
-    fireEvent.click(createBtn);
-
-    await waitFor(() => {
-      expect(screen.getByText("Thêm Cửa Hàng Đối Tác Mới")).toBeDefined();
-      expect(screen.getByText(/Tên quán ăn \/ tiệm/i)).toBeDefined();
-    });
+    fireEvent.click(screen.getByRole("button", { name: /^Cửa hàng đối tác$/i }));
+    expect(await screen.findByText("Bếp thử")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Phát hành PIN" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Thu hồi PIN" })).toBeInTheDocument();
   });
 
   it("disables stock button during adjustment to prevent double clicks", async () => {
@@ -207,14 +205,10 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     const bagsTab = screen.getAllByRole("button", { name: /Túi hôm nay/i })[0]!;
     fireEvent.click(bagsTab);
 
-    // Find the minus button for the first bag
-    const minusButtons = screen.getAllByTitle(/Giảm 1 túi/i);
-    expect(minusButtons.length).toBeGreaterThan(0);
-
-    const firstMinus = minusButtons[0]!;
+    const firstMinus = await screen.findByRole("button", { name: "Giảm tồn" });
     fireEvent.click(firstMinus);
 
-    expect(adjustStockSpy).toHaveBeenCalled();
+    await waitFor(() => expect(adjustStockSpy).toHaveBeenCalled());
   });
 
   it("handles replayed stock adjustment receipt by reloading authoritative stock", async () => {
@@ -232,13 +226,12 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     const bagsTab = screen.getAllByRole("button", { name: /Túi hôm nay/i })[0]!;
     fireEvent.click(bagsTab);
 
-    const minusButtons = screen.getAllByTitle(/Giảm 1 túi/i);
-    const firstMinus = minusButtons[0]!;
+    const firstMinus = await screen.findByRole("button", { name: "Giảm tồn" });
     fireEvent.click(firstMinus);
 
     await waitFor(() => {
       expect(adjustStockSpy).toHaveBeenCalled();
-      expect(getBoardSpy).toHaveBeenCalled();
+      expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThanOrEqual(4);
     });
   });
 
@@ -255,13 +248,12 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     const bagsTab = screen.getAllByRole("button", { name: /Túi hôm nay/i })[0]!;
     fireEvent.click(bagsTab);
 
-    const plusButtons = screen.getAllByTitle(/Tăng 1 túi/i);
-    const firstPlus = plusButtons[0]!;
+    const firstPlus = await screen.findByRole("button", { name: "Tăng tồn" });
     fireEvent.click(firstPlus);
 
     await waitFor(() => {
       expect(adjustStockSpy).toHaveBeenCalled();
-      expect(getBoardSpy).toHaveBeenCalled();
+      expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThanOrEqual(4);
     });
   });
 
@@ -278,33 +270,34 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     const bagsTab = screen.getAllByRole("button", { name: /Túi hôm nay/i })[0]!;
     fireEvent.click(bagsTab);
 
-    const minusButtons = screen.getAllByTitle(/Giảm 1 túi/i);
-    const firstMinus = minusButtons[0]!;
+    const firstMinus = await screen.findByRole("button", { name: "Giảm tồn" });
     fireEvent.click(firstMinus);
 
     await waitFor(() => {
-      expect(screen.getByText(/Phản hồi mạng không chắc chắn/i)).toBeDefined();
-      expect(screen.getByRole("button", { name: /Thử lại cùng khóa/i })).toBeDefined();
+      expect(screen.getByText(/Yêu cầu mạng quá thời gian/i)).toBeDefined();
+      expect(screen.getByRole("button", { name: /Thử lại điều chỉnh đã lưu/i })).toBeDefined();
     });
   });
 
-  it("displays explicit mock labels on extended modules 6 through 12", async () => {
+  it("uses the approved ADMIN BFF for pause, resume and early close", async () => {
+    const mutation = vi.spyOn(adminApi, "setAdminBagIntake")
+      .mockResolvedValue({ ok: false, status: 409, code: "INTAKE_UNAVAILABLE", message: "Ngoài giờ nhận đặt" });
     render(<AdminWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: /Túi hôm nay/i }));
+    for (const label of ["Tạm dừng", "Mở lại", "Đóng nhận đặt"]) {
+      const action = await screen.findByRole("button", { name: label });
+      await waitFor(() => expect(action).toBeEnabled());
+      fireEvent.click(action);
+    }
+    const bag = "20000000-0000-4000-8000-000000000001";
+    expect(mutation.mock.calls).toEqual([[bag, "paused"], [bag, "open"], [bag, "closed"]]);
+    expect(await screen.findByText("Ngoài giờ nhận đặt")).toBeInTheDocument();
+  });
 
-    // Module 6
-    const custTab = screen.getByRole("button", { name: /Khách hàng & Khảo sát/i });
-    fireEvent.click(custTab);
-    expect(screen.getByText("Khách hàng & Khảo sát Tiếp cận")).toBeDefined();
-    expect(screen.getAllByText("MÔ PHỎNG (MOCK)").length).toBeGreaterThan(0);
-
-    // Module 7
-    const campTab = screen.getByRole("button", { name: /Chiến dịch & Poster QR/i });
-    fireEvent.click(campTab);
-    expect(screen.getByText("Chiến dịch & Điểm dán Poster QR")).toBeDefined();
-
-    // Module 12
-    const sheetsTab = screen.getByRole("button", { name: /Xuất dữ liệu 10 Sheets/i });
-    fireEvent.click(sheetsTab);
-    expect(screen.getByText(/Xuất dữ liệu 10 Bảng tính/i)).toBeDefined();
+  it("does not render mock-only modules in the release portal", () => {
+    render(<AdminWorkspace />);
+    expect(screen.queryByRole("button", { name: /Khách hàng & Khảo sát/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Chiến dịch & Poster QR/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Xuất dữ liệu 10 Sheets/i })).not.toBeInTheDocument();
   });
 });

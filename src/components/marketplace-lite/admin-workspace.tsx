@@ -1,3 +1,4 @@
+import { AdminInventory } from "./admin-inventory";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -168,7 +169,7 @@ export function AdminWorkspace() {
   // ============================================================================
   // PR05.4 REAL OPERATIONAL BACKEND STATE
   // ============================================================================
-  const [isRealMode, setIsRealMode] = useState<boolean>(true);
+  const isRealMode = true;
   const [realBoard, setRealBoard] = useState<AdminBoardResponse | null>(null);
   const [isLoadingBoard, setIsLoadingBoard] = useState<boolean>(false);
   const [boardError, setBoardError] = useState<string | null>(null);
@@ -214,7 +215,7 @@ export function AdminWorkspace() {
       if (res.ok) {
         setRealBoard(res.data);
       } else {
-        setBoardError(res.message);
+        setBoardError(res.status === 404 ? "Tính năng vận hành đơn và đối soát hiện chưa bật." : res.message);
       }
     } catch (err: unknown) {
       setBoardError(err instanceof Error ? err.message : "Lỗi kết nối khi tải bảng quản trị.");
@@ -676,41 +677,12 @@ export function AdminWorkspace() {
             <span className="w-8 h-8 rounded-lg bg-[#F26A3D] text-white flex items-center justify-center shadow-xs">
               <Leaf size={16} />
             </span>
-            <span>Cứu Bữa Tối · Admin Portal</span>
+            <span>Vừa Ngon Vừa Hời · Admin Portal</span>
           </Link>
 
           <span className="hidden lg:inline-flex text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/10 text-emerald-200">
             Track A · Market Validation
           </span>
-        </div>
-
-        {/* Real / Mock Mode Switcher */}
-        <div className="flex items-center bg-black/20 p-1 rounded-xl border border-white/10 text-xs">
-          <button
-            type="button"
-            onClick={() => {
-              setIsRealMode(true);
-              void fetchRealBoard();
-            }}
-            className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-              isRealMode
-                ? "bg-[#F26A3D] text-white shadow-xs"
-                : "text-emerald-100 hover:text-white"
-            }`}
-          >
-            Vận hành thực (PR05.4)
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsRealMode(false)}
-            className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-              !isRealMode
-                ? "bg-white/20 text-white shadow-xs"
-                : "text-emerald-100 hover:text-white"
-            }`}
-          >
-            Mô phỏng (Mock)
-          </button>
         </div>
 
         <div className="flex items-center gap-4 text-xs">
@@ -725,7 +697,7 @@ export function AdminWorkspace() {
             <div className="w-7 h-7 rounded-full bg-emerald-700 border border-emerald-500 text-white flex items-center justify-center font-bold text-xs">
               AD
             </div>
-            <span className="hidden md:inline font-semibold">{MOCK_ADMIN_USER.name}</span>
+            <span className="hidden md:inline font-semibold">Quản trị viên</span>
           </div>
 
           <Link
@@ -765,7 +737,7 @@ export function AdminWorkspace() {
           </div>
 
           <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
-            {navItems.map((item) => {
+            {navItems.filter(item => ["overview", "stores", "bags", "reservations", "verify_pickup"].includes(item.id)).map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
@@ -799,8 +771,8 @@ export function AdminWorkspace() {
           </nav>
 
           <div className="p-3 bg-stone-50 border-t border-stone-200 text-[11px] text-stone-500">
-            <div>Cứu Bữa Tối · Track A MVP</div>
-            <div className="text-stone-400">12 Modules · Không chia sẻ PII</div>
+            <div>Vừa Ngon Vừa Hời</div>
+            <div className="text-stone-400">Dữ liệu vận hành</div>
           </div>
         </aside>
 
@@ -972,7 +944,7 @@ export function AdminWorkspace() {
                         {formatPrice(realBoard?.summary.reconciledCollectedVnd ?? 0)}
                       </div>
                       <div className="text-[11px] text-amber-800 mt-1 font-medium">
-                        *Tiền thu hộ tại quầy đối tác — Không tính vào doanh thu nền tảng
+                        *Tiền cửa hàng thực thu · Không tính vào doanh thu nền tảng
                       </div>
                     </div>
                   </div>
@@ -1070,14 +1042,7 @@ export function AdminWorkspace() {
                       <QrCode size={15} />
                       <span>Đối soát / Tra cứu mã CBT</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("sheets_export")}
-                      className="px-4 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-bold text-xs flex items-center gap-2 hover:bg-stone-50 transition-colors cursor-pointer"
-                    >
-                      <FileSpreadsheet size={15} />
-                      <span>Xuất dữ liệu 10 Bảng tính (CSV UTF-8)</span>
-                    </button>
+
                   </div>
                 </div>
               </div>
@@ -1086,621 +1051,11 @@ export function AdminWorkspace() {
             {/* ===================================================================
                 MODULE 2: STORES & STORE PIN (PR05.3 CANONICAL)
                 =================================================================== */}
-            {activeTab === "stores" && (
-              <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                  <div>
-                    <h1 className="font-serif text-2xl md:text-3xl font-bold text-[#173F35]">
-                      Quản lý Cửa hàng Đối tác & Store PIN
-                    </h1>
-                    <p className="text-stone-600 text-xs mt-1">
-                      Danh sách các quán ăn, tiệm bánh tham gia cứu bữa tối. Quản lý phát hành, xoay và thu hồi mã PIN xác nhận nhận túi (PR05.3).
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateStoreModal(true)}
-                    className="px-4 py-2.5 rounded-xl bg-[#173F35] text-white font-bold text-xs flex items-center gap-2 hover:bg-[#123129] transition-colors shadow-xs cursor-pointer"
-                  >
-                    <Plus size={15} />
-                    <span>Thêm cửa hàng mới (PR05.4)</span>
-                  </button>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-2xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-stone-50 border-b border-stone-200 font-bold text-stone-600 uppercase tracking-wider">
-                        <tr>
-                          <th className="p-3.5 pl-5">Tên quán</th>
-                          <th className="p-3.5">Loại hình</th>
-                          <th className="p-3.5">Địa chỉ</th>
-                          <th className="p-3.5">Khu vực</th>
-                          <th className="p-3.5">Trạng thái</th>
-                          <th className="p-3.5">Mã PIN Quầy (PR05.3)</th>
-                          <th className="p-3.5 pr-5 text-right">Thao tác</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-stone-100">
-                        {[
-                          {
-                            id: "3a732110-0412-4481-a000-000000000001",
-                            name: "Bếp Mâm Nhỏ",
-                            category: "Cơm nhà / Bữa tối",
-                            address: "12 Nguyễn Thị Minh Khai, Đa Kao",
-                            district: "Quận 1",
-                            status: "Đang hoạt động",
-                          },
-                          {
-                            id: "3a732110-0412-4481-a000-000000000002",
-                            name: "Lò Bánh Bơ Vàng",
-                            category: "Tiệm bánh",
-                            address: "124 Nguyễn Trãi, Phường 3",
-                            district: "Quận 3",
-                            status: "Đang hoạt động",
-                          },
-                          {
-                            id: "3a732110-0412-4481-a000-000000000003",
-                            name: "Bếp Mầm Xanh",
-                            category: "Món chay",
-                            address: "215 Nam Kỳ Khởi Nghĩa",
-                            district: "Bình Thạnh",
-                            status: "Đang hoạt động",
-                          },
-                          {
-                            id: "3a732110-0412-4481-a000-000000000004",
-                            name: "Quầy Cà Phê Nâu",
-                            category: "Cà phê & Bánh",
-                            address: "12 Đặng Dung, Tân Định",
-                            district: "Phú Nhuận",
-                            status: "Đang hoạt động",
-                          },
-                          {
-                            id: "10000000-0000-4000-8000-000000000001",
-                            name: "FICTIONAL TEST STORE A",
-                            category: "Tiệm bánh",
-                            address: "100 Đồng Khởi, Bến Nghé",
-                            district: "Quận 1",
-                            status: "Mẫu thử nghiệm Staging",
-                          },
-                          {
-                            id: "10000000-0000-4000-8000-000000000002",
-                            name: "FICTIONAL TEST STORE B",
-                            category: "Cơm nhà",
-                            address: "200 Võ Văn Tần, Phường 5",
-                            district: "Quận 3",
-                            status: "Mẫu thử nghiệm Staging",
-                          },
-                        ].map((s) => (
-                          <tr key={s.id} className="hover:bg-stone-50/80 transition-colors">
-                            <td className="p-3.5 pl-5 font-bold text-[#173F35]">
-                              <div>{s.name}</div>
-                              <div className="text-[10px] text-stone-400 font-mono mt-0.5">{s.id}</div>
-                            </td>
-                            <td className="p-3.5 text-stone-600">{s.category}</td>
-                            <td className="p-3.5 text-stone-600">{s.address}</td>
-                            <td className="p-3.5 font-medium">{s.district}</td>
-                            <td className="p-3.5">
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-                                {s.status}
-                              </span>
-                            </td>
-                            <td className="p-3.5">
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenRotatePinModal(s)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold text-[11px] transition-colors cursor-pointer"
-                                  title="Phát hành hoặc xoay mã PIN mới cho quán"
-                                >
-                                  <Key size={12} />
-                                  <span>Phát hành PIN</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setRevokeModalStore(s)}
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[11px] transition-colors cursor-pointer"
-                                  title="Thu hồi mã PIN hiện hành của quán"
-                                >
-                                  <ShieldAlert size={12} />
-                                  <span>Thu hồi</span>
-                                </button>
-                              </div>
-                            </td>
-                            <td className="p-3.5 pr-5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => toast.info(`Đang mở hồ sơ quản trị của ${s.name}`)}
-                                className="text-emerald-700 hover:text-emerald-800 font-semibold cursor-pointer"
-                              >
-                                Xem túi quán →
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* MODAL: Phát hành / Xoay PIN (Rotate PIN Modal) */}
-                {pinModalStore && (
-                  <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-stone-200 space-y-5 animate-in fade-in zoom-in-95 duration-200">
-                      <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-                        <div className="flex items-center gap-2 text-[#173F35]">
-                          <Key className="w-5 h-5 text-emerald-600" />
-                          <h3 className="font-serif font-bold text-lg">Phát hành Store PIN</h3>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setPinModalStore(null)}
-                          className="text-stone-400 hover:text-stone-700 p-1 rounded-lg cursor-pointer"
-                        >
-                          <X size={18} />
-                        </button>
-                      </div>
-
-                      <div className="space-y-4 text-xs">
-                        <div className="p-3 bg-stone-50 rounded-xl border border-stone-200">
-                          <span className="text-stone-500 block">Cửa hàng đối tác:</span>
-                          <span className="font-bold text-stone-900 text-sm">{pinModalStore.name}</span>
-                          <span className="font-mono text-[10px] text-stone-400 block mt-0.5">{pinModalStore.id}</span>
-                        </div>
-
-                        <div>
-                          <label className="block font-semibold text-stone-700 mb-1.5">
-                            Thời hạn hiệu lực của PIN (tối đa 30 ngày):
-                          </label>
-                          <div className="grid grid-cols-3 gap-2">
-                            {[
-                              { label: "7 ngày", days: 7 },
-                              { label: "14 ngày", days: 14 },
-                              { label: "30 ngày", days: 30 },
-                            ].map((opt) => (
-                              <button
-                                key={opt.days}
-                                type="button"
-                                onClick={() => setPinExpirationDays(opt.days)}
-                                className={`py-2 px-3 rounded-xl border font-semibold text-xs text-center transition-all cursor-pointer ${
-                                  pinExpirationDays === opt.days
-                                    ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                                    : "bg-white text-stone-700 border-stone-200 hover:bg-stone-50"
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-800 text-[11px] leading-relaxed">
-                          <strong>Lưu ý bảo mật:</strong> Nếu cửa hàng đang có mã PIN hoạt động, việc phát hành mã mới sẽ làm mã PIN cũ mất hiệu lực ngay lập tức.
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
-                        <button
-                          type="button"
-                          onClick={() => setPinModalStore(null)}
-                          disabled={isRotatingPin}
-                          className="px-4 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-semibold text-xs hover:bg-stone-50 cursor-pointer"
-                        >
-                          Hủy bỏ
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleExecuteRotatePin}
-                          disabled={isRotatingPin}
-                          className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-2 shadow-xs cursor-pointer disabled:opacity-50"
-                        >
-                          {isRotatingPin ? (
-                            <>
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              <span>Đang phát hành...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Key size={14} />
-                              <span>Xác nhận phát hành PIN</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* MODAL: Hiển thị Plaintext PIN DUY NHẤT một lần (Ephemeral Plaintext Display) */}
-                {issuedPinData && (
-                  <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border-2 border-emerald-500 space-y-5 animate-in fade-in zoom-in-95 duration-200">
-                      <div className="text-center space-y-1">
-                        <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-2 shadow-inner">
-                          <CheckCircle2 className="w-7 h-7" />
-                        </div>
-                        <h3 className="font-serif font-bold text-xl text-[#173F35]">
-                          Phát hành Store PIN thành công
-                        </h3>
-                        <p className="text-xs text-stone-600">
-                          Mã PIN nhận túi cho <strong>{issuedPinData.storeName}</strong>
-                        </p>
-                      </div>
-
-                      {/* Plaintext PIN display box */}
-                      <div className="bg-stone-900 rounded-2xl p-5 text-center space-y-2 shadow-inner">
-                        <span className="text-[11px] text-stone-400 font-medium uppercase tracking-wider block">
-                          Mã Store PIN 6 chữ số
-                        </span>
-                        <div className="text-4xl font-mono font-bold tracking-[0.4em] text-emerald-400 select-all pl-3">
-                          {issuedPinData.pin}
-                        </div>
-                        <span className="text-[11px] text-stone-400 block">
-                          Hạn sử dụng: {new Date(issuedPinData.expiresAt).toLocaleDateString("vi-VN")} (Tối đa 30 ngày)
-                        </span>
-                      </div>
-
-                      {/* Strict Security Alert */}
-                      <div className="p-3.5 bg-red-50 rounded-2xl border border-red-200 text-red-800 text-xs space-y-1.5 leading-relaxed">
-                        <div className="flex items-center gap-1.5 font-bold text-red-900">
-                          <ShieldAlert className="w-4 h-4 text-red-600" />
-                          <span>QUAN TRỌNG — CHỈ HIỂN THỊ MỘT LẦN:</span>
-                        </div>
-                        <p className="text-[11px]">
-                          Mã PIN này <strong>chỉ xuất hiện duy nhất một lần này</strong> trên màn hình và không thể xem lại. Vui lòng sao chép và chuyển riêng cho đầu mối quản lý cửa hàng (không gửi qua kênh chat chung). Khi đóng hộp thoại, mã sẽ bị xóa hoàn toàn khỏi bộ nhớ.
-                        </p>
-                      </div>
-
-                      <div className="space-y-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={handleCopyIssuedPin}
-                          className={`w-full py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                            hasCopiedPin
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                              : "bg-[#173F35] hover:bg-[#123129] text-white shadow-xs"
-                          }`}
-                        >
-                          {hasCopiedPin ? (
-                            <>
-                              <CheckCircle2 size={15} />
-                              <span>Đã sao chép mã PIN vào bộ nhớ tạm</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy size={15} />
-                              <span>Sao chép mã PIN ({issuedPinData.pin})</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleCloseIssuedPinModal}
-                          className="w-full py-2.5 px-4 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 font-semibold text-xs transition-colors cursor-pointer"
-                        >
-                          Đã lưu trữ an toàn & Đóng hộp thoại
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* MODAL: Xác nhận thu hồi PIN (Revoke Confirmation Modal) */}
-                {revokeModalStore && (
-                  <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-                    <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl border border-red-200 space-y-4 animate-in fade-in zoom-in-95 duration-200">
-                      <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto shadow-inner">
-                        <ShieldAlert className="w-6 h-6" />
-                      </div>
-
-                      <div className="text-center space-y-1">
-                        <h3 className="font-serif font-bold text-lg text-stone-900">
-                          Thu hồi Store PIN
-                        </h3>
-                        <p className="text-xs text-stone-600 leading-relaxed">
-                          Bạn có chắc chắn muốn thu hồi mã PIN của{" "}
-                          <strong>{revokeModalStore.name}</strong>?
-                        </p>
-                      </div>
-
-                      <div className="p-3 bg-red-50 rounded-xl border border-red-100 text-red-800 text-[11px] leading-relaxed">
-                        Cửa hàng sẽ không thể xác minh bất kỳ mã QR Dinner Ticket nào cho đến khi được cấp mã PIN mới.
-                      </div>
-
-                      <div className="flex items-center justify-end gap-2 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => setRevokeModalStore(null)}
-                          disabled={isRevokingPin}
-                          className="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 font-semibold text-xs hover:bg-stone-50 cursor-pointer"
-                        >
-                          Hủy
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleExecuteRevokePin}
-                          disabled={isRevokingPin}
-                          className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
-                        >
-                          {isRevokingPin ? (
-                            <>
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              <span>Đang thu hồi...</span>
-                            </>
-                          ) : (
-                            <span>Xác nhận thu hồi</span>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+            {(activeTab === "stores" || activeTab === "bags") && (
+              <AdminInventory section={activeTab} onRotate={handleOpenRotatePinModal}
+                onRevoke={store => setRevokeModalStore(store)} />
             )}
 
-            {/* ===================================================================
-                MODULE 3: DAILY BAGS
-                =================================================================== */}
-            {activeTab === "bags" && (
-              <div className="space-y-6">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                  <div>
-                    <h1 className="font-serif text-2xl md:text-3xl font-bold text-[#173F35]">
-                      Quản lý Túi Cứu Bữa Hôm Nay
-                    </h1>
-                    <p className="text-stone-600 text-xs mt-1">
-                      Cập nhật tồn kho, mở bán hoặc tạm dừng túi cứu bữa của các quán. Điều chỉnh tồn an toàn với Idempotency-Key UUID (PR05.5).
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddBag(!showAddBag)}
-                    className="px-4 py-2.5 rounded-xl bg-[#173F35] text-white font-bold text-xs flex items-center gap-2 hover:bg-[#123129] transition-colors"
-                  >
-                    <Plus size={15} />
-                    <span>Thêm túi mới</span>
-                  </button>
-                </div>
-
-                {/* Uncertain Network Failure Banner with Preserved Key Retry (PR05.5) */}
-                {uncertainStockError && (
-                  <div className="p-4 bg-amber-50 border border-amber-300 rounded-2xl text-xs text-amber-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs animate-in fade-in duration-150">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle size={16} className="text-amber-700 shrink-0" />
-                      <div>
-                        <span className="font-bold">Phản hồi mạng không chắc chắn: </span>
-                        <span>Đã bảo lưu khóa Idempotency ({uncertainStockError.key.slice(0, 8)}...). Thử lại với cùng khóa sẽ không làm trừ trùng tồn kho.</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => void handleRealStockDelta(uncertainStockError.bagId, uncertainStockError.delta, uncertainStockError.key)}
-                        className="px-3 py-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs cursor-pointer shadow-2xs"
-                      >
-                        Thử lại cùng khóa
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUncertainStockError(null)}
-                        className="px-2.5 py-1.5 rounded-xl border border-amber-400 text-amber-800 hover:bg-amber-100 font-semibold text-xs cursor-pointer"
-                      >
-                        Bỏ qua
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Add Bag Modal/Form */}
-                {showAddBag && (
-                  <form
-                    onSubmit={handleCreateBag}
-                    className="bg-white p-6 rounded-2xl border-2 border-[#173F35]/20 shadow-sm space-y-4 animate-in fade-in duration-200"
-                  >
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-serif font-bold text-lg text-[#173F35]">
-                        Đăng túi cứu bữa mới
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setShowAddBag(false)}
-                        className="text-stone-400 hover:text-stone-700"
-                      >
-                        <X size={18} />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                      <div>
-                        <label className="block font-semibold text-stone-700 mb-1">
-                          Cửa hàng đối tác
-                        </label>
-                        <select
-                          value={newBagStore}
-                          onChange={(e) => setNewBagStore(e.target.value)}
-                          className="w-full p-2.5 rounded-xl border border-stone-300"
-                        >
-                          <option value="str_banh_moi">Tiệm Bánh Mới (Quận 5)</option>
-                          <option value="str_com_coba">Bếp Cơm Cô Ba (Quận 1)</option>
-                          <option value="str_chay_an">Cơm Chay An Lành (Quận 3)</option>
-                          <option value="str_cafe_moc">Cà Phê Mộc (Quận 1)</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-stone-700 mb-1">Tên túi</label>
-                        <input
-                          type="text"
-                          required
-                          value={newBagTitle}
-                          onChange={(e) => setNewBagTitle(e.target.value)}
-                          placeholder="Ví dụ: Túi cơm gia đình cuối ngày"
-                          className="w-full p-2.5 rounded-xl border border-stone-300"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-stone-700 mb-1">
-                          Giá gốc (đ)
-                        </label>
-                        <input
-                          type="number"
-                          required
-                          value={newBagOrigPrice}
-                          onChange={(e) => setNewBagOrigPrice(Number(e.target.value))}
-                          className="w-full p-2.5 rounded-xl border border-stone-300"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-stone-700 mb-1">
-                          Giá cứu bữa (đ)
-                        </label>
-                        <input
-                          type="number"
-                          required
-                          value={newBagRescuePrice}
-                          onChange={(e) => setNewBagRescuePrice(Number(e.target.value))}
-                          className="w-full p-2.5 rounded-xl border border-stone-300"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-stone-700 mb-1">
-                          Số lượng túi mở bán
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          required
-                          value={newBagStock}
-                          onChange={(e) => setNewBagStock(Number(e.target.value))}
-                          className="w-full p-2.5 rounded-xl border border-stone-300"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-stone-700 mb-1">Danh mục</label>
-                        <select
-                          value={newBagCategory}
-                          onChange={(e) =>
-                            setNewBagCategory(e.target.value as DailyRescueBagItem["category"])
-                          }
-                          className="w-full p-2.5 rounded-xl border border-stone-300"
-                        >
-                          <option value="dinner">Bữa tối</option>
-                          <option value="bakery">Tiệm bánh</option>
-                          <option value="vegetarian">Món chay</option>
-                          <option value="cafe">Cà phê</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowAddBag(false)}
-                        className="px-4 py-2 rounded-xl border border-stone-200 text-stone-600 text-xs font-semibold"
-                      >
-                        Hủy
-                      </button>
-                      <button
-                        type="submit"
-                        className="px-5 py-2 rounded-xl bg-[#F26A3D] text-white text-xs font-bold hover:bg-[#d8582d]"
-                      >
-                        Đăng túi ngay
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {/* Bags Table */}
-                <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-2xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-stone-50 border-b border-stone-200 font-bold text-stone-600 uppercase tracking-wider">
-                        <tr>
-                          <th className="p-3.5 pl-5">Túi cứu bữa</th>
-                          <th className="p-3.5">Quán</th>
-                          <th className="p-3.5">Giờ nhận</th>
-                          <th className="p-3.5">Giá cứu</th>
-                          <th className="p-3.5">Tồn kho</th>
-                          <th className="p-3.5">Trạng thái</th>
-                          <th className="p-3.5 pr-5 text-right">Điều chỉnh</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-stone-100">
-                        {bags.map((b) => (
-                          <tr key={b.id} className="hover:bg-stone-50/80 transition-colors">
-                            <td className="p-3.5 pl-5">
-                              <div className="font-bold text-[#173F35]">{b.title}</div>
-                              <div className="text-[11px] text-stone-500 line-clamp-1">
-                                {b.description}
-                              </div>
-                            </td>
-                            <td className="p-3.5 font-medium">{b.storeName}</td>
-                            <td className="p-3.5 text-stone-600">{b.pickupWindow}</td>
-                            <td className="p-3.5 font-bold text-[#F26A3D]">
-                              {formatPrice(b.rescuePrice)}
-                            </td>
-                            <td className="p-3.5">
-                              <span className="font-bold text-stone-800">{b.stock}</span> /{" "}
-                              {b.initialStock}
-                            </td>
-                            <td className="p-3.5">
-                              {b.stock <= 0 ? (
-                                <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold">
-                                  Hết hàng
-                                </span>
-                              ) : (
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                  Đang bán
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-3.5 pr-5 text-right">
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleStockDelta(b.id, -1)}
-                                  disabled={b.stock <= 0 || stockAdjustingMap[b.id]}
-                                  className="w-7 h-7 rounded-lg border border-stone-200 flex items-center justify-center text-stone-600 hover:bg-stone-100 disabled:opacity-30 cursor-pointer"
-                                  title="Giảm 1 túi (chống gửi lặp)"
-                                >
-                                  {stockAdjustingMap[b.id] ? (
-                                    <RefreshCw size={11} className="animate-spin text-stone-400" />
-                                  ) : (
-                                    <Minus size={13} />
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStockDelta(b.id, 1)}
-                                  disabled={stockAdjustingMap[b.id]}
-                                  className="w-7 h-7 rounded-lg border border-stone-200 flex items-center justify-center text-stone-600 hover:bg-stone-100 disabled:opacity-30 cursor-pointer"
-                                  title="Tăng 1 túi (chống gửi lặp)"
-                                >
-                                  {stockAdjustingMap[b.id] ? (
-                                    <RefreshCw size={11} className="animate-spin text-stone-400" />
-                                  ) : (
-                                    <Plus size={13} />
-                                  )}
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ===================================================================
-                MODULE 4: RESERVATIONS & RECONCILIATION BOARD
-                =================================================================== */}
             {activeTab === "reservations" && (
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
