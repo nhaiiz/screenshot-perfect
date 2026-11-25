@@ -227,7 +227,7 @@ export function AdminInventory({
       setMessage(
         result.status === 404 ? "Tính năng quản lý tồn kho hiện chưa bật." : result.message
       );
-      if (result.status === 409 || result.data?.replayed) {
+      if (result.status === 409) {
         setStockDraft(null);
         refresh();
       }

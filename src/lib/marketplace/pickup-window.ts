@@ -333,6 +333,8 @@ export interface ScheduleItemInput {
   district: string;
   timeWindow: string;
   stock: number;
+  availability?: "opens_later" | "open" | "paused" | "closed" | "sold_out" | undefined;
+  reservationOpensTimestamp?: number | undefined;
   serviceDate?: string | undefined; // YYYY-MM-DD in Asia/Ho_Chi_Minh
   openingTimestamp?: number | undefined; // absolute UTC epoch ms
   closingTimestamp?: number | undefined; // absolute UTC epoch ms
@@ -347,6 +349,7 @@ export interface EvaluatedKitchenRow {
   serviceDate: string;
   openingTimestamp: number;
   closingTimestamp: number;
+  availability?: "opens_later" | "open" | "paused" | "closed" | "sold_out" | undefined;
   state: "upcoming" | "active" | "ended";
   statusText: string;
   remainingMinutes: number;
@@ -495,6 +498,52 @@ export function evaluateNextDinnerSchedule(
     const isWindowActive = nowMs >= openingTimestamp && nowMs < closingTimestamp;
     const isWindowUpcoming = nowMs < openingTimestamp;
 
+    // Operational availability overrides when explicitly provided from backend
+    if (item.availability === "closed") {
+      return {
+        ...item,
+        parsedWindow: parsed,
+        serviceDate,
+        openingTimestamp,
+        closingTimestamp,
+        state: "ended",
+        statusText: "Đã kết thúc",
+        remainingMinutes: 0,
+        startFormatted,
+        endFormatted,
+      };
+    }
+
+    if (item.availability === "sold_out" || (item.availability !== undefined && item.stock <= 0)) {
+      return {
+        ...item,
+        parsedWindow: parsed,
+        serviceDate,
+        openingTimestamp,
+        closingTimestamp,
+        state: isWindowActive ? "active" : isWindowUpcoming ? "upcoming" : "ended",
+        statusText: "Đã hết túi",
+        remainingMinutes: 0,
+        startFormatted,
+        endFormatted,
+      };
+    }
+
+    if (item.availability === "paused") {
+      return {
+        ...item,
+        parsedWindow: parsed,
+        serviceDate,
+        openingTimestamp,
+        closingTimestamp,
+        state: isWindowActive ? "active" : isWindowUpcoming ? "upcoming" : "ended",
+        statusText: "Tạm ngưng",
+        remainingMinutes: 0,
+        startFormatted,
+        endFormatted,
+      };
+    }
+
     if (isWindowUpcoming) {
       const remainingMs = Math.max(0, openingTimestamp - nowMs);
       const remainingMinutes = Math.floor(remainingMs / 60000);
@@ -543,11 +592,19 @@ export function evaluateNextDinnerSchedule(
     };
   });
 
+  const isEligibleRow = (i: EvaluatedKitchenRow) =>
+    i.stock > 0 &&
+    i.availability !== "sold_out" &&
+    i.availability !== "paused" &&
+    i.availability !== "closed";
+
   const activeItems = items.filter((i) => i.state === "active");
+  const eligibleActiveItems = activeItems.filter(isEligibleRow);
   const upcomingItems = items.filter((i) => i.state === "upcoming");
+  const eligibleUpcomingItems = upcomingItems.filter(isEligibleRow);
   const endedItems = items.filter((i) => i.state === "ended");
   const allEnded = items.length > 0 && endedItems.length === items.length;
-  const totalStock = items.reduce((sum, i) => sum + i.stock, 0);
+  const totalStock = items.filter(isEligibleRow).reduce((sum, i) => sum + i.stock, 0);
 
   // Derive operating period union dynamically from actual schedules (never hardcoded)
   const windowStartMinutes = items.map((i) => i.parsedWindow.startTotalMinutes);
@@ -568,24 +625,27 @@ export function evaluateNextDinnerSchedule(
   // Overlapping windows keep live-clock active until all active windows end
   // ==========================================================================
   if (activeItems.length > 0) {
-    const sortedActive = [...activeItems].sort(
+    const candidateActive = eligibleActiveItems.length > 0 ? eligibleActiveItems : activeItems;
+    const sortedActive = [...candidateActive].sort(
       (a, b) => a.parsedWindow.endTotalMinutes - b.parsedWindow.endTotalMinutes
     );
     const primary = sortedActive[0]!;
     const remainingToClose = primary.remainingMinutes;
+    const canHoldPrimary = isEligibleRow(primary) && primary.availability !== "opens_later";
 
-    const headline =
-      remainingToClose <= 30
+    const headline = !canHoldPrimary
+      ? `Đang trong khung giờ nhận túi tại các gian bếp đối tác.`
+      : remainingToClose <= 30 && remainingToClose > 0
         ? `Khung giờ nhận sắp kết thúc: ${primary.store} còn ${remainingToClose} phút.`
         : `Đang mở nhận túi cứu bữa tại ${primary.store} và đối tác.`;
 
     const subhead =
       activeItems.length === 1
-        ? `${primary.store} đang mở cửa đến ${primary.endFormatted}. Vui lòng đến nhận đúng giờ.`
-        : `${activeItems.length} gian bếp đang mở cửa · Khung giờ sớm nhất đóng lúc ${primary.endFormatted}.`;
+        ? `${primary.store} phục vụ khung nhận đến ${primary.endFormatted}. Vui lòng ghé quầy đúng hẹn.`
+        : `${activeItems.length} gian bếp đang trong ca nhận túi · Khung giờ sớm nhất đóng lúc ${primary.endFormatted}.`;
 
     const primaryAction: NextDinnerScheduleEvaluation["primaryAction"] =
-      primary.stock > 0
+      canHoldPrimary
         ? {
             label: `Giữ túi tại ${primary.store}`,
             to: "/bags/$id",
@@ -620,8 +680,8 @@ export function evaluateNextDinnerSchedule(
   // MODE 2: COUNTDOWN MODE (Outside pickup operating window, future schedule exists)
   // 2A: An upcoming window exists in today's schedule collection
   // ==========================================================================
-  if (upcomingItems.length > 0) {
-    const sortedUpcoming = [...upcomingItems].sort(
+  if (eligibleUpcomingItems.length > 0) {
+    const sortedUpcoming = [...eligibleUpcomingItems].sort(
       (a, b) => a.openingTimestamp - b.openingTimestamp
     );
     const nextOpening = sortedUpcoming[0]!;

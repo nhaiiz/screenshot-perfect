@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, Bell, Clock, X } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
+import { formatVietnamTime } from "@/lib/marketplace/checkout";
 import {
   getVietnamCurrentMinutes,
   evaluateNextDinnerSchedule,
@@ -48,27 +49,22 @@ export function FlipDigit({ digit, label }: FlipDigitProps) {
       aria-hidden="true"
       data-label={label}
     >
-      {/* Upper static half (shows new digit) */}
       <div className="cbt-flip-half cbt-flip-top-back">
         <div className="cbt-digit-glyph">{curr}</div>
       </div>
 
-      {/* Lower static half (shows old digit until covered) */}
       <div className="cbt-flip-half cbt-flip-bottom-back">
         <div className="cbt-digit-glyph">{prev}</div>
       </div>
 
-      {/* Top folding flap (rotates down 0 -> -90deg showing old digit) */}
       <div className="cbt-flip-half cbt-flip-top-front">
         <div className="cbt-digit-glyph">{prev}</div>
       </div>
 
-      {/* Bottom revealing flap (rotates down 90 -> 0deg showing new digit) */}
       <div className="cbt-flip-half cbt-flip-bottom-front">
         <div className="cbt-digit-glyph">{curr}</div>
       </div>
 
-      {/* Mechanical Split & Rivets */}
       <div className="cbt-flip-hinge-left" />
       <div className="cbt-flip-hinge-right" />
       <div className="cbt-flip-split-line" />
@@ -86,7 +82,7 @@ export interface DinnerFlipClockProps {
 
 export function DinnerFlipClock({
   listings,
-  variant = "champagne",
+  variant = "forest",
   simulatedMinutes,
   confirmedNextOpening: propConfirmedNextOpening,
 }: DinnerFlipClockProps) {
@@ -120,7 +116,6 @@ export function DinnerFlipClock({
     };
   }, []);
 
-  // Keyboard accessibility for Informational Disclosure Modal (ESC closes dialog)
   useEffect(() => {
     if (!showReminderModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -132,9 +127,10 @@ export function DinnerFlipClock({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showReminderModal]);
 
-  // Support query parameter ?simTime=HH:mm (e.g. 15:00, 17:45, 18:29, 21:00) or ?demo=active/before for deterministic QA
   const simMinutes = simulatedMinutes;
-  const partnerSchedules: ScheduleItemInput[] = listings.flatMap(listing => {
+  const reservationOpenByListingId = new Map<string, string>();
+
+  const partnerSchedules: ScheduleItemInput[] = listings.flatMap((listing) => {
     const schedule = listing.schedule;
     if (!schedule) return [];
     const starts = new Date(schedule.pickupStartsAt);
@@ -143,27 +139,32 @@ export function DinnerFlipClock({
       const clock = getVietnamCurrentMinutes(date);
       return `${String(clock.hour).padStart(2, "0")}:${String(clock.minute).padStart(2, "0")}`;
     };
-    return [{
-      id: listing.id,
-      store: listing.store,
-      district: listing.district,
-      timeWindow: `${time(starts)} – ${time(ends)}`,
-      stock: listing.stock,
-      serviceDate: schedule.serviceDate,
-      openingTimestamp: starts.getTime(),
-      closingTimestamp: ends.getTime(),
-    }];
+    if (schedule.reservationOpensAt) {
+      const formattedOpen = formatVietnamTime(schedule.reservationOpensAt);
+      if (formattedOpen) reservationOpenByListingId.set(listing.id, formattedOpen);
+    }
+    return [
+      {
+        id: listing.id,
+        store: listing.store,
+        district: listing.district,
+        timeWindow: `${time(starts)} – ${time(ends)}`,
+        stock: listing.stock,
+        availability: schedule.availability,
+        reservationOpensTimestamp: schedule.reservationOpensAt
+          ? Date.parse(schedule.reservationOpensAt)
+          : undefined,
+        serviceDate: schedule.serviceDate,
+        openingTimestamp: starts.getTime(),
+        closingTimestamp: ends.getTime(),
+      },
+    ];
   });
 
-  const evalRes = evaluateNextDinnerSchedule(
-    partnerSchedules,
-    simMinutes ?? new Date(),
-    { confirmedNextOpening: propConfirmedNextOpening }
-  );
+  const evalRes = evaluateNextDinnerSchedule(partnerSchedules, simMinutes ?? new Date(), {
+    confirmedNextOpening: propConfirmedNextOpening,
+  });
 
-  // Determine digits to display:
-  // 1. Inside today's pickup operating window: Show actual current Saigon time (evalRes.displayMode === "live_clock").
-  // 2. Outside pickup operating window: Show countdown to nearest next verified pickup opening (evalRes.displayMode === "countdown").
   const isCountdown = evalRes.displayMode === "countdown" && evalRes.countdown !== undefined;
   const effectiveHour = simMinutes !== undefined ? Math.floor(simMinutes / 60) : vnTime.hour;
   const effectiveMinute = simMinutes !== undefined ? simMinutes % 60 : vnTime.minute;
@@ -182,7 +183,7 @@ export function DinnerFlipClock({
   const reminderButtonLabel =
     isCountdown && evalRes.countdown
       ? `Nhắc tôi lúc ${evalRes.countdown.targetTimeFormatted}`
-      : "Nhắc tôi mở ca";
+      : "Nhắc lịch mở ca";
 
   const handleReminderClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -212,7 +213,6 @@ export function DinnerFlipClock({
       }
     );
 
-    // PostHog quantitative measurement for reminder intent
     trackAnalyticsEvent("reminder_click", {
       placement: "next_dinner_timetable",
       clock_mode: evalRes.displayMode,
@@ -225,9 +225,11 @@ export function DinnerFlipClock({
   return (
     <section
       className={`cbt-flip-clock-bar cbt-next-dinner-section is-variant-${variant}`}
-      aria-label="Khung giờ hoạt động và lịch mở nhận The Dinner Edition"
+      aria-label="Khung giờ hoạt động và lịch mở nhận Vừa Ngon Vừa Hời"
     >
-      {/* Screen reader live region */}
+      {/* Top ticket-perforation divider */}
+      <div className="cbt-clock-ticket-perforation is-top" aria-hidden="true" />
+
       <div className="sr-only" aria-live="polite">
         {isCountdown
           ? `Thời gian còn lại đến khung giờ nhận tiếp theo: ${displayHoursStr} giờ ${displayMinsStr} phút. ${evalRes.headline}`
@@ -235,43 +237,42 @@ export function DinnerFlipClock({
       </div>
 
       <div className="cbt-flip-clock-inner cbt-next-dinner-container">
-        {/* Left Column (~48% desktop): State-aware editorial headline, mechanical clock & action */}
+        {/* Left Column: State-aware editorial headline, mechanical clock & action */}
         <div className="cbt-next-dinner-main">
-          {/* Operational State Badge */}
           <div className="cbt-next-dinner-meta-row">
             <span
               className={`cbt-clock-pulse-dot ${
-                evalRes.displayMode === "live_clock" && evalRes.operationalState === "during_pickup"
+                evalRes.displayMode === "live_clock" &&
+                evalRes.operationalState === "during_pickup"
                   ? "is-live"
                   : evalRes.displayMode === "countdown"
-                  ? "is-upcoming"
-                  : "is-standby"
+                    ? "is-upcoming"
+                    : "is-standby"
               }`}
               aria-hidden="true"
             />
             <span className="cbt-next-dinner-badge">{evalRes.stateBadge}</span>
-            <span className="cbt-next-dinner-timezone">Giờ Sài Gòn · GMT+7</span>
+            <span className="cbt-next-dinner-timezone">Giờ Việt Nam · GMT+7</span>
           </div>
 
-          {/* Primary Editorial Headline: Serif, authoritative, time-to-action */}
           <h3 className="cbt-next-dinner-headline">{evalRes.headline}</h3>
-
-          {/* Secondary Editorial Lead */}
           <p className="cbt-next-dinner-subhead">{evalRes.subhead}</p>
 
-          {/* Mechanical Split-Flap Clock Instrument */}
           <div className="cbt-next-dinner-clock-block">
             <div className="cbt-clock-instrument-wrap">
               <div className="cbt-split-flap-display">
                 <div
                   className="cbt-flap-group"
-                  aria-label={isCountdown ? `Giờ còn lại: ${displayHoursStr}` : `Giờ hiện tại: ${displayHoursStr}`}
+                  aria-label={
+                    isCountdown
+                      ? `Giờ còn lại: ${displayHoursStr}`
+                      : `Giờ hiện tại: ${displayHoursStr}`
+                  }
                 >
                   <FlipDigit digit={d1} label="Giờ chục" />
                   <FlipDigit digit={d2} label="Giờ đơn vị" />
                 </div>
 
-                {/* Slow-breathing clock separator (two champagne dots, ~2.8s cycle) */}
                 <div className="cbt-flap-separator" aria-hidden="true">
                   <span className="cbt-colon-dot" />
                   <span className="cbt-colon-dot" />
@@ -279,34 +280,36 @@ export function DinnerFlipClock({
 
                 <div
                   className="cbt-flap-group"
-                  aria-label={isCountdown ? `Phút còn lại: ${displayMinsStr}` : `Phút hiện tại: ${displayMinsStr}`}
+                  aria-label={
+                    isCountdown
+                      ? `Phút còn lại: ${displayMinsStr}`
+                      : `Phút hiện tại: ${displayMinsStr}`
+                  }
                 >
                   <FlipDigit digit={m1} label="Phút chục" />
                   <FlipDigit digit={m2} label="Phút đơn vị" />
                 </div>
               </div>
 
-              {/* Instrument Caption */}
               <div className="cbt-clock-caption">
                 <span className="cbt-clock-caption-title">
                   {isCountdown
                     ? evalRes.countdown!.targetLabel
                     : evalRes.operationalState === "during_pickup"
-                    ? "Đang trong giờ nhận túi"
-                    : "Giờ Sài Gòn (GMT+7)"}
+                      ? "Đang trong khung giờ nhận túi tại quán"
+                      : "Đồng hồ giờ Việt Nam (GMT+7)"}
                 </span>
                 <span className="cbt-clock-caption-detail">
                   {isCountdown
                     ? evalRes.countdown!.supportingText
                     : evalRes.operationalState === "during_pickup"
-                    ? `Giờ hiện tại: ${evalRes.currentTimeFormatted} · Hoạt động theo ca thực tế`
-                    : "Lịch nhận hôm nay đã khép lại"}
+                      ? `Giờ hiện tại: ${evalRes.currentTimeFormatted} · Đặt giữ trực tuyến và thanh toán tại quầy`
+                      : "Chưa có khung giờ nhận mới được công bố"}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Primary & Secondary Call to Action */}
           <div className="cbt-next-dinner-cta-bar">
             {evalRes.primaryAction.to === "/explore" ? (
               <Link to="/explore" className="cbt-next-dinner-btn-primary">
@@ -341,13 +344,13 @@ export function DinnerFlipClock({
                 className="cbt-next-dinner-link-catalog"
                 aria-label="Khám phá toàn bộ túi trên sàn"
               >
-                <span>Xem toàn bộ túi trên sàn →</span>
+                <span>Xem toàn bộ túi hôm nay →</span>
               </Link>
             )}
           </div>
         </div>
 
-        {/* Right Column (~48% desktop): Fine-Divider Editorial Directory (No heavy card) */}
+        {/* Right Column: Fine-Divider Editorial Directory */}
         <div
           className="cbt-editorial-directory"
           role="region"
@@ -356,74 +359,104 @@ export function DinnerFlipClock({
           <div className="cbt-directory-header">
             <h4 className="cbt-directory-title">Lịch nhận theo quán</h4>
             <span className="cbt-directory-meta">
-              {evalRes.items.length} gian bếp xác nhận
+              {evalRes.items.length > 0
+                ? `${evalRes.items.length} gian bếp công bố lịch`
+                : "Đang cập nhật lịch"}
             </span>
           </div>
 
-          <div className="cbt-directory-list" role="list">
-            {evalRes.items.map((item) => (
-              <Link
-                key={item.id}
-                to="/bags/$id"
-                params={{ id: item.id }}
-                onClick={() => {
-                  trackEvent("shop_row_click", {
-                    storeName: item.store,
-                    district: item.district,
-                    timeWindow: item.timeWindow,
-                    listingId: item.id,
-                    currentState: item.state,
-                  });
-                }}
-                className={`cbt-directory-row is-state-${item.state}`}
-                role="listitem"
-                aria-label={`Xem chi tiết ${item.store} tại ${item.district}, khung giờ ${item.timeWindow}`}
-              >
-                {/* Time Window with subtle icon */}
-                <div className="cbt-directory-col-time">
-                  <Clock size={13} aria-hidden="true" className="cbt-dir-time-icon" />
-                  <span className="cbt-dir-time-text">{item.timeWindow}</span>
-                </div>
+          {evalRes.items.length === 0 ? (
+            <p className="py-6 text-sm opacity-80">
+              Các gian bếp đối tác chưa công bố khung giờ nhận cho ca này.
+            </p>
+          ) : (
+            <div className="cbt-directory-list" role="list">
+              {evalRes.items.map((item) => {
+                const resOpenTime = reservationOpenByListingId.get(item.id);
+                const isSoldOutRow =
+                  item.availability === "sold_out" || item.stock <= 0;
+                const isPausedRow = item.availability === "paused";
+                const isClosedRow = item.availability === "closed" || item.state === "ended";
+                const isOpensLaterRow = item.availability === "opens_later";
 
-                {/* Store Name & District - No truncation, natural wrapping */}
-                <div className="cbt-directory-col-store">
-                  <span className="cbt-dir-store-name">{item.store}</span>
-                  <span className="cbt-dir-sep">·</span>
-                  <span className="cbt-dir-district">{item.district}</span>
-                </div>
-
-                {/* Operational Status (Restrained, no ambiguous bag count in after-hours) */}
-                <div className="cbt-directory-col-status">
-                  {evalRes.operationalState === "during_pickup" ? (
-                    item.state === "active" ? (
-                      <span className="cbt-dir-status-text is-active">
-                        <span className="cbt-status-pulse-dot" aria-hidden="true" />
-                        <span>Đang mở</span>
-                      </span>
-                    ) : (
-                      <span className="cbt-dir-status-text is-ended-subtle">Đã hết ca</span>
-                    )
-                  ) : evalRes.operationalState === "before_pickup" ? (
+                let rowStatusNode;
+                if (isSoldOutRow) {
+                  rowStatusNode = (
+                    <span className="cbt-dir-status-text is-ended-subtle">Đã hết túi</span>
+                  );
+                } else if (isPausedRow) {
+                  rowStatusNode = (
+                    <span className="cbt-dir-status-text is-upcoming">Tạm ngưng</span>
+                  );
+                } else if (isClosedRow) {
+                  rowStatusNode = (
+                    <span className="cbt-dir-status-text is-ended-subtle">Đã kết thúc</span>
+                  );
+                } else if (isOpensLaterRow) {
+                  rowStatusNode = (
+                    <span className="cbt-dir-status-text is-upcoming">
+                      {resOpenTime ? `Mở giữ ${resOpenTime}` : item.statusText}
+                    </span>
+                  );
+                } else if (item.availability === "open" || item.state === "active") {
+                  rowStatusNode = (
+                    <span className="cbt-dir-status-text is-active">
+                      <span className="cbt-status-pulse-dot" aria-hidden="true" />
+                      <span>Còn {item.stock} túi</span>
+                    </span>
+                  );
+                } else {
+                  rowStatusNode = (
                     <span className="cbt-dir-status-text is-upcoming">{item.statusText}</span>
-                  ) : (
-                    <span className="cbt-dir-status-text is-ended-subtle">Đã khép lại</span>
-                  )}
-                </div>
+                  );
+                }
 
-                {/* Discrete Arrow Affordance - Replaces repeated "Xem túi →" buttons */}
-                <div className="cbt-directory-col-affordance" aria-hidden="true">
-                  <ArrowUpRight size={15} className="cbt-dir-row-arrow" />
-                </div>
-              </Link>
-            ))}
-          </div>
+                return (
+                  <Link
+                    key={item.id}
+                    to="/bags/$id"
+                    params={{ id: item.id }}
+                    onClick={() => {
+                      trackEvent("shop_row_click", {
+                        storeName: item.store,
+                        district: item.district,
+                        timeWindow: item.timeWindow,
+                        listingId: item.id,
+                        currentState: item.state,
+                      });
+                    }}
+                    className={`cbt-directory-row is-state-${item.state}`}
+                    role="listitem"
+                    aria-label={`Xem chi tiết ${item.store} tại ${item.district}, khung giờ nhận ${item.timeWindow}`}
+                  >
+                    <div className="cbt-directory-col-time">
+                      <Clock size={13} aria-hidden="true" className="cbt-dir-time-icon" />
+                      <span className="cbt-dir-time-text">{item.timeWindow}</span>
+                    </div>
 
-          {/* Directory Footer Area: Subtle context note & Reminder CTA in lower-right */}
+                    <div className="cbt-directory-col-store">
+                      <span className="cbt-dir-store-name">{item.store}</span>
+                      <span className="cbt-dir-district">{item.district}</span>
+                    </div>
+
+                    <div className="cbt-directory-col-status">{rowStatusNode}</div>
+
+                    <div className="cbt-directory-col-affordance" aria-hidden="true">
+                      <ArrowUpRight size={15} className="cbt-dir-row-arrow" />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+
           <div className="cbt-directory-footer-area">
             <div className="cbt-directory-footer-note">
-              <span className="cbt-note-icon">✦</span>
+              <span className="cbt-note-icon" aria-hidden="true">
+                ✦
+              </span>
               <span>
-                Giờ nhận túi được đối tác xác nhận theo ca đóng quầy thực tế tại TP.HCM.
+                Khung giờ nhận túi do từng bếp đối tác xác nhận theo ca đóng quầy thực tế.
               </span>
             </div>
 
@@ -444,7 +477,10 @@ export function DinnerFlipClock({
         </div>
       </div>
 
-      {/* Informational Disclosure Modal: Honest UX, No fake subscriptions */}
+      {/* Bottom ticket-perforation divider */}
+      <div className="cbt-clock-ticket-perforation is-bottom" aria-hidden="true" />
+
+      {/* Honest Informational Disclosure Modal */}
       {showReminderModal && (
         <div
           className="cbt-reminder-modal-overlay"
@@ -459,11 +495,10 @@ export function DinnerFlipClock({
             aria-describedby="cbt-reminder-modal-desc"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
             <div className="cbt-reminder-modal-header">
               <div className="cbt-reminder-modal-badge">
                 <Bell size={13} aria-hidden="true" />
-                <span>THÔNG BÁO LỊCH MỞ NHẬN</span>
+                <span>THÔNG TIN LỊCH MỞ CA</span>
               </div>
               <button
                 type="button"
@@ -475,22 +510,22 @@ export function DinnerFlipClock({
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="cbt-reminder-modal-body">
               <h4 id="cbt-reminder-modal-title" className="cbt-reminder-modal-title">
-                Tính năng nhắc lịch đang được hoàn thiện
+                Tính năng nhắc lịch tự động đang được phát triển
               </h4>
               <p id="cbt-reminder-modal-desc" className="cbt-reminder-modal-desc">
-                Cảm ơn bạn đã quan tâm! Vừa Ngon Vừa Hời đang kết nối hệ thống thông báo để gửi lời nhắc
-                trước giờ mở nhận túi, giúp bạn kịp giữ món ngon ưng ý từ các gian bếp đối tác mà
-                không lo hết suất.
+                Hiện tại Vừa Ngon Vừa Hời chưa gửi thông báo đẩy tự động. Bạn có thể xem giờ mở giữ
+                túi trực tiếp trên bảng lịch của từng quán để ghé đặt đúng khung giờ mong muốn.
               </p>
 
               {evalRes.countdown && (
                 <div className="cbt-reminder-modal-info-box">
-                  <span className="cbt-reminder-info-icon">✦</span>
+                  <span className="cbt-reminder-info-icon" aria-hidden="true">
+                    ✦
+                  </span>
                   <div className="cbt-reminder-info-text">
-                    <strong>Ca mở nhận tiếp theo dự kiến: </strong>
+                    <strong>Khung giờ nhận sắp tới: </strong>
                     <span>
                       {evalRes.countdown.targetTimeFormatted}{" "}
                       {evalRes.countdown.targetDateFormatted ?? "hôm nay"} tại{" "}
@@ -501,7 +536,6 @@ export function DinnerFlipClock({
               )}
             </div>
 
-            {/* Modal Footer */}
             <div className="cbt-reminder-modal-footer">
               <button
                 type="button"

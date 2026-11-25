@@ -21,7 +21,7 @@ import {
   getReservationDetail,
   isValidEmail,
   isValidUuid,
-  logoutSession,
+  logoutCustomer,
   normalizeEmail,
   startCustomerOtp,
   verifyCustomerOtp,
@@ -156,7 +156,10 @@ export function MyReservations() {
       return;
     }
 
-    setSignedInEmail(session.session.user?.email);
+    const sessionUser = session.session.user as { id: string; email?: string } | null;
+    if (sessionUser?.email) {
+      setSignedInEmail(sessionUser.email);
+    }
 
     const result = await getMyReservations();
     if (attempt !== generation.current) return;
@@ -259,7 +262,7 @@ export function MyReservations() {
     if (busy) return;
     setBusy(true);
     try {
-      await logoutSession();
+      await logoutCustomer();
       clearDestination();
       destination.current = null;
       setTicket(null);
@@ -279,19 +282,12 @@ export function MyReservations() {
     setCancelError("");
     try {
       const res = await cancelReservation(ticket.id);
-      if (res.ok) {
-        setTicket(res.reservation);
-        setList((prev) => prev.map((item) => (item.id === res.reservation.id ? res.reservation : item)));
+      if (res.ok && res.reservation) {
+        const updated = res.reservation;
+        setTicket(updated);
+        setList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
         setConfirmingCancel(false);
       } else {
-        if (res.cancelledReservation) {
-          setTicket(res.cancelledReservation);
-          setList((prev) =>
-            prev.map((item) =>
-              item.id === res.cancelledReservation!.id ? res.cancelledReservation! : item
-            )
-          );
-        }
         setCancelError(res.message);
       }
     } catch {

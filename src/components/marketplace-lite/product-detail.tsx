@@ -1,15 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ChevronDown, Clock, Heart, MapPin, Share2, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  Heart,
+  Leaf,
+  MapPin,
+  RefreshCw,
+  Share2,
+  Ticket,
+  UtensilsCrossed,
+} from "lucide-react";
 import { toast } from "sonner";
 import gsap from "gsap";
 
-import { formatPrice } from "@/lib/marketplace/catalog";
+import { categories, formatPrice } from "@/lib/marketplace/catalog";
 import type { DailyRescueBagItem } from "@/lib/marketplace/contracts";
 import { trackEvent } from "@/lib/marketplace/events";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
-import { availabilityMessage, loadCheckoutBag, type CheckoutBag } from "@/lib/marketplace/checkout";
+import {
+  availabilityMessage,
+  detailActionLabel,
+  formatVietnamDate,
+  formatVietnamTimeRange,
+  loadCheckoutBag,
+  type CheckoutBag,
+} from "@/lib/marketplace/checkout";
 
 interface ProductDetailProps {
   bagId: string;
@@ -20,8 +37,8 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   const location = useLocation();
   const [liked, setLiked] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>("story");
+  const [attempt, setAttempt] = useState(0);
 
-  // DOM Refs for subtle GSAP micro-motion
   const containerRef = useRef<HTMLDivElement>(null);
   const heroImageRef = useRef<HTMLDivElement>(null);
   const leftNarrativeRef = useRef<HTMLDivElement>(null);
@@ -30,26 +47,36 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   const [live, setLive] = useState<{ id: string; data: CheckoutBag | null; error?: boolean }>();
   useEffect(() => {
     const controller = new AbortController();
+    setLive(undefined);
     void loadCheckoutBag(bagId, controller.signal)
-      .then(data => { if (!controller.signal.aborted) setLive({ id: bagId, data }); })
-      .catch(() => { if (!controller.signal.aborted) setLive({ id: bagId, data: null, error: true }); });
+      .then((data) => {
+        if (!controller.signal.aborted) setLive({ id: bagId, data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLive({ id: bagId, data: null, error: true });
+      });
     return () => controller.abort();
-  }, [bagId]);
+  }, [bagId, attempt]);
+
   const details = live?.id === bagId ? live.data : null;
-  const bag = useMemo<DailyRescueBagItem | undefined>(() => details ? {
-    ...details,
-    description: details.title,
-    storeDistrict: details.storeAddress,
-    initialStock: details.stock,
-    status: details.stock === 0 ? "sold_out" : "published",
-    allergens: ["Thông tin chi tiết tại cửa hàng"],
-  } : undefined, [details]);
+  const bag = useMemo<DailyRescueBagItem | undefined>(
+    () =>
+      details
+        ? {
+            ...details,
+            description: details.description,
+            storeDistrict: details.storeAddress,
+            initialStock: details.stock,
+            status: details.stock === 0 ? "sold_out" : "published",
+            allergens: ["Thông tin thành phần chi tiết được xác nhận trực tiếp tại cửa hàng"],
+          }
+        : undefined,
+    [details]
+  );
   const isValidBagId = Boolean(bag);
   const canReserve = details?.availability === "open" && details.stock > 0;
 
-  // Deduplicated PostHog bag_view tracking:
-  // Strictly trigger only when displaying a valid rescue bag corresponding to the route.
-  // Never count demo fallback bags from invalid product IDs.
+  // Deduplicated PostHog bag_view tracking (strictly only valid backend bags)
   const hasTrackedBagViewRef = useRef<string | null>(null);
   useEffect(() => {
     if (isValidBagId && bag && hasTrackedBagViewRef.current !== bag.id) {
@@ -61,9 +88,8 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
         availability: bag.stock > 0 ? "in_stock" : "sold_out",
       });
     }
-  }, [isValidBagId, bag?.id, bag?.storeId, bag?.category, bag?.stock]);
+  }, [isValidBagId, bag]);
 
-  // Legacy local tracking event
   useEffect(() => {
     if (bag) {
       trackEvent("view_item", {
@@ -75,7 +101,6 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     }
   }, [bag]);
 
-  // Throttled reserve_click handler (prevents duplicate capture on rapid double clicks)
   const lastReserveClickTimeRef = useRef<number>(0);
   const handleReserveClick = (placement: "detail_primary" | "detail_sticky") => {
     if (!bag || !canReserve) return;
@@ -93,7 +118,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     });
   };
 
-  // Restrained GSAP entrance motion
+  // Restrained GSAP entrance motion + Bidirectional Transition Bridge handoff
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (prefersReducedMotion || !containerRef.current) return;
@@ -101,9 +126,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     const isTransitionActive = bag?.id ? transitionBridge.isActive(bag.id) : false;
 
     if (heroImageRef.current && bag?.id && isTransitionActive) {
-      // Independent transition bridge handles overlay animation and destination reveal
       transitionBridge.registerDestination(bag.id, heroImageRef.current, () => {
-        // Trigger subtle entrance for narrative and purchasing blocks upon handoff
         if (leftNarrativeRef.current) {
           gsap.fromTo(
             leftNarrativeRef.current.children,
@@ -122,31 +145,26 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     }
 
     const ctx = gsap.context(() => {
-      // Normal entrance motion when navigating directly without transition overlay
       if (!isTransitionActive) {
         if (heroImageRef.current) {
           gsap.fromTo(
             heroImageRef.current,
             { opacity: 0, scale: 0.97, y: 16 },
-            { opacity: 1, scale: 1, y: 0, duration: 0.85, ease: "power2.out", delay: 0.1 }
+            { opacity: 1, scale: 1, y: 0, duration: 0.8, ease: "power2.out", delay: 0.08 }
           );
         }
-
-        // Left narrative stagger
         if (leftNarrativeRef.current) {
           gsap.fromTo(
             leftNarrativeRef.current.children,
             { opacity: 0, y: 12 },
-            { opacity: 1, y: 0, duration: 0.6, stagger: 0.08, ease: "power2.out", delay: 0.2 }
+            { opacity: 1, y: 0, duration: 0.55, stagger: 0.07, ease: "power2.out", delay: 0.16 }
           );
         }
-
-        // Right purchasing stagger
         if (rightPurchasingRef.current) {
           gsap.fromTo(
             rightPurchasingRef.current.children,
             { opacity: 0, y: 12 },
-            { opacity: 1, y: 0, duration: 0.6, stagger: 0.08, ease: "power2.out", delay: 0.25 }
+            { opacity: 1, y: 0, duration: 0.55, stagger: 0.07, ease: "power2.out", delay: 0.2 }
           );
         }
       }
@@ -157,31 +175,103 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     };
   }, [bag?.id]);
 
-  if (!bag) {
+  // Editorial Loading / Network Error / Product Not Found State
+  if (!bag || !details) {
+    const isLoading = live?.id !== bagId;
+    const isNetworkError = live?.id === bagId && Boolean(live.error);
+
     return (
-      <div className="min-h-screen bg-[#F7F1E5] flex items-center justify-center p-6 text-[#173F35]">
-        <div className="text-center max-w-sm space-y-4">
-          <h1 className="font-serif text-2xl font-normal text-[#173F35]">{live?.id !== bagId ? "Đang tải túi…" : live.error ? "Không tải được thông tin túi" : "Không tìm thấy túi"}</h1>
-          <p className="text-stone-600 text-sm">
-            {live?.id === bagId && (live.error ? "Vui lòng thử lại hoặc quay về danh sách." : "Túi này có thể đã hết hạn hoặc đã được khách hàng khác giải cứu.")}
+      <div className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35]">
+        <header className="border-b border-[#173F35]/10 bg-[#F7F1E5]/95 backdrop-blur-md">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-12">
+            <Link
+              to="/explore"
+              className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35] uppercase hover:text-[#F26A3D]"
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>Khám phá túi</span>
+            </Link>
+            <Link to="/" className="font-serif text-lg font-semibold text-[#173F35]">
+              Vừa Ngon Vừa Hời
+            </Link>
+            <Link
+              to="/my-reservations"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#173F35] hover:text-[#F26A3D]"
+            >
+              <Ticket size={14} aria-hidden="true" />
+              <span>Vé của tôi</span>
+            </Link>
+          </div>
+        </header>
+
+        <main className="mx-auto flex max-w-lg flex-col items-center px-6 py-20 text-center">
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-[#DED2BE] bg-[#FFFCF6] text-[#173F35]">
+            {isLoading ? (
+              <RefreshCw size={22} className="animate-spin" aria-hidden="true" />
+            ) : isNetworkError ? (
+              <Leaf size={22} aria-hidden="true" />
+            ) : (
+              <UtensilsCrossed size={22} aria-hidden="true" />
+            )}
+          </div>
+
+          <h1 className="font-serif text-3xl font-normal text-[#173F35]">
+            {isLoading
+              ? "Đang tải thông tin phần ăn…"
+              : isNetworkError
+                ? "Chưa thể tải thông tin phần ăn"
+                : "Không tìm thấy túi phần ăn này"}
+          </h1>
+
+          <p className="mt-3 max-w-md text-sm leading-relaxed text-[#4E645B]">
+            {isLoading
+              ? "Đang đồng bộ khung giờ nhận và số lượng khả dụng từ cửa hàng đối tác."
+              : isNetworkError
+                ? "Kết nối đến máy chủ tạm thời bị gián đoạn. Vui lòng thử tải lại trang hoặc xem các phần ăn khác."
+                : "Liên kết có thể không chính xác hoặc phần ăn chưa được công bố trên thực đơn hôm nay."}
           </p>
-          <Link
-            to="/explore"
-            className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173F35] hover:text-[#F26A3D] transition-colors border-b border-[#173F35]/30 pb-0.5"
-          >
-            ← Khám phá túi khác
-          </Link>
-        </div>
+
+          {!isLoading && (
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              {isNetworkError && (
+                <button
+                  type="button"
+                  onClick={() => setAttempt((n) => n + 1)}
+                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  <span>Thử lại</span>
+                </button>
+              )}
+              <Link
+                to="/explore"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
+              >
+                <span>Khám phá các túi hôm nay</span>
+              </Link>
+              <Link
+                to="/"
+                className="inline-flex min-h-[46px] items-center rounded-full border border-[#173F35]/25 bg-[#FFFCF6] px-5 py-2.5 text-sm font-semibold text-[#173F35] hover:bg-white"
+              >
+                Về trang chủ
+              </Link>
+            </div>
+          )}
+        </main>
       </div>
     );
   }
 
-  const savings = bag.originalPrice - bag.rescuePrice;
-  const isSoldOut = bag.stock <= 0 || bag.status === "sold_out";
+  const savings = Math.max(0, bag.originalPrice - bag.rescuePrice);
+  const isSoldOut = bag.stock <= 0 || details.availability === "sold_out";
+  const ctaLabel = detailActionLabel(details);
+  const cleanPickupTimeRange =
+    formatVietnamTimeRange(details.pickupStartsAt, details.pickupEndsAt) || bag.pickupWindow;
+  const cleanActiveDate = formatVietnamDate(bag.activeDate) || "Hôm nay";
+  const categoryNameVi = categories[bag.category] ?? "Bữa tối";
 
   const searchFrom = (location.search as { from?: string })?.from;
-  const originatingRoute =
-    searchFrom || transitionBridge.getOriginRoute() || "/";
+  const originatingRoute = searchFrom || transitionBridge.getOriginRoute() || "/";
 
   const handleBack = (e: React.MouseEvent) => {
     if (heroImageRef.current && bag) {
@@ -211,15 +301,15 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   };
 
   const handleShare = () => {
-    if (navigator.share) {
+    if (typeof navigator !== "undefined" && navigator.share) {
       void navigator.share({
         title: `${bag.title} — Vừa Ngon Vừa Hời`,
-        text: `Cùng mình cứu túi ${bag.title} tại ${bag.storeName} với giá chỉ ${formatPrice(bag.rescuePrice)} nhé!`,
+        text: `Khám phá ${bag.title} tại ${bag.storeName} với giá ${formatPrice(bag.rescuePrice)} trên Vừa Ngon Vừa Hời.`,
         url: window.location.href,
       });
-    } else {
+    } else if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(window.location.href);
-      toast.success("Đã sao chép liên kết túi đồ ăn vào bộ nhớ tạm");
+      toast.success("Đã sao chép liên kết túi phần ăn");
     }
   };
 
@@ -230,21 +320,19 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   return (
     <div
       ref={containerRef}
-      className="min-h-screen bg-[#F7F1E5] text-[#173F35] selection:bg-[#173F35] selection:text-[#F7F1E5] font-sans antialiased"
+      className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35] antialiased selection:bg-[#173F35] selection:text-[#F7F1E5]"
     >
-      {/* ===================================================================
-          1. MINIMAL EDITORIAL HEADER
-          =================================================================== */}
-      <header className="sticky top-0 z-30 bg-[#F7F1E5]/85 backdrop-blur-md border-b border-[#173F35]/10 transition-colors">
-        <div className="max-w-7xl mx-auto px-6 lg:px-12 h-16 flex items-center justify-between">
+      {/* 1. MINIMAL EDITORIAL HEADER */}
+      <header className="sticky top-0 z-30 border-b border-[#173F35]/10 bg-[#F7F1E5]/92 backdrop-blur-md transition-colors">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-12">
           <Link
             to={originatingRoute}
             search={{ bag: bag.id }}
             {...(originatingRoute === "/" ? { hash: "dinner-edition" } : {})}
             onClick={handleBack}
-            className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-[#173F35]/75 hover:text-[#173F35] font-medium transition-colors"
+            className="inline-flex min-h-[44px] items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35]/85 uppercase transition-colors hover:text-[#173F35]"
           >
-            <ArrowLeft size={15} />
+            <ArrowLeft size={15} aria-hidden="true" />
             <span className="hidden sm:inline">Khám phá các túi khác</span>
             <span className="sm:hidden">Quay lại</span>
           </Link>
@@ -257,363 +345,347 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               transitionBridge.cleanup();
               window.scrollTo({ top: 0, behavior: "instant" });
             }}
-            className="font-serif text-lg tracking-tight font-normal text-[#173F35] hover:opacity-90 transition-opacity"
+            className="font-serif text-lg font-semibold tracking-tight text-[#173F35] transition-opacity hover:opacity-90"
             aria-label="Vừa Ngon Vừa Hời Trang chủ"
           >
             Vừa Ngon Vừa Hời
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Link
+              to="/my-reservations"
+              className="hidden min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[#173F35]/85 transition-colors hover:bg-[#173F35]/6 hover:text-[#173F35] sm:inline-flex"
+            >
+              <Ticket size={14} aria-hidden="true" />
+              <span>Vé của tôi</span>
+            </Link>
             <button
               type="button"
               onClick={handleShare}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#173F35]/70 hover:text-[#173F35] hover:bg-[#173F35]/5 transition-colors"
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[#173F35]/80 transition-colors hover:bg-[#173F35]/6 hover:text-[#173F35]"
               aria-label="Chia sẻ túi này"
             >
-              <Share2 size={16} />
+              <Share2 size={16} aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => {
                 setLiked(!liked);
-                toast.success(!liked ? "Đã lưu vào danh sách yêu thích" : "Đã bỏ lưu");
+                toast.success(!liked ? "Đã lưu vào danh sách quan tâm" : "Đã bỏ lưu");
               }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-[#173F35]/70 hover:text-[#F26A3D] hover:bg-[#173F35]/5 transition-colors"
-              aria-label={liked ? "Bỏ yêu thích" : "Lưu yêu thích"}
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[#173F35]/80 transition-colors hover:bg-[#173F35]/6 hover:text-[#F26A3D]"
+              aria-label={liked ? "Bỏ lưu túi này" : "Lưu túi này"}
             >
-              <Heart size={16} className={liked ? "fill-[#F26A3D] text-[#F26A3D]" : ""} />
+              <Heart
+                size={16}
+                className={liked ? "fill-[#F26A3D] text-[#F26A3D]" : ""}
+                aria-hidden="true"
+              />
             </button>
           </div>
         </div>
       </header>
 
-      {/* ===================================================================
-          2. THREE-ZONE DESKTOP COMPOSITION / REFINED EDITORIAL STAGE
-          =================================================================== */}
-      <main className="max-w-7xl mx-auto px-6 lg:px-12 pt-8 pb-24 lg:pt-14 lg:pb-28">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-          {/* -------------------------------------------------------------
-              ZONE 1 (LEFT ~27%): PRODUCT NARRATIVE & CONTEXT
-              ------------------------------------------------------------- */}
+      {/* 2. THREE-ZONE DESKTOP COMPOSITION / REFINED EDITORIAL STAGE */}
+      <main className="mx-auto max-w-7xl px-4 pt-8 pb-28 sm:px-6 lg:px-12 lg:pt-14 lg:pb-28">
+        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+          {/* ZONE 1 (LEFT ~27%): PRODUCT NARRATIVE & CONTEXT */}
           <div
             ref={leftNarrativeRef}
-            className="lg:col-span-3 space-y-6 order-2 lg:order-1 text-left"
+            className="order-2 space-y-5 text-left lg:order-1 lg:col-span-3"
           >
-            {/* Merchant Identity & Region */}
             <div className="space-y-1">
-              <div className="text-[11px] uppercase tracking-widest text-[#173F35]/60 font-semibold flex items-center gap-1.5">
-                <span>{bag.storeDistrict}</span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-[#4E645B]">
+                <span>{categoryNameVi}</span>
                 <span>·</span>
                 <span>TP. Hồ Chí Minh</span>
               </div>
-              <h2 className="text-sm font-semibold tracking-wide text-[#173F35]/90">
+              <h2 className="text-[15px] font-bold tracking-wide text-[#173F35]">
                 {bag.storeName}
               </h2>
             </div>
 
-            {/* Product Title */}
-            <h1 className="font-serif text-3xl sm:text-4xl lg:text-[42px] font-normal leading-[1.12] text-[#173F35] tracking-tight">
+            <h1 className="font-serif text-3xl leading-[1.12] font-normal tracking-tight text-[#173F35] sm:text-4xl lg:text-[42px]">
               {bag.title}
             </h1>
 
-            {/* Short Natural Description */}
-            <p className="text-sm leading-relaxed text-[#173F35]/75 font-normal">
+            <p className="text-[15px] leading-relaxed font-normal text-[#173F35]/88">
               {bag.description}
             </p>
 
-            {/* Editorial Context Notes */}
-            <div className="pt-4 border-t border-[#173F35]/15 space-y-2.5 text-xs text-[#173F35]/70">
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#173F35]/40" />
-                <span>Chế biến và chuẩn bị tươi trong ngày</span>
+            <div className="space-y-2.5 border-t border-[#DED2BE] pt-4 text-[13.5px] text-[#173F35]/85">
+              <div className="flex items-center gap-2.5">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#173F35]" />
+                <span>Chế biến và chuẩn bị tươi trong ngày tại bếp đối tác</span>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#173F35]/40" />
-                <span>Đóng gói cẩn thận, bảo quản sạch sẽ</span>
+              <div className="flex items-center gap-2.5">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#173F35]" />
+                <span>Đóng gói sạch sẽ trước khung giờ nhận chiều tối</span>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#173F35]/40" />
-                <span>Cùng quán giảm thiểu lãng phí thực phẩm ngon</span>
+              <div className="flex items-center gap-2.5">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#173F35]" />
+                <span>Đặt giữ trực tuyến miễn phí, thanh toán trực tiếp tại quán</span>
               </div>
             </div>
 
-            {/* Partner Merchant Commitment */}
-            <div className="pt-2 text-[11px] text-[#173F35]/60 leading-normal italic">
-              Quán đối tác tự công bố và cam kết chất lượng theo tiêu chuẩn an toàn thực phẩm.
-            </div>
+            <p className="pt-1 text-[13px] leading-relaxed text-[#4E645B]">
+              Quán đối tác tự công bố và cam kết tiêu chuẩn an toàn vệ sinh thực phẩm.
+            </p>
           </div>
 
-          {/* -------------------------------------------------------------
-              ZONE 2 (CENTER ~46%): PRODUCT ART DIRECTION & ISOLATION
-              ------------------------------------------------------------- */}
-          <div className="lg:col-span-6 order-1 lg:order-2 flex flex-col items-center justify-center relative py-4 lg:py-6">
-            {/* Ambient Lighting & Atmospheric Watermark */}
+          {/* ZONE 2 (CENTER ~46%): ARCHED PRODUCT ART DIRECTION */}
+          <div className="relative order-1 flex flex-col items-center justify-center py-2 lg:order-2 lg:col-span-6 lg:py-6">
             <div
-              className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden select-none"
               aria-hidden="true"
             >
-              {/* Soft Photographic Vignette / Radial Glow */}
-              <div className="w-[360px] h-[360px] sm:w-[500px] sm:h-[500px] rounded-full bg-radial from-white/70 via-white/20 to-transparent blur-2xl" />
-
-              {/* Faint Editorial Typography in Backdrop */}
-              <span className="absolute font-serif text-[110px] sm:text-[160px] lg:text-[190px] font-normal tracking-widest text-[#173F35]/4 leading-none uppercase">
-                {bag.category}
-              </span>
+              <div className="h-[340px] w-[340px] rounded-full bg-radial from-white/75 via-white/25 to-transparent blur-2xl sm:h-[480px] sm:w-[480px]" />
             </div>
 
-            {/* Arched Sculptural Product Photography Display */}
             <div
               ref={heroImageRef}
-              className="relative z-10 w-full max-w-[380px] sm:max-w-[440px] aspect-4/5 flex items-center justify-center p-2 group"
+              className="group relative z-10 flex aspect-4/5 w-full max-w-[380px] items-center justify-center p-2 sm:max-w-[440px]"
             >
-              <div className="relative w-full h-full flex items-center justify-center">
+              <div className="relative flex h-full w-full items-center justify-center">
                 <img
                   src={bag.imageUrl}
                   alt={bag.title}
-                  className="w-full h-full object-cover rounded-t-[72px] sm:rounded-t-[96px] rounded-b-[28px] sm:rounded-b-[36px] shadow-[0_28px_56px_-16px_rgba(23,63,53,0.16)] transition-transform duration-700 ease-out group-hover:scale-[1.015]"
+                  fetchPriority="high"
+                  className={`h-full w-full rounded-t-[72px] rounded-b-[28px] object-cover shadow-[0_28px_56px_-16px_rgba(23,63,53,0.16)] transition-transform duration-700 ease-out group-hover:scale-[1.015] sm:rounded-t-[96px] sm:rounded-b-[36px] ${
+                    !canReserve ? "saturate-[0.75]" : ""
+                  }`}
                 />
 
-                {/* Status Indicator for Sold Out */}
-                {isSoldOut && (
-                  <div className="absolute inset-0 bg-[#F7F1E5]/80 backdrop-blur-xs rounded-t-[72px] sm:rounded-t-[96px] rounded-b-[28px] sm:rounded-b-[36px] flex items-center justify-center">
-                    <span className="text-xs uppercase tracking-widest font-semibold px-4 py-2 rounded-full bg-[#173F35] text-[#F7F1E5]">
-                      {details ? availabilityMessage(details) : "Chưa mở nhận đặt"} hôm nay
+                {!canReserve && (
+                  <div className="absolute inset-x-4 bottom-4 flex justify-center">
+                    <span className="rounded-full bg-[#173F35]/92 px-4 py-2 text-[13px] font-semibold text-[#F7F1E5] shadow-md backdrop-blur-xs">
+                      {availabilityMessage(details)}
                     </span>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Honest Photography Disclosure */}
-            <div className="relative z-10 mt-4 text-[11px] text-[#173F35]/50 tracking-wider text-center">
-              Hình ảnh minh họa phần ăn · Thành phần cụ thể được tuyển chọn theo ngày tại quán
+            <div className="relative z-10 mt-3 text-center text-[13px] text-[#4E645B]">
+              Hình ảnh minh họa đại diện nhóm món · Thành phần cụ thể thay đổi theo thực đơn ngày
             </div>
           </div>
 
-          {/* -------------------------------------------------------------
-              ZONE 3 (RIGHT ~27%): RESERVATION & PURCHASING CONTROLS
-              Restrained Ivory Commercial Surface (#FFFCF6) with Soft Neutral Border (#DED2BE)
-              ------------------------------------------------------------- */}
-          <div
-            ref={rightPurchasingRef}
-            className="lg:col-span-3 order-3 text-left"
-          >
-            <div className="bg-[#FFFCF6] border border-[#DED2BE] rounded-2xl p-6 shadow-[0_4px_24px_-6px_rgba(23,63,53,0.06)] space-y-5">
-              {/* Price Presentation */}
+          {/* ZONE 3 (RIGHT ~27%): RESERVATION & PURCHASING CONTROLS */}
+          <div ref={rightPurchasingRef} className="order-3 text-left lg:col-span-3">
+            <div className="space-y-5 rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-6 shadow-[0_4px_24px_-6px_rgba(23,63,53,0.06)]">
               <div className="space-y-1">
-                <div className="text-[11px] uppercase tracking-widest text-[#173F35]/60 font-semibold">
-                  Giá cứu bữa hôm nay
+                <div className="text-[13px] font-semibold text-[#4E645B]">
+                  Giá ưu đãi tại cửa hàng
                 </div>
-                <div className="flex items-baseline gap-3">
-                  <span className="font-serif text-3xl sm:text-4xl font-normal text-[#173F35] tracking-tight">
+                <div className="flex flex-wrap items-baseline gap-3">
+                  <span className="font-serif text-3xl font-normal tracking-tight text-[#173F35] tabular-nums sm:text-4xl">
                     {formatPrice(bag.rescuePrice)}
                   </span>
-                  <span className="text-sm text-stone-400 line-through font-normal">
-                    {formatPrice(bag.originalPrice)}
-                  </span>
+                  {savings > 0 && (
+                    <del className="text-[15px] font-normal text-[#4E645B] tabular-nums">
+                      <span className="sr-only">Giá gốc </span>
+                      {formatPrice(bag.originalPrice)}
+                    </del>
+                  )}
                 </div>
-                <div className="text-xs text-[#F26A3D] font-medium pt-0.5">
-                  Tiết kiệm {formatPrice(savings)} so với giá gốc
-                </div>
+                {savings > 0 && (
+                  <div className="pt-0.5 text-[13.5px] font-semibold text-[#F26A3D]">
+                    Tiết kiệm {formatPrice(savings)}
+                  </div>
+                )}
               </div>
 
-              {/* Pickup Window & Stock Info */}
-              <div className="py-4 border-y border-[#DED2BE] space-y-3 text-xs">
+              <div className="space-y-3 border-y border-[#DED2BE] py-4 text-[13.5px]">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[#173F35]/65">Khung giờ nhận:</span>
-                  <span className="font-semibold text-[#173F35] text-right">{bag.pickupWindow}</span>
+                  <span className="text-[#4E645B]">Khung giờ nhận:</span>
+                  <span className="text-right font-semibold text-[#173F35] tabular-nums">
+                    {cleanPickupTimeRange}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#173F35]/65">Ngày áp dụng:</span>
-                  <span className="font-medium text-[#173F35]">Hôm nay</span>
+                  <span className="text-[#4E645B]">Ngày nhận:</span>
+                  <span className="font-medium text-[#173F35]">{cleanActiveDate}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#173F35]/65">Tình trạng túi:</span>
+                  <span className="text-[#4E645B]">Tình trạng:</span>
                   {isSoldOut ? (
-                    <span className="text-stone-500 font-semibold">Đã hết hàng</span>
+                    <span className="font-semibold text-stone-600">Đã hết túi</span>
                   ) : (
-                    <span className="text-emerald-800 font-semibold">
-                      Còn {bag.stock} phần sẵn sàng
+                    <span className="font-semibold text-[#173F35]">
+                      {canReserve ? `Còn ${bag.stock} phần` : availabilityMessage(details)}
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Primary Action Button */}
               <div className="space-y-2.5">
                 {!canReserve ? (
-                  <button disabled
+                  <button
+                    disabled
                     type="button"
-                    onClick={() => {
-                      toast.info("Đã ghi nhận nhận thông báo khi có túi mới tại quán này");
-                    }}
-                    className="w-full py-3.5 px-6 rounded-xl border border-[#173F35]/30 text-[#173F35] font-semibold text-xs uppercase tracking-wider hover:bg-[#173F35]/5 transition-colors cursor-pointer"
+                    className="min-h-[48px] w-full cursor-not-allowed rounded-xl border border-[#DED2BE] bg-[#F7F1E5] px-5 py-3.5 text-[13.5px] font-semibold text-[#4E645B]"
                   >
-                    {details ? availabilityMessage(details) : "Chưa mở nhận đặt"}
+                    {ctaLabel}
                   </button>
                 ) : (
                   <Link
                     to="/reserve/$id"
                     params={{ id: bag.id }}
                     onClick={() => handleReserveClick("detail_primary")}
-                    className="w-full py-4 px-6 rounded-xl bg-[#173F35] hover:bg-[#123129] active:scale-[0.99] text-[#F7F1E5] font-medium text-sm tracking-wide transition-all shadow-xs flex items-center justify-center gap-2 text-center"
+                    className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#173F35] px-6 py-4 text-center text-[15px] font-semibold tracking-wide text-[#F7F1E5] shadow-xs transition-all hover:bg-[#123129] active:scale-[0.99]"
                   >
-                    <span>Giữ túi ngay</span>
+                    <span>{ctaLabel}</span>
                   </Link>
                 )}
 
-                {/* Reassuring Microcopy */}
-                <p className="text-center text-xs text-[#173F35]/70">
+                <p className="text-center text-[13px] font-medium text-[#173F35]">
                   Thanh toán tại cửa hàng khi nhận túi.
                 </p>
-                <p className="text-center text-[11px] text-stone-500">
-                  Không thu tiền trước · Miễn phí hủy nếu có việc đột xuất
+                <p className="text-center text-[13px] text-[#4E645B]">
+                  Bạn không cần thanh toán trước · Hủy miễn phí trước giờ nhận
                 </p>
               </div>
 
-              {/* Merchant Location Preview */}
-              <div className="pt-2 border-t border-[#DED2BE] flex items-start gap-2.5 text-xs text-[#173F35]/75">
-                <MapPin size={15} className="text-[#173F35]/60 shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2.5 border-t border-[#DED2BE] pt-3 text-[13.5px] text-[#173F35]/90">
+                <MapPin size={15} className="mt-0.5 shrink-0 text-[#4E645B]" aria-hidden="true" />
                 <span className="leading-relaxed">{bag.storeAddress}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* ===================================================================
-            3. ACCESSIBLE EDITORIAL DISCLOSURES & PRODUCT NOTES (BELOW HERO)
-            =================================================================== */}
-        <div className="mt-16 lg:mt-24 pt-12 border-t border-[#DED2BE] max-w-4xl mx-auto">
-          <div className="mb-8 text-center space-y-1">
+        {/* 3. ACCESSIBLE EDITORIAL DISCLOSURES & PRODUCT NOTES */}
+        <div className="mx-auto mt-16 max-w-4xl border-t border-[#DED2BE] pt-12 lg:mt-24">
+          <div className="mb-8 space-y-1 text-center">
             <h3 className="font-serif text-2xl font-normal text-[#173F35]">
-              Thông tin chi tiết & Hướng dẫn
+              Thông tin chi tiết & Hướng dẫn nhận túi
             </h3>
-            <p className="text-xs uppercase tracking-widest text-[#173F35]/60">
-              Quy chuẩn hoạt động văn minh tại Vừa Ngon Vừa Hời
+            <p className="text-[13px] text-[#4E645B]">
+              Quy trình đặt giữ minh bạch tại Vừa Ngon Vừa Hời
             </p>
           </div>
 
-          <div className="space-y-4">
-            {/* Section 1: Concept & Freshness */}
-            <div className="border-b border-[#DED2BE]/60 pb-4">
+          <div className="space-y-3">
+            <div className="border-b border-[#DED2BE]/80 pb-3">
               <button
                 type="button"
                 onClick={() => toggleSection("story")}
-                className="w-full py-3 flex items-center justify-between text-left text-sm font-semibold text-[#173F35] hover:opacity-80 transition-opacity cursor-pointer"
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#173F35] transition-opacity hover:opacity-80"
                 aria-expanded={openSection === "story"}
               >
-                <span>Về túi cứu bữa & Cam kết chất lượng</span>
+                <span>Về phần ăn cuối ngày & Cam kết chất lượng</span>
                 <ChevronDown
                   size={16}
-                  className={`text-[#173F35]/60 transition-transform duration-200 ${
+                  className={`text-[#4E645B] transition-transform duration-200 ${
                     openSection === "story" ? "rotate-180" : ""
                   }`}
+                  aria-hidden="true"
                 />
               </button>
               {openSection === "story" && (
-                <div className="pt-2 pb-3 text-xs leading-relaxed text-[#173F35]/80 space-y-2">
+                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#173F35]/85">
                   <p>
-                    Túi cứu bữa là phần ăn ngẫu nhiên gồm các món tươi ngon được chế biến trong ngày
-                    của quán. Thay vì lãng phí vào cuối giờ, quán gói ghém cẩn thận để chia sẻ đến
-                    khách hàng với mức giá ưu đãi.
+                    Túi phần ăn gồm các món tươi ngon được bếp chuẩn bị trong ngày. Thay vì bỏ phí
+                    khi đóng quầy, quán đóng gói chỉn chu để phục vụ bữa tối với mức giá ưu đãi.
                   </p>
                   <p>
-                    Quán đối tác tự công bố và cam kết tiêu chuẩn chất lượng an toàn vệ sinh thực
-                    phẩm; Vừa Ngon Vừa Hời hỗ trợ kết nối và điều phối. Phần ăn hoàn toàn không phải là
-                    đồ thừa của khách.
+                    Cửa hàng đối tác trực tiếp đảm bảo chất lượng an toàn vệ sinh thực phẩm; phần ăn
+                    tuyệt đối không phải thức ăn thừa đã qua phục vụ.
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Section 2: Pickup Instructions */}
-            <div className="border-b border-[#DED2BE]/60 pb-4">
+            <div className="border-b border-[#DED2BE]/80 pb-3">
               <button
                 type="button"
                 onClick={() => toggleSection("pickup")}
-                className="w-full py-3 flex items-center justify-between text-left text-sm font-semibold text-[#173F35] hover:opacity-80 transition-opacity cursor-pointer"
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#173F35] transition-opacity hover:opacity-80"
                 aria-expanded={openSection === "pickup"}
               >
-                <span>Hướng dẫn nhận túi tại quầy</span>
+                <span>Hướng dẫn nhận túi và thanh toán tại cửa hàng</span>
                 <ChevronDown
                   size={16}
-                  className={`text-[#173F35]/60 transition-transform duration-200 ${
+                  className={`text-[#4E645B] transition-transform duration-200 ${
                     openSection === "pickup" ? "rotate-180" : ""
                   }`}
+                  aria-hidden="true"
                 />
               </button>
               {openSection === "pickup" && (
-                <div className="pt-2 pb-3 text-xs leading-relaxed text-[#173F35]/80 space-y-2">
+                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#173F35]/85">
                   <p>
-                    1. Đến đúng khung giờ <b>{bag.pickupWindow}</b> tại địa chỉ:{" "}
-                    <b>{bag.storeAddress}</b>.
+                    1. Đến cửa hàng trong khung giờ <strong>{cleanPickupTimeRange}</strong> ngày{" "}
+                    <strong>{cleanActiveDate}</strong> tại địa chỉ:{" "}
+                    <strong>{bag.storeAddress}</strong>.
                   </p>
                   <p>
-                    2. Đưa mã xác nhận nhận túi (dạng CBT-XXXX nhận được sau khi bấm giữ túi) cho
-                    nhân viên quầy.
+                    2. Mở <strong>Dinner Ticket</strong> để nhân viên quán quét mã QR hoặc đọc mã
+                    nhận túi trên phiếu.
                   </p>
                   <p>
-                    3. Thanh toán số tiền <b>{formatPrice(bag.rescuePrice)}</b> trực tiếp cho quán
-                    (tiền mặt hoặc chuyển khoản ngân hàng).
+                    3. Thanh toán trực tiếp <strong>{formatPrice(bag.rescuePrice)}</strong> cho quán
+                    bằng tiền mặt hoặc chuyển khoản.
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Section 3: Allergens */}
             {bag.allergens && bag.allergens.length > 0 && (
-              <div className="border-b border-[#DED2BE]/60 pb-4">
+              <div className="border-b border-[#DED2BE]/80 pb-3">
                 <button
                   type="button"
                   onClick={() => toggleSection("allergens")}
-                  className="w-full py-3 flex items-center justify-between text-left text-sm font-semibold text-[#173F35] hover:opacity-80 transition-opacity cursor-pointer"
+                  className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#173F35] transition-opacity hover:opacity-80"
                   aria-expanded={openSection === "allergens"}
                 >
                   <span>Lưu ý thành phần & Dị ứng thực phẩm</span>
                   <ChevronDown
                     size={16}
-                    className={`text-[#173F35]/60 transition-transform duration-200 ${
+                    className={`text-[#4E645B] transition-transform duration-200 ${
                       openSection === "allergens" ? "rotate-180" : ""
                     }`}
+                    aria-hidden="true"
                   />
                 </button>
                 {openSection === "allergens" && (
-                  <div className="pt-2 pb-3 text-xs leading-relaxed text-[#173F35]/80 space-y-2">
+                  <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#173F35]/85">
+                    <p>{bag.allergens.join(". ")}.</p>
                     <p>
-                      Món ăn có thể chứa hoặc chế biến cùng dây chuyền với các thành phần:{" "}
-                      <b>{bag.allergens.join(", ")}</b>.
-                    </p>
-                    <p>
-                      Nếu bạn có tiền sử dị ứng nghiêm trọng với bất kỳ thành phần nào, vui lòng hỏi
-                      kỹ nhân viên quán khi nhận món để được tư vấn chính xác nhất.
+                      Nếu bạn có cơ địa dị ứng với thành phần đặc biệt, vui lòng trao đổi trực tiếp
+                      với nhân viên quán trước khi nhận túi.
                     </p>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Section 4: Cancellation Policy */}
-            <div className="border-b border-[#DED2BE]/60 pb-4">
+            <div className="border-b border-[#DED2BE]/80 pb-3">
               <button
                 type="button"
                 onClick={() => toggleSection("policy")}
-                className="w-full py-3 flex items-center justify-between text-left text-sm font-semibold text-[#173F35] hover:opacity-80 transition-opacity cursor-pointer"
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#173F35] transition-opacity hover:opacity-80"
                 aria-expanded={openSection === "policy"}
               >
-                <span>Chính sách giữ chỗ văn minh</span>
+                <span>Chính sách hủy giữ túi trước giờ nhận</span>
                 <ChevronDown
                   size={16}
-                  className={`text-[#173F35]/60 transition-transform duration-200 ${
+                  className={`text-[#4E645B] transition-transform duration-200 ${
                     openSection === "policy" ? "rotate-180" : ""
                   }`}
+                  aria-hidden="true"
                 />
               </button>
               {openSection === "policy" && (
-                <div className="pt-2 pb-3 text-xs leading-relaxed text-[#173F35]/80 space-y-2">
+                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#173F35]/85">
                   <p>
-                    Mỗi túi cứu bữa được chuẩn bị có hạn. Nếu có việc bận đột xuất và không thể đến
-                    lấy, vui lòng bấm hủy giữ túi sớm để nhường cơ hội cứu bữa cho người khác, cùng
-                    chung tay không để món ăn bị lãng phí.
+                    Bạn có thể hủy giữ túi trực tuyến miễn phí bất kỳ lúc nào{" "}
+                    <strong>trước khi khung giờ nhận bắt đầu</strong> tại mục{" "}
+                    <Link to="/my-reservations" className="font-semibold underline">
+                      Vé của tôi
+                    </Link>{" "}
+                    để quán kịp phục vụ khách hàng khác.
                   </p>
                 </div>
               )}
@@ -622,34 +694,34 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
         </div>
       </main>
 
-      {/* ===================================================================
-          4. MOBILE STICKY BOTTOM RESERVATION BAR
-          =================================================================== */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#F7F1E5]/95 backdrop-blur-md border-t border-[#DED2BE] py-3 px-5 flex items-center justify-between gap-4 shadow-sm">
-        <div>
-          <div className="text-[10px] uppercase tracking-wider text-[#173F35]/60">Giá cứu bữa</div>
+      {/* 4. MOBILE STICKY BOTTOM RESERVATION BAR */}
+      <div className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-between gap-3 border-t border-[#DED2BE] bg-[#FFFCF6]/96 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-sm backdrop-blur-md lg:hidden">
+        <div className="min-w-0">
+          <div className="text-[12px] font-medium text-[#4E645B]">Thanh toán tại quán</div>
           <div className="flex items-baseline gap-2">
-            <span className="font-serif text-xl font-normal text-[#173F35]">
+            <span className="font-serif text-xl font-normal text-[#173F35] tabular-nums">
               {formatPrice(bag.rescuePrice)}
             </span>
-            <span className="text-xs text-stone-400 line-through">
-              {formatPrice(bag.originalPrice)}
-            </span>
+            {savings > 0 && (
+              <del className="text-[13px] text-[#4E645B] tabular-nums">
+                {formatPrice(bag.originalPrice)}
+              </del>
+            )}
           </div>
         </div>
 
         {!canReserve ? (
-          <span className="text-xs font-medium text-stone-500 bg-[#173F35]/5 px-4 py-2.5 rounded-xl">
-            {details ? availabilityMessage(details) : "Chưa mở nhận đặt"}
+          <span className="shrink-0 rounded-xl border border-[#DED2BE] bg-[#F7F1E5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#4E645B]">
+            {ctaLabel}
           </span>
         ) : (
           <Link
             to="/reserve/$id"
             params={{ id: bag.id }}
             onClick={() => handleReserveClick("detail_sticky")}
-            className="py-3 px-6 rounded-xl bg-[#173F35] active:scale-[0.98] text-[#F7F1E5] font-medium text-xs uppercase tracking-wider text-center shadow-xs transition-transform"
+            className="inline-flex min-h-[46px] shrink-0 items-center justify-center rounded-xl bg-[#173F35] px-5 py-3 text-center text-[13.5px] font-semibold text-[#F7F1E5] shadow-xs transition-transform active:scale-[0.98]"
           >
-            Giữ túi ngay
+            {ctaLabel}
           </Link>
         )}
       </div>

@@ -3,6 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import gsap from "gsap";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
+import {
+  evaluateListingStatus,
+  formatVietnamDate,
+  formatVietnamTimeRange,
+} from "@/lib/marketplace/checkout";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 import { DinnerRoulette } from "./dinner-roulette";
 
@@ -31,15 +36,14 @@ export function DinnerGallery({
   const imageRef = useRef<HTMLImageElement>(null);
   const narrativeRef = useRef<HTMLDivElement>(null);
 
-  const savings = activeDish.originalPrice - activeDish.price;
-  const discountPercent = activeDish.originalPrice > 0 ? Math.round((savings / activeDish.originalPrice) * 100) : 0;
-
-  const availability = activeDish.schedule?.availability;
-  const isWindowOpen = availability === "open" && activeDish.stock > 0;
-  const availabilityLabel = {
-    opens_later: "Chưa đến giờ đặt", open: "Đang nhận đặt", paused: "Tạm dừng nhận đặt",
-    closed: "Đã đóng nhận đặt", sold_out: "Đã hết phần",
-  }[availability ?? "closed"];
+  const savings = Math.max(0, activeDish.originalPrice - activeDish.price);
+  const statusInfo = evaluateListingStatus(activeDish);
+  const cleanPickupWindow =
+    formatVietnamTimeRange(
+      activeDish.schedule?.pickupStartsAt,
+      activeDish.schedule?.pickupEndsAt
+    ) || activeDish.pickup;
+  const cleanServiceDate = formatVietnamDate(activeDish.schedule?.serviceDate);
 
   // Check and register reverse transition if returning from Product Detail V6
   useEffect(() => {
@@ -95,9 +99,19 @@ export function DinnerGallery({
     };
   }, [currentDish]);
 
-  // Keyboard navigation: Arrow keys & 1-9
+  // Keyboard navigation: Arrow keys & 1-9 (only when user is not typing in an input)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if (listings.length === 0) return;
       if (e.key === "ArrowRight") {
         e.preventDefault();
@@ -122,13 +136,10 @@ export function DinnerGallery({
   const handleExploreBag = (e: React.MouseEvent) => {
     e.preventDefault();
     const currentOrigin =
-      originRoute ||
-      (typeof window !== "undefined" ? window.location.pathname : "/");
-    const currentScrollY =
-      typeof window !== "undefined" ? window.scrollY : 0;
+      originRoute || (typeof window !== "undefined" ? window.location.pathname : "/");
+    const currentScrollY = typeof window !== "undefined" ? window.scrollY : 0;
 
     if (imageRef.current) {
-      // Start shared element transition bridge
       transitionBridge.start(
         activeDish.id,
         activeDish.image,
@@ -152,24 +163,16 @@ export function DinnerGallery({
   };
 
   return (
-    <div className="cbt-dinner-gallery-root" aria-label="Triển lãm các phần ăn The Dinner Edition">
-      {/* ===================================================================
-          1. TWO-ZONE INTERACTIVE DINNER GALLERY (Desktop)
-          Left: Arched Food Protagonist (~52%) | Right: Concise Discovery Info (~48%)
-          =================================================================== */}
+    <div className="cbt-dinner-gallery-root" aria-label="Thực đơn các phần ăn hôm nay">
+      {/* 1. TWO-ZONE INTERACTIVE DINNER GALLERY */}
       <section className="cbt-gallery-stage" aria-label={`Món ăn: ${activeDish.title}`}>
         <div className="cbt-gallery-two-zone-grid">
-          {/* -------------------------------------------------------------
-              ZONE 1 (LEFT ~52%): LARGE ARCHED FOOD PROTAGONIST
-              Visible immediately without scrolling on desktop at scrollY = 0.
-              ------------------------------------------------------------- */}
+          {/* ZONE 1 (LEFT ~52%): LARGE ARCHED FOOD PROTAGONIST */}
           <div className="cbt-gallery-left-visual">
-            {/* Ambient Lighting & Atmosphere */}
             <div className="cbt-visual-backdrop" aria-hidden="true">
               <div className="cbt-visual-glow" />
             </div>
 
-            {/* Arched Sculptural Product Frame */}
             <div ref={photoWrapRef} className="cbt-gallery-photo-card group">
               <div className="cbt-gallery-photo-inner">
                 <img
@@ -179,116 +182,117 @@ export function DinnerGallery({
                   alt={activeDish.title}
                   className="cbt-gallery-hero-img"
                   loading="eager"
+                  fetchPriority="high"
                 />
 
-                {/* Tactical cycling controls */}
-                <div className="cbt-gallery-cycle-nav">
-                  <button
-                    type="button"
-                    onClick={onPrev}
-                    className="cbt-cycle-btn"
-                    aria-label="Xem món trước đó"
-                    title="Món trước đó (←)"
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onNext}
-                    className="cbt-cycle-btn"
-                    aria-label="Xem món tiếp theo"
-                    title="Món tiếp theo (→)"
-                  >
-                    ›
-                  </button>
-                </div>
+                {listings.length > 1 && (
+                  <div className="cbt-gallery-cycle-nav">
+                    <button
+                      type="button"
+                      onClick={onPrev}
+                      className="cbt-cycle-btn"
+                      aria-label="Xem món trước đó"
+                      title="Món trước đó (←)"
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onNext}
+                      className="cbt-cycle-btn"
+                      aria-label="Xem món tiếp theo"
+                      title="Món tiếp theo (→)"
+                    >
+                      ›
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
-          {/* -------------------------------------------------------------
-              ZONE 2 (RIGHT ~48%): CONCISE ESSENTIAL DISCOVERY INFO
-              Focused on core purchase decisions without duplicating V6 lists.
-              ------------------------------------------------------------- */}
+          {/* ZONE 2 (RIGHT ~48%): CONCISE ESSENTIAL DISCOVERY INFO */}
           <div ref={narrativeRef} className="cbt-gallery-right-info">
-            {/* Store & District Badge */}
             <div className="cbt-info-merchant-tag">
-              <span className="cbt-merchant-district">{activeDish.district}</span>
-              <span className="cbt-merchant-sep">·</span>
               <span className="cbt-merchant-name">{activeDish.store}</span>
+              <span className="cbt-merchant-sep">·</span>
+              <span className="cbt-merchant-district">{activeDish.district}</span>
             </div>
 
-            {/* Product Name */}
-            <h1 className="cbt-info-dish-title">{activeDish.title}</h1>
+            <h2 className="cbt-info-dish-title">{activeDish.title}</h2>
 
-            {/* Short Dish Description */}
-            <p className="cbt-info-dish-desc">"{activeDish.description}"</p>
+            <p className="cbt-info-dish-desc">{activeDish.description}</p>
 
-            {/* Rescue Price & Original Price with Savings Badge */}
+            {/* Rescue Price & Original Price with Single VND Savings Badge */}
             <div className="cbt-gallery-price-block">
               <div className="cbt-price-main-row">
                 <span className="cbt-price-val">{formatPrice(activeDish.price)}</span>
-                <span className="cbt-original-price">{formatPrice(activeDish.originalPrice)}</span>
-                <span className="cbt-savings-badge">
-                  Tiết kiệm {formatPrice(savings)} (-{discountPercent}%)
-                </span>
+                {savings > 0 && (
+                  <>
+                    <del className="cbt-original-price">
+                      <span className="sr-only">Giá gốc </span>
+                      {formatPrice(activeDish.originalPrice)}
+                    </del>
+                    <span className="cbt-savings-badge">Tiết kiệm {formatPrice(savings)}</span>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Logistics & Stock Status */}
+            {/* Logistics & Authoritative Stock Status */}
             <div className="cbt-gallery-logistics-bar">
               <div className="cbt-logistics-item">
-                <span className="cbt-logistics-label">Khung giờ nhận:</span>
+                <span className="cbt-logistics-label">Giờ nhận tại quán:</span>
                 <div className="cbt-logistics-value-wrap">
-                  <span className="cbt-pickup-time">{activeDish.pickup}</span>
-                  <span
-                    className={`cbt-status-chip ${
-                      isWindowOpen ? "status-open" : "status-waiting"
-                    }`}
-                  >
-                    {availabilityLabel}
+                  <span className="cbt-pickup-time">
+                    {cleanPickupWindow}
+                    {cleanServiceDate ? ` (${cleanServiceDate})` : ""}
                   </span>
                 </div>
               </div>
 
-              <div className="cbt-logistics-sep" aria-hidden="true">·</div>
+              <div className="cbt-logistics-sep" aria-hidden="true">
+                ·
+              </div>
 
               <div className="cbt-logistics-item">
-                <span className="cbt-logistics-label">Tình trạng:</span>
-                <span className="cbt-stock-val">
-                  Còn <strong>{activeDish.stock} phần</strong> hôm nay
+                <span
+                  className={`cbt-status-chip ${
+                    statusInfo.isReservable ? "status-open" : "status-waiting"
+                  }`}
+                >
+                  {statusInfo.label}
                 </span>
               </div>
             </div>
 
-            {/* Primary Action Button: Triggers Shared-Element Reveal */}
             <div className="cbt-cta-group">
               <button
                 type="button"
                 onClick={handleExploreBag}
                 className="cbt-primary-explore-btn"
-                aria-label={`Khám phá túi ${activeDish.title} giá ${formatPrice(activeDish.price)}`}
+                aria-label={`Xem chi tiết túi ${activeDish.title} giá ${formatPrice(activeDish.price)}`}
               >
-                <span>Khám phá túi này →</span>
+                <span>
+                  {statusInfo.isReservable ? "Xem chi tiết & Giữ túi →" : "Xem chi tiết phần ăn →"}
+                </span>
               </button>
 
               <p className="cbt-cta-reassurance">
-                Thanh toán trực tiếp tại quán khi nhận túi
+                Đặt giữ miễn phí trực tuyến · Thanh toán trực tiếp tại cửa hàng khi nhận túi
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ===================================================================
-          2. PHOTOGRAPHY-LED FILMSTRIP CAROUSEL
-          =================================================================== */}
-      <section className="cbt-filmstrip-section" aria-label="Thanh phim ảnh duyệt các phần ăn">
+      {/* 2. PHOTOGRAPHY-LED FILMSTRIP CAROUSEL */}
+      <section className="cbt-filmstrip-section" aria-label="Thực đơn hôm nay">
         <div className="cbt-filmstrip-header">
           <div className="cbt-filmstrip-title-group">
             <span className="cbt-filmstrip-kicker">THỰC ĐƠN HÔM NAY</span>
             <span className="cbt-filmstrip-sep">·</span>
-            <span className="cbt-filmstrip-count">{listings.length} phần ăn đã lên quầy</span>
+            <span className="cbt-filmstrip-count">{listings.length} túi công bố lịch</span>
           </div>
 
           <div className="cbt-filmstrip-actions">
@@ -303,9 +307,8 @@ export function DinnerGallery({
         <div className="cbt-filmstrip-track" role="tablist">
           {listings.map((item, index) => {
             const isSelected = index === selectedIndex;
-            const isSoldOut = item.stock <= 0;
-            const itemSavings = item.originalPrice - item.price;
-            const itemDiscount = Math.round((itemSavings / item.originalPrice) * 100);
+            const itemStatus = evaluateListingStatus(item);
+            const itemSavings = Math.max(0, item.originalPrice - item.price);
 
             return (
               <button
@@ -313,13 +316,11 @@ export function DinnerGallery({
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
-                disabled={isSoldOut}
                 onClick={() => onSelectIndex(index)}
                 className={`cbt-filmstrip-item ${isSelected ? "is-selected" : ""} ${
-                  isSoldOut ? "is-sold-out" : ""
+                  !itemStatus.isReservable ? "is-muted-availability" : ""
                 }`}
               >
-                {/* Arched Miniature Preview */}
                 <div className="cbt-thumb-frame">
                   <img
                     src={item.image}
@@ -328,23 +329,19 @@ export function DinnerGallery({
                     className="cbt-thumb-img"
                     loading="lazy"
                   />
-                  <span className="cbt-thumb-badge">0{index + 1}</span>
-                  {isSelected && <span className="cbt-thumb-indicator">✦ Đang chọn</span>}
+                  {isSelected && <span className="cbt-thumb-indicator">Đang xem</span>}
                 </div>
 
-                {/* Thumbnail Metadata */}
                 <div className="cbt-thumb-meta">
-                  <div className="cbt-thumb-top-line">
-                    <span className="cbt-thumb-title">{item.title}</span>
-                    <span className="cbt-thumb-discount">-{itemDiscount}%</span>
-                  </div>
-                  <div className="cbt-thumb-store-line">
-                    <span className="cbt-thumb-store">{item.store}</span>
-                    <span className="cbt-thumb-district">({item.district})</span>
-                  </div>
+                  <span className="cbt-thumb-title">{item.title}</span>
+                  <span className="cbt-thumb-store">{item.store}</span>
                   <div className="cbt-thumb-price-line">
                     <span className="cbt-thumb-price">{formatPrice(item.price)}</span>
-                    <span className="cbt-thumb-stock">Còn {item.stock}</span>
+                    <span className="cbt-thumb-stock">
+                      {itemStatus.isReservable && itemSavings > 0
+                        ? `-${formatPrice(itemSavings)}`
+                        : itemStatus.label}
+                    </span>
                   </div>
                 </div>
               </button>

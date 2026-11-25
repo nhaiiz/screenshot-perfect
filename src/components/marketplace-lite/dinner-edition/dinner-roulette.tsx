@@ -1,5 +1,6 @@
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Listing } from "@/lib/marketplace/catalog";
+import { evaluateListingStatus } from "@/lib/marketplace/checkout";
 
 interface DinnerRouletteProps {
   listings: readonly Listing[];
@@ -16,36 +17,49 @@ export function DinnerRoulette({
   const [resultMessage, setResultMessage] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const reservableIndices = listings
+    .map((item, idx) => ({ item, idx }))
+    .filter(({ item }) => evaluateListingStatus(item).isReservable);
+
+  const hasReservable = reservableIndices.length > 0;
+
   const handleRoll = () => {
-    if (isRolling || listings.length === 0) return;
+    if (isRolling || !hasReservable) return;
 
-    const availableIndices = listings
-      .map((item, idx) => ({ item, idx }))
-      .filter(({ item }) => item.stock > 0);
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (availableIndices.length === 0) {
-      setResultMessage("Tất cả các túi cứu bữa hôm nay đã được đặt trước.");
+    if (reservableIndices.length === 1) {
+      onSelectIndex(reservableIndices[0]!.idx);
+      setResultMessage(
+        `Gợi ý cho bạn: ${reservableIndices[0]!.item.title} (${reservableIndices[0]!.item.store})`
+      );
       return;
     }
 
-    if (availableIndices.length === 1) {
-      onSelectIndex(availableIndices[0]!.idx);
-      setResultMessage(`Gợi ý: ${availableIndices[0]!.item.title}`);
-      return;
-    }
-
-    // Pick a different item than the current one
-    const pool = availableIndices.filter(({ idx }) => idx !== currentIndex);
-    const chosenPool = pool.length > 0 ? pool : availableIndices;
+    const pool = reservableIndices.filter(({ idx }) => idx !== currentIndex);
+    const chosenPool = pool.length > 0 ? pool : reservableIndices;
     const target = chosenPool[Math.floor(Math.random() * chosenPool.length)]!;
 
+    if (prefersReducedMotion) {
+      onSelectIndex(target.idx);
+      setResultMessage(`Gợi ý cho bạn: ${target.item.title} (${target.item.store})`);
+      return;
+    }
+
     setIsRolling(true);
-    setResultMessage("Đang chọn ngẫu nhiên...");
+    setResultMessage("Đang chọn ngẫu nhiên…");
 
     const steps = [
-      (currentIndex + 1) % listings.length,
-      (currentIndex + 2) % listings.length,
-      (currentIndex + 3) % listings.length,
+      reservableIndices[0]!.idx,
+      reservableIndices[Math.min(1, reservableIndices.length - 1)]!.idx,
       target.idx,
     ];
 
@@ -54,13 +68,11 @@ export function DinnerRoulette({
       if (step < steps.length) {
         onSelectIndex(steps[step]!);
         step++;
-        const delays = [60, 90, 150, 220];
+        const delays = [70, 120, 180];
         timerRef.current = window.setTimeout(runStep, delays[step - 1] ?? 100);
       } else {
         setIsRolling(false);
-        setResultMessage(
-          `Gợi ý cho bạn: ${target.item.title} (${target.item.store})`
-        );
+        setResultMessage(`Gợi ý cho bạn: ${target.item.title} (${target.item.store})`);
       }
     };
 
@@ -72,12 +84,24 @@ export function DinnerRoulette({
       <button
         type="button"
         onClick={handleRoll}
-        disabled={isRolling || listings.length === 0}
+        disabled={isRolling || !hasReservable}
         className={`dinner-roulette-button ${isRolling ? "is-rolling" : ""}`}
-        aria-label="Khám phá ngẫu nhiên một túi cứu bữa chiều nay"
+        aria-label={
+          hasReservable
+            ? "Gợi ý ngẫu nhiên một túi đang mở giữ"
+            : "Hiện chưa có túi nào đang trong khung giờ mở giữ"
+        }
       >
-        <span className="dinner-roulette-symbol">✦</span>
-        <span>{isRolling ? "Đang chọn món..." : "Gợi ý ngẫu nhiên một túi"}</span>
+        <span className="dinner-roulette-symbol" aria-hidden="true">
+          ✦
+        </span>
+        <span>
+          {isRolling
+            ? "Đang chọn món…"
+            : hasReservable
+              ? "Gợi ý ngẫu nhiên một túi"
+              : "Chưa có túi đang mở giữ"}
+        </span>
       </button>
 
       {resultMessage && (

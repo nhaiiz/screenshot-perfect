@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Leaf, RefreshCw, UtensilsCrossed } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { loadMarketplaceListings } from "@/lib/marketplace/checkout";
 import { trackEvent } from "@/lib/marketplace/events";
@@ -18,33 +18,52 @@ export interface DinnerEditionProps {
 
 type CatalogStatus = "loading" | "ready" | "error";
 
-export function DinnerEdition(props: DinnerEditionProps & {
-  listings?: readonly Listing[];
-  catalogStatus?: CatalogStatus;
-  onRetry?: () => void;
-} = {}) {
-  return props.listings
-    ? <DinnerEditionContent {...props} listings={props.listings} catalogStatus={props.catalogStatus ?? "ready"} />
-    : <StandaloneDinnerEdition {...props} />;
+export function DinnerEdition(
+  props: DinnerEditionProps & {
+    listings?: readonly Listing[];
+    catalogStatus?: CatalogStatus;
+    onRetry?: () => void;
+  } = {}
+) {
+  return props.listings ? (
+    <DinnerEditionContent
+      {...props}
+      listings={props.listings}
+      catalogStatus={props.catalogStatus ?? "ready"}
+    />
+  ) : (
+    <StandaloneDinnerEdition {...props} />
+  );
 }
 
 function StandaloneDinnerEdition(props: DinnerEditionProps) {
   const [listings, setListings] = useState<Listing[]>([]);
   const [status, setStatus] = useState<CatalogStatus>("loading");
   const [attempt, retry] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
     setStatus("loading");
-    void loadMarketplaceListings(controller.signal).then(items => {
-      if (controller.signal.aborted) return;
-      setListings(items);
-      setStatus("ready");
-    }).catch(() => {
-      if (!controller.signal.aborted) setStatus("error");
-    });
+    void loadMarketplaceListings(controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setListings(items);
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus("error");
+      });
     return () => controller.abort();
   }, [attempt]);
-  return <DinnerEditionContent {...props} listings={listings} catalogStatus={status} onRetry={() => retry(n => n + 1)} />;
+
+  return (
+    <DinnerEditionContent
+      {...props}
+      listings={listings}
+      catalogStatus={status}
+      onRetry={() => retry((n) => n + 1)}
+    />
+  );
 }
 
 function DinnerEditionContent({
@@ -53,13 +72,16 @@ function DinnerEditionContent({
   listings,
   catalogStatus,
   onRetry,
-}: DinnerEditionProps & { listings: readonly Listing[]; catalogStatus: CatalogStatus; onRetry?: (() => void) | undefined }) {
+}: DinnerEditionProps & {
+  listings: readonly Listing[];
+  catalogStatus: CatalogStatus;
+  onRetry?: (() => void) | undefined;
+}) {
   const location = useLocation();
   const navigate = useNavigate();
 
   const effectiveOrigin = originRoute ?? (embedded ? "/" : "/v10");
 
-  // Read bag ID from router search or active reverse transition payload
   const searchBag = (location.search as { bag?: string })?.bag;
   const targetBagId = searchBag || transitionBridge.getActiveBagId();
 
@@ -71,7 +93,6 @@ function DinnerEditionContent({
     return 0;
   });
 
-  // Keep state in sync if searchBag changes (e.g. browser back/forward, deep link, or logo click)
   useEffect(() => {
     if (targetBagId) {
       const idx = listings.findIndex((item) => item.id === targetBagId);
@@ -90,8 +111,6 @@ function DinnerEditionContent({
       if (dish) {
         const currentSearchBag = (location.search as { bag?: string })?.bag;
         if (currentSearchBag !== dish.id) {
-          // Update URL search query cleanly without reload on the active route
-          // resetScroll: false prevents TanStack Router from resetting scroll position to top (0, 0)
           void navigate({
             to: effectiveOrigin,
             search: { bag: dish.id },
@@ -104,7 +123,7 @@ function DinnerEditionContent({
           dishId: dish.id,
           dishTitle: dish.title,
           storeName: dish.store,
-          edition: "V10_SIGNATURE_EXPERIENCE",
+          edition: "DINNER_EDITION",
         });
       }
     },
@@ -112,44 +131,97 @@ function DinnerEditionContent({
   );
 
   const handleNext = useCallback(() => {
+    if (listings.length === 0) return;
     const nextIdx = (selectedIndex + 1) % listings.length;
     handleSelectIndex(nextIdx);
   }, [selectedIndex, listings.length, handleSelectIndex]);
 
   const handlePrev = useCallback(() => {
+    if (listings.length === 0) return;
     const prevIdx = (selectedIndex - 1 + listings.length) % listings.length;
     handleSelectIndex(prevIdx);
   }, [selectedIndex, listings.length, handleSelectIndex]);
 
-  const gallery = catalogStatus === "ready" && listings.length > 0 ? (
-    <DinnerGallery
-      listings={listings}
-      selectedIndex={Math.max(0, targetBagId ? listings.findIndex(item => item.id === targetBagId) : selectedIndex)}
-      onSelectIndex={handleSelectIndex}
-      onNext={handleNext}
-      onPrev={handlePrev}
-      originRoute={effectiveOrigin}
-    />
-  ) : (
-    <section className="px-6 py-16 text-center" aria-live="polite">
-      <p>{catalogStatus === "loading" ? "Đang tải thực đơn…" :
-        catalogStatus === "error" ? "Không tải được thực đơn." : "Chưa có túi đã công bố lịch để hiển thị."}</p>
-      {catalogStatus === "error" && <button type="button" className="underline" onClick={onRetry}>Thử lại</button>}
-      {effectiveOrigin !== "/explore" && <Link to="/explore" className="ml-3 underline">Khám phá danh mục</Link>}
-    </section>
+  const resolvedSelectedIndex = Math.max(
+    0,
+    targetBagId ? listings.findIndex((item) => item.id === targetBagId) : selectedIndex
   );
+
+  const gallery =
+    catalogStatus === "ready" && listings.length > 0 ? (
+      <DinnerGallery
+        listings={listings}
+        selectedIndex={resolvedSelectedIndex >= 0 ? resolvedSelectedIndex : 0}
+        onSelectIndex={handleSelectIndex}
+        onNext={handleNext}
+        onPrev={handlePrev}
+        originRoute={effectiveOrigin}
+      />
+    ) : (
+      <section
+        className="mx-auto max-w-xl rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] px-6 py-12 text-center shadow-2xs"
+        aria-live="polite"
+      >
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#173F35]/8 text-[#173F35]">
+          {catalogStatus === "loading" ? (
+            <RefreshCw size={20} className="animate-spin" aria-hidden="true" />
+          ) : catalogStatus === "error" ? (
+            <Leaf size={20} aria-hidden="true" />
+          ) : (
+            <UtensilsCrossed size={20} aria-hidden="true" />
+          )}
+        </div>
+        <h2 className="font-serif text-2xl font-semibold text-[#173F35]">
+          {catalogStatus === "loading"
+            ? "Đang tải thực đơn hôm nay…"
+            : catalogStatus === "error"
+              ? "Chưa thể tải thực đơn hôm nay"
+              : "Chưa có túi phần ăn nào được công bố lịch"}
+        </h2>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4E645B]">
+          {catalogStatus === "loading"
+            ? "Hệ thống đang đồng bộ danh mục phần ăn và khung giờ nhận từ các bếp đối tác."
+            : catalogStatus === "error"
+              ? "Kết nối tạm thời bị gián đoạn. Vui lòng thử tải lại để xem danh sách phần ăn mới nhất."
+              : "Các gian bếp đối tác đang chuẩn bị thực đơn chiều tối. Bạn có thể quay lại kiểm tra trước khung giờ đóng quầy."}
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          {catalogStatus === "error" && onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#173F35] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#123129]"
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              <span>Thử lại</span>
+            </button>
+          )}
+          {effectiveOrigin !== "/explore" && (
+            <Link
+              to="/explore"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-[#173F35]/25 bg-white px-5 py-2.5 text-sm font-semibold text-[#173F35] hover:bg-[#173F35]/5"
+            >
+              Xem trang Khám phá
+            </Link>
+          )}
+          <Link
+            to="/my-reservations"
+            className="inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-medium text-[#4E645B] underline underline-offset-4 hover:text-[#173F35]"
+          >
+            Vé của tôi
+          </Link>
+        </div>
+      </section>
+    );
 
   return (
     <div
       id="dinner-edition"
       className={`v6-unified-page-root ${embedded ? "cbt-dinner-edition-embedded" : ""}`}
     >
-      {/* Target anchor for backward compatibility with existing #danh-muc links */}
       <span id="danh-muc" className="sr-only" aria-hidden="true" />
 
-      {/* ===================================================================
-          1. MAIN NAVIGATION (Rendered only on standalone /v10)
-          =================================================================== */}
+      {/* 1. MAIN NAVIGATION (Rendered only on standalone /v10) */}
       {!embedded && (
         <header className="v6-unified-header">
           <div className="v6-header-inner">
@@ -158,7 +230,7 @@ function DinnerEditionContent({
               className="v6-nav-back-link"
               aria-label="Khám phá các túi khác trên sàn Vừa Ngon Vừa Hời"
             >
-              <ArrowLeft size={15} />
+              <ArrowLeft size={15} aria-hidden="true" />
               <span className="hidden sm:inline">Khám phá túi khác</span>
               <span className="sm:hidden">Quay lại</span>
             </Link>
@@ -175,79 +247,69 @@ function DinnerEditionContent({
               aria-label="Về trang chủ Vừa Ngon Vừa Hời"
             >
               <span>Vừa Ngon Vừa Hời</span>
-              <span className="v6-brand-sub">· The Dinner Edition</span>
             </Link>
 
             <div className="v6-nav-actions">
-              {listings.length > 0 && <DinnerRoulette
-                listings={listings}
-                currentIndex={selectedIndex}
-                onSelectIndex={handleSelectIndex}
-              />}
+              {listings.length > 0 && (
+                <DinnerRoulette
+                  listings={listings}
+                  currentIndex={selectedIndex}
+                  onSelectIndex={handleSelectIndex}
+                />
+              )}
             </div>
           </div>
         </header>
       )}
 
-      {/* ===================================================================
-          STANDALONE COMPOSITION (/v10): Flip Clock at top, then Main & Footer
-          =================================================================== */}
+      {/* STANDALONE COMPOSITION (/v10) */}
       {!embedded && <DinnerFlipClock listings={listings} variant="forest" />}
 
       {!embedded ? (
         <main className="v6-unified-main">
           {gallery}
-
-          {/* Stories from Partner Kitchens */}
           <BehindTheDinner />
         </main>
       ) : (
-        /* ===================================================================
-           HOMEPAGE EMBEDDED COMPOSITION (/):
-           Gallery -> Filmstrip -> The Dinner Flip Clock (Champagne) -> Behind the Dinner
-           =================================================================== */
+        /* HOMEPAGE EMBEDDED COMPOSITION (/):
+           Gallery -> Full-Bleed Forest Dinner Clock -> Behind the Dinner */
         <div className="cbt-embedded-flow">
-          {/* 1. Dinner Gallery & Food Filmstrip / Today's Menu */}
-          <div className="v6-unified-main cbt-embedded-gallery-wrap">
-          {gallery}
-          </div>
+          <div className="v6-unified-main cbt-embedded-gallery-wrap">{gallery}</div>
 
-          {/* 2. The Dinner Flip Clock (Champagne Edition: Warm Cream Canvas & Champagne Progress) */}
-          <DinnerFlipClock listings={listings} variant="champagne" />
+          {/* Signature Full-Bleed Forest Green Dinner Clock with Ticket Perforation */}
+          <DinnerFlipClock listings={listings} variant="forest" />
 
-          {/* Subtle Editorial Hairline Divider between Clock and Kitchen Stories */}
-          <div className="cbt-section-editorial-divider" aria-hidden="true">
-            <div className="cbt-editorial-divider-line" />
-          </div>
-
-          {/* 3. Behind the Dinner / Chuyện gian bếp */}
           <div className="v6-unified-main cbt-embedded-kitchen-wrap">
             <BehindTheDinner />
           </div>
         </div>
       )}
 
-      {/* ===================================================================
-          4. UNIFIED EDITORIAL FOOTER (Rendered only on standalone /v10)
-          =================================================================== */}
+      {/* 4. UNIFIED EDITORIAL FOOTER (Rendered only on standalone /v10) */}
       {!embedded && (
         <footer className="v6-unified-footer">
           <div className="v6-footer-inner">
             <div className="v6-footer-col-left">
               <span className="v6-footer-brand-title">VỪA NGON VỪA HỜI</span>
               <p className="v6-footer-statement">
-                Nền tảng kết nối ẩm thực bền vững tại TP.HCM. Mỗi phần ăn được trao đi trong chiều tà là một ngọn lửa ấm được giữ lại trong lòng thành phố.
+                Nền tảng kết nối bữa tối cuối ngày tại TP. Hồ Chí Minh. Đặt giữ trực tuyến miễn phí,
+                thanh toán trực tiếp tại cửa hàng.
               </p>
             </div>
 
             <div className="v6-footer-col-right">
-              <Link
-                to="/explore"
-                className="v6-footer-catalog-link"
-                aria-label="Khám phá toàn bộ danh mục trên sàn"
-              >
-                <span>Xem toàn bộ túi trên sàn →</span>
-              </Link>
+              <div className="flex flex-wrap items-center gap-4">
+                <Link to="/my-reservations" className="v6-footer-catalog-link">
+                  Vé của tôi
+                </Link>
+                <Link
+                  to="/explore"
+                  className="v6-footer-catalog-link"
+                  aria-label="Khám phá toàn bộ danh mục trên sàn"
+                >
+                  <span>Xem toàn bộ túi hôm nay →</span>
+                </Link>
+              </div>
               <span className="v6-footer-copyright">
                 Vừa Ngon Vừa Hời · TP. Hồ Chí Minh, Việt Nam · © 2026
               </span>

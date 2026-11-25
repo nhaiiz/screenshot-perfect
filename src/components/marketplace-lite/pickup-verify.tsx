@@ -186,8 +186,9 @@ export function PickupVerifyComponent() {
     }
   };
 
-  const reconciliationCompleted =
-    (reportResult?.reconciliationStatus ?? verificationData?.reconciliationStatus) === "completed";
+  const reconciliationStatus: string | null | undefined =
+    reportResult?.reconciliationStatus ?? verificationData?.reconciliationStatus;
+  const reconciliationCompleted = reconciliationStatus === "completed";
 
   return (
     <div className="box-border flex min-h-screen w-full max-w-[100vw] flex-col justify-between overflow-x-hidden bg-[#F7F1E5] px-4 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] font-sans text-[#173F35] sm:p-6">

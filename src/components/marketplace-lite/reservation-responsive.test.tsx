@@ -59,6 +59,7 @@ describe("Reservation Responsive & Mobile Viewport Audit", () => {
       storeName: sampleBag.store,
       storeAddress: sampleBag.district,
       title: sampleBag.title,
+      description: sampleBag.description,
       category: sampleBag.category,
       originalPrice: sampleBag.originalPrice,
       rescuePrice: sampleBag.price,
@@ -67,6 +68,8 @@ describe("Reservation Responsive & Mobile Viewport Audit", () => {
       availability: "open",
       opensAt: "2026-11-25T10:00:00Z",
       closesAt: "2026-11-25T16:00:00Z",
+      pickupStartsAt: "2026-11-25T11:00:00Z",
+      pickupEndsAt: "2026-11-25T13:00:00Z",
       pickupWindow: sampleBag.pickup,
       imageUrl: sampleBag.image,
     });

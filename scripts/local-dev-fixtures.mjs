@@ -1,0 +1,489 @@
+import http from "node:http";
+
+const TARGET_HOST = "127.0.0.1";
+const TARGET_PORT = 4173;
+const LISTEN_PORT = 4174;
+
+const STORES = [
+  {
+    id: "3a732110-0412-4481-a000-000000000001",
+    slug: "bep-mam-nho",
+    name: "Bếp Mâm Nhỏ",
+    category: "rice",
+    address: "Nguyễn Thị Minh Khai, Quận 1",
+    distance_km: 1.2,
+    emoji: "🍚",
+    allergens: "Đậu nành",
+    trust_badge: "Bếp xác thực",
+    rating: 4.8,
+    review_count: 24,
+    created_at: "2026-11-01T10:00:00+07:00",
+  },
+  {
+    id: "3a732110-0412-4481-a000-000000000002",
+    slug: "lo-banh-bo-vang",
+    name: "Lò Bánh Bơ Vàng",
+    category: "bakery",
+    address: "Võ Văn Tần, Quận 3",
+    distance_km: 1.8,
+    emoji: "🥐",
+    allergens: "Bơ sữa, Gluten",
+    trust_badge: "Bếp xác thực",
+    rating: 4.9,
+    review_count: 31,
+    created_at: "2026-11-02T10:00:00+07:00",
+  },
+  {
+    id: "3a732110-0412-4481-a000-000000000003",
+    slug: "com-chay-an-lanh",
+    name: "Cơm Chay An Lành",
+    category: "fresh",
+    address: "Phan Xích Long, Phú Nhuận",
+    distance_km: 2.4,
+    emoji: "🥬",
+    allergens: "Mè, Đậu phộng",
+    trust_badge: "Bếp xác thực",
+    rating: 4.7,
+    review_count: 19,
+    created_at: "2026-11-03T10:00:00+07:00",
+  },
+  {
+    id: "3a732110-0412-4481-a000-000000000004",
+    slug: "quay-ca-phe-nau",
+    name: "Quầy Cà Phê Nâu",
+    category: "cafe",
+    address: "Điện Biên Phủ, Bình Thạnh",
+    distance_km: 2.9,
+    emoji: "☕",
+    allergens: "Sữa hạt",
+    trust_badge: "Bếp xác thực",
+    rating: 4.8,
+    review_count: 15,
+    created_at: "2026-11-04T10:00:00+07:00",
+  },
+];
+
+const BAGS = [
+  {
+    id: "731dea10-0412-4481-a000-000000000001",
+    store_id: "3a732110-0412-4481-a000-000000000001",
+    title: "Túi cơm nhà chiều muộn",
+    original_price: 90000,
+    min_value: 90000,
+    rescue_price: 49000,
+    stock: 4,
+    pickup_window: "18:00–20:00",
+    opens_at: "2026-11-25T18:00:00+07:00",
+    closes_at: "2026-11-25T20:00:00+07:00",
+    active_date: "2026-11-25",
+    created_at: "2026-11-25T08:00:00+07:00",
+    availability: "open",
+    reservationOpensAt: "2026-11-25T09:00:00+07:00",
+    reservationClosesAt: "2026-11-25T19:45:00+07:00",
+    pickupStartsAt: "2026-11-25T18:00:00+07:00",
+    pickupEndsAt: "2026-11-25T20:00:00+07:00",
+  },
+  {
+    id: "731dea10-0412-4481-a000-000000000002",
+    store_id: "3a732110-0412-4481-a000-000000000002",
+    title: "Túi bánh bơ mới nướng",
+    original_price: 75000,
+    min_value: 75000,
+    rescue_price: 39000,
+    stock: 2,
+    pickup_window: "17:30–19:30",
+    opens_at: "2026-11-25T17:30:00+07:00",
+    closes_at: "2026-11-25T19:30:00+07:00",
+    active_date: "2026-11-25",
+    created_at: "2026-11-25T08:10:00+07:00",
+    availability: "open",
+    reservationOpensAt: "2026-11-25T09:00:00+07:00",
+    reservationClosesAt: "2026-11-25T19:15:00+07:00",
+    pickupStartsAt: "2026-11-25T17:30:00+07:00",
+    pickupEndsAt: "2026-11-25T19:30:00+07:00",
+  },
+  {
+    id: "731dea10-0412-4481-a000-000000000003",
+    store_id: "3a732110-0412-4481-a000-000000000003",
+    title: "Túi cơm chay thanh đạm",
+    original_price: 70000,
+    min_value: 70000,
+    rescue_price: 35000,
+    stock: 3,
+    pickup_window: "18:00–19:30",
+    opens_at: "2026-11-25T18:00:00+07:00",
+    closes_at: "2026-11-25T19:30:00+07:00",
+    active_date: "2026-11-25",
+    created_at: "2026-11-25T08:20:00+07:00",
+    availability: "opens_later",
+    reservationOpensAt: "2026-11-25T17:30:00+07:00",
+    reservationClosesAt: "2026-11-25T19:15:00+07:00",
+    pickupStartsAt: "2026-11-25T18:00:00+07:00",
+    pickupEndsAt: "2026-11-25T19:30:00+07:00",
+  },
+  {
+    id: "731dea10-0412-4481-a000-000000000004",
+    store_id: "3a732110-0412-4481-a000-000000000004",
+    title: "Túi cà phê ủ lạnh & bánh chiều",
+    original_price: 85000,
+    min_value: 85000,
+    rescue_price: 42000,
+    stock: 0,
+    pickup_window: "16:30–18:30",
+    opens_at: "2026-11-25T16:30:00+07:00",
+    closes_at: "2026-11-25T18:30:00+07:00",
+    active_date: "2026-11-25",
+    created_at: "2026-11-25T08:30:00+07:00",
+    availability: "sold_out",
+    reservationOpensAt: "2026-11-25T09:00:00+07:00",
+    reservationClosesAt: "2026-11-25T18:15:00+07:00",
+    pickupStartsAt: "2026-11-25T16:30:00+07:00",
+    pickupEndsAt: "2026-11-25T18:30:00+07:00",
+  },
+];
+
+const RESERVATIONS = [
+  {
+    id: "80000000-0000-4000-8000-000000000001",
+    bag_id: "731dea10-0412-4481-a000-000000000001",
+    bag_title: "Túi cơm nhà chiều muộn",
+    store_id: "3a732110-0412-4481-a000-000000000001",
+    store_name: "Bếp Mâm Nhỏ",
+    store_address: "Nguyễn Thị Minh Khai, Quận 1",
+    quantity: 1,
+    unit_price: 49000,
+    total_price: 49000,
+    status: "confirmed",
+    active_date: "2026-11-25",
+    pickup_starts_at: "2026-11-25T18:00:00+07:00",
+    pickup_ends_at: "2026-11-25T20:00:00+07:00",
+    pickup_code: "CBT-4829",
+    qr_url: "https://staging.vuangonvuahoi.id.vn/pickup/verify#tok_fixture_4829",
+    qr_expires_at: "2026-11-25T20:00:00+07:00",
+    created_at: "2026-11-25T15:30:00+07:00",
+  },
+  {
+    id: "80000000-0000-4000-8000-000000000002",
+    bag_id: "731dea10-0412-4481-a000-000000000002",
+    bag_title: "Túi bánh bơ mới nướng",
+    store_id: "3a732110-0412-4481-a000-000000000002",
+    store_name: "Lò Bánh Bơ Vàng",
+    store_address: "Võ Văn Tần, Quận 3",
+    quantity: 2,
+    unit_price: 39000,
+    total_price: 78000,
+    status: "expired",
+    active_date: "2026-11-24",
+    pickup_starts_at: "2026-11-24T17:30:00+07:00",
+    pickup_ends_at: "2026-11-24T19:30:00+07:00",
+    pickup_code: null,
+    qr_url: null,
+    created_at: "2026-11-24T15:00:00+07:00",
+  },
+  {
+    id: "80000000-0000-4000-8000-000000000003",
+    bag_id: "731dea10-0412-4481-a000-000000000003",
+    bag_title: "Túi cơm chay thanh đạm",
+    store_id: "3a732110-0412-4481-a000-000000000003",
+    store_name: "Cơm Chay An Lành",
+    store_address: "Phan Xích Long, Phú Nhuận",
+    quantity: 1,
+    unit_price: 35000,
+    total_price: 35000,
+    status: "cancelled",
+    active_date: "2026-11-23",
+    pickup_starts_at: "2026-11-23T18:00:00+07:00",
+    pickup_ends_at: "2026-11-23T19:30:00+07:00",
+    pickup_code: null,
+    qr_url: null,
+    created_at: "2026-11-23T14:00:00+07:00",
+  },
+];
+
+const ADMIN_ITEMS = [
+  {
+    id: "80000000-0000-4000-8000-000000000001",
+    bagId: "731dea10-0412-4481-a000-000000000001",
+    bagTitle: "Túi cơm nhà chiều muộn",
+    storeId: "3a732110-0412-4481-a000-000000000001",
+    storeName: "Bếp Mâm Nhỏ",
+    pickupCode: "CBT-4829",
+    pickupDate: "2026-11-25",
+    pickupStartsAt: "2026-11-25T18:00:00+07:00",
+    pickupEndsAt: "2026-11-25T20:00:00+07:00",
+    createdAt: "2026-11-25T15:30:00+07:00",
+    cancelledAt: null,
+    quantity: 1,
+    committedAmountVnd: 49000,
+    reportedAt: "2026-11-25T18:22:00+07:00",
+    status: "confirmed",
+    reconciliationState: "pending",
+    pickup: { state: "pending", revision: 0, recordedAt: null },
+    payment: { state: "pending", revision: 0, recordedAt: null, collectedAmountVnd: null },
+  },
+  {
+    id: "80000000-0000-4000-8000-000000000004",
+    bagId: "731dea10-0412-4481-a000-000000000002",
+    bagTitle: "Túi bánh bơ mới nướng",
+    storeId: "3a732110-0412-4481-a000-000000000002",
+    storeName: "Lò Bánh Bơ Vàng",
+    pickupCode: "CBT-5910",
+    pickupDate: "2026-11-25",
+    pickupStartsAt: "2026-11-25T17:30:00+07:00",
+    pickupEndsAt: "2026-11-25T19:30:00+07:00",
+    createdAt: "2026-11-25T15:10:00+07:00",
+    cancelledAt: null,
+    quantity: 2,
+    committedAmountVnd: 78000,
+    reportedAt: "2026-11-25T18:05:00+07:00",
+    status: "confirmed",
+    reconciliationState: "completed",
+    pickup: { state: "confirmed", revision: 1, recordedAt: "2026-11-25T18:15:00+07:00" },
+    payment: { state: "reconciled", revision: 1, recordedAt: "2026-11-25T18:16:00+07:00", collectedAmountVnd: 78000 },
+  },
+];
+
+function sendJson(res, status, data, extraHeaders = {}) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function readCookies(req) {
+  const header = req.headers.cookie || "";
+  return Object.fromEntries(
+    header
+      .split(";")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const idx = part.indexOf("=");
+        return idx === -1 ? [part, ""] : [part.slice(0, idx), part.slice(idx + 1)];
+      })
+  );
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || "/", `http://127.0.0.1:${LISTEN_PORT}`);
+  const cookies = readCookies(req);
+  const isAuthed = cookies.fixture_customer_auth === "1";
+
+  if (url.pathname.startsWith("/api/v2/")) {
+    if (url.pathname === "/api/v2/catalog/stores" && req.method === "GET") {
+      const id = url.searchParams.get("id");
+      const items = id ? STORES.filter((s) => s.id === id.toLowerCase()) : STORES;
+      return sendJson(res, 200, { items, pagination: { limit: 50, offset: 0, returned: items.length } });
+    }
+
+    if (url.pathname === "/api/v2/catalog/bags" && req.method === "GET") {
+      if (cookies.fixture_catalog_mode === "empty") {
+        return sendJson(res, 200, { items: [], pagination: { limit: 50, offset: 0, returned: 0 } });
+      }
+      const id = url.searchParams.get("id");
+      const storeId = url.searchParams.get("store_id");
+      let items = BAGS;
+      if (id) items = items.filter((b) => b.id === id.toLowerCase());
+      if (storeId) items = items.filter((b) => b.store_id === storeId.toLowerCase());
+      return sendJson(res, 200, { items, pagination: { limit: 50, offset: 0, returned: items.length } });
+    }
+
+    if (url.pathname === "/api/v2/auth/session" && req.method === "GET") {
+      if (isAuthed) {
+        return sendJson(res, 200, {
+          authenticated: true,
+          user: { id: "90000000-0000-4000-8000-000000000001", email: "khach@example.com" },
+          capabilities: [],
+          expiresAt: "2026-11-25T23:59:59+07:00",
+          csrfToken: "csrf_fixture_token_1234567890",
+        });
+      }
+      return sendJson(res, 200, {
+        authenticated: false,
+        user: null,
+        capabilities: [],
+        expiresAt: null,
+        csrfToken: "csrf_fixture_token_1234567890",
+      });
+    }
+
+    if (url.pathname === "/api/v2/auth/access" && req.method === "GET") {
+      return sendJson(res, 200, { system: ["admin.operations"], stores: [] });
+    }
+
+    if (url.pathname === "/api/v2/auth/otp/start" && req.method === "POST") {
+      return sendJson(res, 202, { ok: true });
+    }
+
+    if (url.pathname === "/api/v2/auth/otp/verify" && req.method === "POST") {
+      const body = await readBody(req);
+      if (body.code === "000000") {
+        return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      }
+      return sendJson(
+        res,
+        200,
+        {
+          authenticated: true,
+          user: { id: "90000000-0000-4000-8000-000000000001", email: body.email || "khach@example.com" },
+          capabilities: [],
+          expiresAt: "2026-11-25T23:59:59+07:00",
+          csrfToken: "csrf_fixture_token_1234567890",
+        },
+        { "Set-Cookie": "fixture_customer_auth=1; Path=/; SameSite=Lax" }
+      );
+    }
+
+    if (url.pathname === "/api/v2/auth/logout" && req.method === "POST") {
+      return sendJson(
+        res,
+        200,
+        { ok: true },
+        { "Set-Cookie": "fixture_customer_auth=0; Path=/; Max-Age=0" }
+      );
+    }
+
+    if (url.pathname === "/api/v2/me/profile") {
+      if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      if (req.method === "PUT") {
+        const body = await readBody(req);
+        return sendJson(res, 200, {
+          profile: {
+            full_name: body.full_name || "Nguyễn An",
+            contact_phone: body.contact_phone || "+84901234567",
+          },
+        });
+      }
+      return sendJson(res, 200, {
+        profile: { full_name: "Nguyễn An", contact_phone: "0901234567" },
+      });
+    }
+
+    if (url.pathname === "/api/v2/me/reservations" && req.method === "GET") {
+      if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      return sendJson(res, 200, { ok: true, reservations: RESERVATIONS });
+    }
+
+    const resDetailMatch = /^\/api\/v2\/me\/reservations\/([0-9a-f-]+)$/i.exec(url.pathname);
+    if (resDetailMatch && req.method === "GET") {
+      if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      const found = RESERVATIONS.find((r) => r.id === resDetailMatch[1].toLowerCase());
+      if (!found) return sendJson(res, 404, { error: { code: "RESERVATION_NOT_FOUND" } });
+      return sendJson(res, 200, { ok: true, reservation: found });
+    }
+
+    if (url.pathname === "/api/v2/reservations" && req.method === "POST") {
+      if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      return sendJson(res, 201, { ok: true, reservation: RESERVATIONS[0] });
+    }
+
+    if (url.pathname === "/api/v2/pickup/verify" && req.method === "POST") {
+      const body = await readBody(req);
+      if (body.pin === "000000") {
+        return sendJson(res, 403, { error: { code: "PICKUP_VERIFICATION_FAILED" } });
+      }
+      return sendJson(res, 200, {
+        status: "eligible",
+        quantity: 1,
+        pickupStartsAt: "2026-11-25T18:00:00+07:00",
+        pickupEndsAt: "2026-11-25T20:00:00+07:00",
+        reportedAt: null,
+        reconciliationStatus: "pending",
+        reportProof: "proof_fixture_token_123",
+        reportProofExpiresAt: "2026-11-25T20:00:00+07:00",
+      });
+    }
+
+    if (url.pathname === "/api/v2/pickup/reports" && req.method === "POST") {
+      return sendJson(res, 201, {
+        status: "reported",
+        reportedAt: "2026-11-25T18:35:00+07:00",
+        reconciliationStatus: "pending",
+      });
+    }
+
+    if (url.pathname === "/api/v2/admin/reservations" && req.method === "GET") {
+      return sendJson(res, 200, {
+        items: ADMIN_ITEMS,
+        summary: {
+          confirmedReservations: 2,
+          reservedQuantity: 3,
+          pendingPickupReports: 1,
+          officialPickupQuantity: 2,
+          cancelledReservations: 1,
+          reconciledCollectedVnd: 78000,
+        },
+        pagination: { limit: 50, offset: 0 },
+      });
+    }
+
+    const adminDetailMatch = /^\/api\/v2\/admin\/reservations\/([0-9a-f-]+)$/i.exec(url.pathname);
+    if (adminDetailMatch && req.method === "GET") {
+      const found = ADMIN_ITEMS.find((r) => r.id === adminDetailMatch[1].toLowerCase()) || ADMIN_ITEMS[0];
+      return sendJson(res, 200, { reservation: found, history: [] });
+    }
+  }
+
+  // Proxy everything else to Vite dev server
+  const proxyReq = http.request(
+    {
+      hostname: TARGET_HOST,
+      port: TARGET_PORT,
+      path: req.url,
+      method: req.method,
+      headers: { ...req.headers, host: `${TARGET_HOST}:${TARGET_PORT}` },
+    },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    }
+  );
+  proxyReq.on("error", () => {
+    res.writeHead(502);
+    res.end("Vite upstream unavailable");
+  });
+  req.pipe(proxyReq);
+});
+
+server.on("upgrade", (req, socket, head) => {
+  const proxyReq = http.request({
+    hostname: TARGET_HOST,
+    port: TARGET_PORT,
+    path: req.url,
+    method: req.method,
+    headers: { ...req.headers, host: `${TARGET_HOST}:${TARGET_PORT}` },
+  });
+  proxyReq.on("upgrade", (proxyRes, proxySocket, proxyHead) => {
+    socket.write("HTTP/1.1 101 Switching Protocols\r\n");
+    for (const [k, v] of Object.entries(proxyRes.headers)) {
+      socket.write(`${k}: ${v}\r\n`);
+    }
+    socket.write("\r\n");
+    if (proxyHead.length) socket.write(proxyHead);
+    proxySocket.pipe(socket);
+    socket.pipe(proxySocket);
+  });
+  proxyReq.on("error", () => socket.destroy());
+  proxyReq.end(head);
+});
+
+server.listen(LISTEN_PORT, "127.0.0.1", () => {
+  console.log(`Fixture proxy listening on http://127.0.0.1:${LISTEN_PORT} -> http://127.0.0.1:${TARGET_PORT}`);
+});
