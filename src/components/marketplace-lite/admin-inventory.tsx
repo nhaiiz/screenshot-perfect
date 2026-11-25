@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
-  adjustAdminBagStock, createAdminBag, publishAdminBag, setAdminBagIntake,
+  adjustAdminBagStock, createAdminBag, editAdminStore, publishAdminBag, setAdminBagIntake,
 } from "@/lib/marketplace/admin-api";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import { vietnamDateTime } from "@/lib/marketplace/checkout";
 
-const storeSchema = z.object({ id: z.string().uuid(), name: z.string(), address: z.string() });
+const storeCategory = z.enum(["rice", "bakery", "fresh"]);
+const storeSchema = z.object({ id: z.string().uuid(), name: z.string(), address: z.string(), category: z.string() });
 const bagSchema = z.object({
   id: z.string().uuid(), store_id: z.string().uuid(), title: z.string(),
   stock: z.number().int().nonnegative(), rescue_price: z.number().int().nonnegative(), active_date: z.string(),
@@ -44,6 +45,7 @@ export function AdminInventory({
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Record<string, StockIntent>>({});
   const [publishId, setPublishId] = useState<string>();
+  const [editStoreId, setEditStoreId] = useState<string>();
   const [reload, setReload] = useState(0);
   const draftId = useRef<string | undefined>(undefined);
   const locked = useRef(false);
@@ -97,6 +99,27 @@ export function AdminInventory({
     }
   }
 
+  function updateStore(event: FormEvent<HTMLFormElement>, store: Store) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const category = storeCategory.safeParse(data.get("category"));
+    if (!category.success) return;
+    void operation(async () => {
+      const result = await editAdminStore(store.id, {
+        name: String(data.get("name")).trim(),
+        address: String(data.get("address")).trim(),
+        category: category.data,
+      });
+      if (!result.ok) {
+        setMessage(result.status === 404 ? "Tính năng sửa cửa hàng hiện chưa bật." : result.message);
+        return;
+      }
+      setEditStoreId(undefined);
+      setMessage("Đã lưu thông tin cửa hàng.");
+      refresh();
+    });
+  }
+
   function createDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -147,9 +170,20 @@ export function AdminInventory({
         <article key={store.id} className="space-y-2 rounded-xl border border-stone-200 bg-white p-4">
           <h2 className="font-semibold">{store.name}</h2><p>{store.address}</p>
           <div className="flex flex-wrap gap-2">
+            <button type="button" className={buttonClass} disabled={busy} onClick={() => setEditStoreId(store.id)}>Sửa thông tin</button>
             <button type="button" className={buttonClass} onClick={() => onRotate(store)}>Phát hành PIN</button>
             <button type="button" className={buttonClass} onClick={() => onRevoke(store)}>Thu hồi PIN</button>
           </div>
+          {editStoreId === store.id && <form onSubmit={event => updateStore(event, store)} className="flex flex-wrap gap-2">
+            <label>Tên cửa hàng <input className={inputClass} name="name" required defaultValue={store.name} /></label>
+            <label>Địa chỉ <input className={inputClass} name="address" required defaultValue={store.address} /></label>
+            <label>Danh mục <select className={inputClass} name="category" required defaultValue={storeCategory.safeParse(store.category).success ? store.category : ""}>
+              <option value="">Chọn danh mục</option><option value="rice">Bữa tối</option>
+              <option value="bakery">Bánh</option><option value="fresh">Món chay</option>
+            </select></label>
+            <button className={buttonClass} disabled={busy}>Lưu cửa hàng</button>
+            <button className={buttonClass} type="button" disabled={busy} onClick={() => setEditStoreId(undefined)}>Hủy</button>
+          </form>}
         </article>)
     )}
     {!loading && !error && section === "bags" && <>

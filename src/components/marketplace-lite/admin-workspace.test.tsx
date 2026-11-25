@@ -90,7 +90,7 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify({
       items: url.includes("/catalog/stores") ?
-        [{ id: "10000000-0000-4000-8000-000000000001", name: "Bếp thử", address: "Quận 1" }] :
+        [{ id: "10000000-0000-4000-8000-000000000001", name: "Bếp thử", address: "Quận 1", category: "rice" }] :
         [{ id: "20000000-0000-4000-8000-000000000001", store_id: "10000000-0000-4000-8000-000000000001",
           title: "Túi thử", stock: 4, rescue_price: 30000, active_date: "2026-11-25", availability: "open" }],
     }))));
@@ -277,6 +277,21 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
       expect(screen.getByText(/Yêu cầu mạng quá thời gian/i)).toBeDefined();
       expect(screen.getByRole("button", { name: /Thử lại điều chỉnh đã lưu/i })).toBeDefined();
     });
+  });
+
+  it("edits store details through the existing ADMIN API", async () => {
+    const edit = vi.spyOn(adminApi, "editAdminStore").mockResolvedValue({
+      ok: true, status: 200, data: { id: "10000000-0000-4000-8000-000000000001" },
+    });
+    render(<AdminWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: /^Cửa hàng đối tác$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sửa thông tin" }));
+    fireEvent.change(screen.getByLabelText("Tên cửa hàng"), { target: { value: "Bếp đã cập nhật" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu cửa hàng" }));
+    expect(edit).toHaveBeenCalledWith("10000000-0000-4000-8000-000000000001", {
+      name: "Bếp đã cập nhật", address: "Quận 1", category: "rice",
+    });
+    expect(await screen.findByText("Đã lưu thông tin cửa hàng.")).toBeInTheDocument();
   });
 
   it("uses the approved ADMIN BFF for pause, resume and early close", async () => {
