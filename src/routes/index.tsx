@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Marketplace } from "@/components/marketplace-lite/marketplace";
 
-const title = "Túi ngon hôm nay — Cứu Bữa Tối";
+const title = "Túi ngon hôm nay — Vừa Ngon Vừa Hời";
 const description = "Xem danh mục túi cơm, bánh và món chay cuối ngày ở TP. Hồ Chí Minh.";
 
 export const Route = createFileRoute("/")({

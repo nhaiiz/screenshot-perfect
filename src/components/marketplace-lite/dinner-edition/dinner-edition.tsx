@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { catalog, type Listing } from "@/lib/marketplace/catalog";
+import type { Listing } from "@/lib/marketplace/catalog";
+import { loadMarketplaceListings } from "@/lib/marketplace/checkout";
 import { trackEvent } from "@/lib/marketplace/events";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 import { DinnerFlipClock } from "./dinner-flip-clock";
@@ -15,11 +16,44 @@ export interface DinnerEditionProps {
   originRoute?: string;
 }
 
-export function DinnerEdition({
+type CatalogStatus = "loading" | "ready" | "error";
+
+export function DinnerEdition(props: DinnerEditionProps & {
+  listings?: readonly Listing[];
+  catalogStatus?: CatalogStatus;
+  onRetry?: () => void;
+} = {}) {
+  return props.listings
+    ? <DinnerEditionContent {...props} listings={props.listings} catalogStatus={props.catalogStatus ?? "ready"} />
+    : <StandaloneDinnerEdition {...props} />;
+}
+
+function StandaloneDinnerEdition(props: DinnerEditionProps) {
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [status, setStatus] = useState<CatalogStatus>("loading");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setStatus("loading");
+    void loadMarketplaceListings(controller.signal).then(items => {
+      if (controller.signal.aborted) return;
+      setListings(items);
+      setStatus("ready");
+    }).catch(() => {
+      if (!controller.signal.aborted) setStatus("error");
+    });
+    return () => controller.abort();
+  }, [attempt]);
+  return <DinnerEditionContent {...props} listings={listings} catalogStatus={status} onRetry={() => retry(n => n + 1)} />;
+}
+
+function DinnerEditionContent({
   embedded = false,
   originRoute,
-}: DinnerEditionProps = {}) {
-  const listings: readonly Listing[] = catalog;
+  listings,
+  catalogStatus,
+  onRetry,
+}: DinnerEditionProps & { listings: readonly Listing[]; catalogStatus: CatalogStatus; onRetry?: (() => void) | undefined }) {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -39,15 +73,15 @@ export function DinnerEdition({
 
   // Keep state in sync if searchBag changes (e.g. browser back/forward, deep link, or logo click)
   useEffect(() => {
-    if (searchBag) {
-      const idx = listings.findIndex((item) => item.id === searchBag);
+    if (targetBagId) {
+      const idx = listings.findIndex((item) => item.id === targetBagId);
       if (idx !== -1 && idx !== selectedIndex) {
         setSelectedIndex(idx);
       }
-    } else if (!searchBag && selectedIndex !== 0) {
+    } else if (selectedIndex !== 0) {
       setSelectedIndex(0);
     }
-  }, [searchBag, listings, selectedIndex]);
+  }, [targetBagId, listings, selectedIndex]);
 
   const handleSelectIndex = useCallback(
     (index: number) => {
@@ -87,6 +121,24 @@ export function DinnerEdition({
     handleSelectIndex(prevIdx);
   }, [selectedIndex, listings.length, handleSelectIndex]);
 
+  const gallery = catalogStatus === "ready" && listings.length > 0 ? (
+    <DinnerGallery
+      listings={listings}
+      selectedIndex={Math.max(0, targetBagId ? listings.findIndex(item => item.id === targetBagId) : selectedIndex)}
+      onSelectIndex={handleSelectIndex}
+      onNext={handleNext}
+      onPrev={handlePrev}
+      originRoute={effectiveOrigin}
+    />
+  ) : (
+    <section className="px-6 py-16 text-center" aria-live="polite">
+      <p>{catalogStatus === "loading" ? "Đang tải thực đơn…" :
+        catalogStatus === "error" ? "Không tải được thực đơn." : "Chưa có túi đã công bố lịch để hiển thị."}</p>
+      {catalogStatus === "error" && <button type="button" className="underline" onClick={onRetry}>Thử lại</button>}
+      {effectiveOrigin !== "/explore" && <Link to="/explore" className="ml-3 underline">Khám phá danh mục</Link>}
+    </section>
+  );
+
   return (
     <div
       id="dinner-edition"
@@ -104,7 +156,7 @@ export function DinnerEdition({
             <Link
               to="/explore"
               className="v6-nav-back-link"
-              aria-label="Khám phá các túi khác trên sàn Cứu Bữa Tối"
+              aria-label="Khám phá các túi khác trên sàn Vừa Ngon Vừa Hời"
             >
               <ArrowLeft size={15} />
               <span className="hidden sm:inline">Khám phá túi khác</span>
@@ -120,18 +172,18 @@ export function DinnerEdition({
                 window.scrollTo({ top: 0, behavior: "instant" });
               }}
               className="v6-brand-logo"
-              aria-label="Về trang chủ Cứu Bữa Tối"
+              aria-label="Về trang chủ Vừa Ngon Vừa Hời"
             >
-              <span>Cứu Bữa Tối</span>
+              <span>Vừa Ngon Vừa Hời</span>
               <span className="v6-brand-sub">· The Dinner Edition</span>
             </Link>
 
             <div className="v6-nav-actions">
-              <DinnerRoulette
+              {listings.length > 0 && <DinnerRoulette
                 listings={listings}
                 currentIndex={selectedIndex}
                 onSelectIndex={handleSelectIndex}
-              />
+              />}
             </div>
           </div>
         </header>
@@ -144,14 +196,7 @@ export function DinnerEdition({
 
       {!embedded ? (
         <main className="v6-unified-main">
-          <DinnerGallery
-            listings={listings}
-            selectedIndex={selectedIndex}
-            onSelectIndex={handleSelectIndex}
-            onNext={handleNext}
-            onPrev={handlePrev}
-            originRoute={effectiveOrigin}
-          />
+          {gallery}
 
           {/* Stories from Partner Kitchens */}
           <BehindTheDinner />
@@ -164,14 +209,7 @@ export function DinnerEdition({
         <div className="cbt-embedded-flow">
           {/* 1. Dinner Gallery & Food Filmstrip / Today's Menu */}
           <div className="v6-unified-main cbt-embedded-gallery-wrap">
-            <DinnerGallery
-              listings={listings}
-              selectedIndex={selectedIndex}
-              onSelectIndex={handleSelectIndex}
-              onNext={handleNext}
-              onPrev={handlePrev}
-              originRoute={effectiveOrigin}
-            />
+          {gallery}
           </div>
 
           {/* 2. The Dinner Flip Clock (Champagne Edition: Warm Cream Canvas & Champagne Progress) */}

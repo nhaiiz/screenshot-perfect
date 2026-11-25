@@ -84,12 +84,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Cứu Bữa Tối" },
+      { title: "Vừa Ngon Vừa Hời" },
       {
         name: "description",
         content: "Thêm ngon, bớt lãng phí. Giải cứu những túi đồ ăn từ quán gần bạn.",
       },
-      { property: "og:title", content: "Cứu Bữa Tối" },
+      { property: "og:title", content: "Vừa Ngon Vừa Hời" },
       { property: "og:description", content: "Thêm ngon, bớt lãng phí." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

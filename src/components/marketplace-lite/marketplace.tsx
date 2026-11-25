@@ -558,12 +558,12 @@ export function Marketplace({
               window.scrollTo({ top: 0, behavior: "instant" });
             }}
             className="marketplace-brand"
-            aria-label="Cứu Bữa Tối Trang chủ"
+            aria-label="Vừa Ngon Vừa Hời Trang chủ"
           >
             <span className="marketplace-mark">
               <Leaf size={18} aria-hidden="true" />
             </span>
-            <span className="marketplace-brand-text">Cứu Bữa Tối</span>
+            <span className="marketplace-brand-text">Vừa Ngon Vừa Hời</span>
           </Link>
 
           <div className="marketplace-nav-actions">
@@ -592,7 +592,7 @@ export function Marketplace({
           /* ===================================================================
              THE DINNER EDITION V10 (EMBEDDED DIRECTLY ON HOMEPAGE)
              =================================================================== */
-          <DinnerEdition embedded={true} originRoute="/" />
+          <DinnerEdition embedded originRoute="/" listings={liveCatalog} catalogStatus={catalogStatus} onRetry={() => setCatalogAttempt(n => n + 1)} />
         ) : (
           /* ===================================================================
              THE DINNER TABLE × FOOD UNIVERSE V8 (Bàn Ăn Chưa Khép Lại)
@@ -663,9 +663,9 @@ export function Marketplace({
                       <strong>Gợi ý cho bạn:</strong> {roulettePick.title} tại {roulettePick.store} (
                       {roulettePick.district}) · Chỉ {formatPrice(roulettePick.price)}
                     </div>
-                    <a href={`/bags/${roulettePick.id}`} className="table-roulette-banner-link">
+                    <Link to="/bags/$id" params={{ id: roulettePick.id }} search={{ from: "/explore" }} className="table-roulette-banner-link">
                       Xem ngay →
-                    </a>
+                    </Link>
                     <button
                       type="button"
                       onClick={() => setRoulettePick(null)}
@@ -815,14 +815,14 @@ export function Marketplace({
                   <div className="table-empty-icon">
                     <UtensilsCrossed size={32} aria-hidden="true" />
                   </div>
-                  <h3 className="table-empty-title">Bàn ăn hiện chưa có món phù hợp</h3>
+                  <h3 className="table-empty-title">{liveCatalog.length ? "Bàn ăn hiện chưa có món phù hợp bộ lọc" : "Chưa có túi đã công bố lịch để hiển thị"}</h3>
                   <p className="table-empty-lead">
                     Thử tìm kiếm với từ khóa khác hoặc xóa bộ lọc để xem toàn bộ các phần ăn có sẵn
                     trên bàn tiệc tối nay.
                   </p>
-                  <button type="button" onClick={resetFilters} className="table-empty-reset-btn">
+                  {liveCatalog.length > 0 && <button type="button" onClick={resetFilters} className="table-empty-reset-btn">
                     Xóa bộ lọc
-                  </button>
+                  </button> }
                 </div>
               )}
             </div>

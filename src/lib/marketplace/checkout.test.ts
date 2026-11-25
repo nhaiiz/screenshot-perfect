@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadCheckoutBag } from "./checkout";
+import { loadCheckoutBag, loadMarketplaceListings, availabilityMessage } from "./checkout";
 
 const bagId = "20000000-0000-4000-8000-000000000003";
 const storeId = "10000000-0000-4000-8000-000000000001";
@@ -42,5 +42,37 @@ describe("authoritative checkout", () => {
     })).mockResolvedValueOnce(result({ id: storeId, category: "rice", name: "Bếp thử", address: "Quận 1" }));
     vi.stubGlobal("fetch", fetcher);
     await expect(loadCheckoutBag(bagId)).resolves.toMatchObject({ availability: "not_scheduled", opensAt: null });
+  });
+});
+describe("consistent published discovery", () => {
+  const store = { id: storeId, category: "rice", name: "Bếp thử", address: "Quận 1" };
+  const fetchFromCatalog = (rows: unknown[]) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.includes("/stores") ? result(store) : result(...rows)));
+  };
+
+  it.each(["opens_later", "open", "paused", "closed", "sold_out"] as const)(
+    "preserves the same UUID, store, price and authoritative %s state", async (availability) => {
+      fetchFromCatalog([{ ...bag, availability, stock: availability === "sold_out" ? 0 : 2 }]);
+      const [listing] = await loadMarketplaceListings(new AbortController().signal);
+      const detail = await loadCheckoutBag(bagId);
+      expect(listing).toMatchObject({
+        id: detail?.id, storeId: detail?.storeId, price: detail?.rescuePrice, stock: detail?.stock,
+        pickup: detail?.pickupWindow, schedule: { availability, pickupStartsAt: bag.pickupStartsAt },
+      });
+      expect(availabilityMessage(detail!)).not.toBe("");
+    },
+  );
+
+  it("does not list unpublished or legacy rows without a verified schedule", async () => {
+    fetchFromCatalog([{ ...bag, availability: "not_scheduled" }, { ...bag, availability: undefined }]);
+    await expect(loadMarketplaceListings(new AbortController().signal)).resolves.toEqual([]);
+  });
+
+  it("distinguishes authoritative absence from a malformed relation or API error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(result()).mockResolvedValueOnce(result(bag))
+      .mockResolvedValueOnce(result()).mockResolvedValueOnce(new Response(null, { status: 503 })));
+    await expect(loadCheckoutBag(bagId)).resolves.toBeNull();
+    await expect(loadCheckoutBag(bagId)).rejects.toThrow("STORE_UNAVAILABLE");
+    await expect(loadCheckoutBag(bagId)).rejects.toThrow("CATALOG_UNAVAILABLE");
   });
 });

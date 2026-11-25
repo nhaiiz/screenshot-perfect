@@ -213,7 +213,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   const handleShare = () => {
     if (navigator.share) {
       void navigator.share({
-        title: `${bag.title} — Cứu Bữa Tối`,
+        title: `${bag.title} — Vừa Ngon Vừa Hời`,
         text: `Cùng mình cứu túi ${bag.title} tại ${bag.storeName} với giá chỉ ${formatPrice(bag.rescuePrice)} nhé!`,
         url: window.location.href,
       });
@@ -258,9 +258,9 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               window.scrollTo({ top: 0, behavior: "instant" });
             }}
             className="font-serif text-lg tracking-tight font-normal text-[#173F35] hover:opacity-90 transition-opacity"
-            aria-label="Cứu Bữa Tối Trang chủ"
+            aria-label="Vừa Ngon Vừa Hời Trang chủ"
           >
-            Cứu Bữa Tối
+            Vừa Ngon Vừa Hời
           </Link>
 
           <div className="flex items-center gap-2">
@@ -489,7 +489,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               Thông tin chi tiết & Hướng dẫn
             </h3>
             <p className="text-xs uppercase tracking-widest text-[#173F35]/60">
-              Quy chuẩn hoạt động văn minh tại Cứu Bữa Tối
+              Quy chuẩn hoạt động văn minh tại Vừa Ngon Vừa Hời
             </p>
           </div>
 
@@ -519,7 +519,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                   </p>
                   <p>
                     Quán đối tác tự công bố và cam kết tiêu chuẩn chất lượng an toàn vệ sinh thực
-                    phẩm; Cứu Bữa Tối hỗ trợ kết nối và điều phối. Phần ăn hoàn toàn không phải là
+                    phẩm; Vừa Ngon Vừa Hời hỗ trợ kết nối và điều phối. Phần ăn hoàn toàn không phải là
                     đồ thừa của khách.
                   </p>
                 </div>

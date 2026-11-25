@@ -45,11 +45,12 @@ async function catalogItem<T>(path: "bags" | "stores", id: string, schema: z.Zod
 
 export async function loadCheckoutBag(bagId: string, signal?: AbortSignal) {
   if (!uuid.safeParse(bagId).success) return null;
-  const bag = await catalogItem("bags", bagId, browseBagSchema, signal);
+  const requestedId = bagId.toLowerCase();
+  const bag = await catalogItem("bags", requestedId, browseBagSchema, signal);
   if (!bag) return null;
-  if (bag.id !== bagId) throw new Error("BAG_ID_MISMATCH");
+  if (bag.id !== requestedId) throw new Error("BAG_ID_MISMATCH");
   const store = await catalogItem("stores", bag.store_id, storeSchema, signal);
-  if (!store || store.id !== bag.store_id) return null;
+  if (!store || store.id !== bag.store_id) throw new Error("STORE_UNAVAILABLE");
   if (bag.availability !== "not_scheduled" && (!bag.pickupStartsAt || !bag.pickupEndsAt ||
     !bag.reservationOpensAt || !bag.reservationClosesAt)) throw new Error("SCHEDULE_UNAVAILABLE");
   return {
@@ -112,7 +113,11 @@ export async function loadMarketplaceListings(signal: AbortSignal): Promise<List
   const byId = new Map(stores.map(store => [store.id, store]));
   return bags.flatMap(bag => {
     const store = byId.get(bag.store_id);
-    return store && (bag.availability !== "not_scheduled") ? [{
+    if (bag.availability === "not_scheduled") return [];
+    if (!store || !bag.pickupStartsAt || !bag.pickupEndsAt || !bag.reservationOpensAt || !bag.reservationClosesAt) {
+      throw new Error("CATALOG_INCOMPLETE");
+    }
+    return [{
       id: bag.id, storeId: store.id, category: categoryFor(store.category), title: bag.title,
       store: store.name, district: store.address, price: bag.rescue_price, originalPrice: bag.original_price,
       stock: bag.stock,
@@ -120,6 +125,7 @@ export async function loadMarketplaceListings(signal: AbortSignal): Promise<List
         ? `${vietnamDateTime.format(new Date(bag.pickupStartsAt))} – ${vietnamDateTime.format(new Date(bag.pickupEndsAt))}`
         : "Chưa có lịch nhận",
       image: imageFor(store.category), description: bag.title,
-    }] : [];
+      schedule: { availability: bag.availability, serviceDate: bag.active_date, pickupStartsAt: bag.pickupStartsAt, pickupEndsAt: bag.pickupEndsAt },
+    }];
   });
 }

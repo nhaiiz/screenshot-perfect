@@ -181,7 +181,7 @@ export function PickupVerifyComponent() {
           <span>Cổng Xác Minh Cửa Hàng (PR05.3)</span>
         </div>
         <h1 className="font-serif text-2xl font-bold tracking-tight text-white">
-          Cứu Bữa Tối · Giao Nhận Quán
+          Vừa Ngon Vừa Hời · Giao Nhận Quán
         </h1>
         <p className="text-xs text-stone-400 mt-1">
           Hệ thống xác thực mã Dinner Ticket & Báo cáo giao nhận tại quầy
@@ -453,7 +453,7 @@ export function PickupVerifyComponent() {
       {/* Security Footer */}
       <footer className="max-w-md mx-auto w-full pt-4 pb-2 text-center text-[11px] text-stone-500 space-y-1">
         <p>Phiên xác minh tự xóa khỏi thanh địa chỉ để bảo vệ quyền riêng tư.</p>
-        <p>Cứu Bữa Tối · Phiên bản xác nhận quầy V10 · PR05.3 Canonical</p>
+        <p>Vừa Ngon Vừa Hời · Phiên bản xác nhận quầy V10 · PR05.3 Canonical</p>
       </footer>
     </div>
   );

@@ -26,6 +26,12 @@ export interface Listing {
   pickup: string;
   image: string;
   description: string;
+  schedule?: {
+    availability: "opens_later" | "open" | "paused" | "closed" | "sold_out";
+    serviceDate: string;
+    pickupStartsAt: string;
+    pickupEndsAt: string;
+  };
 }
 
 // Synthetic public listings for A01. IDs use the same UUID shape as stores and rescue bags.

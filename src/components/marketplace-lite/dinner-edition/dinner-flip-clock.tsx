@@ -4,12 +4,10 @@ import { ArrowRight, ArrowUpRight, Bell, Clock, X } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import {
   getVietnamCurrentMinutes,
-  getVietnamDateParts,
   evaluateNextDinnerSchedule,
   type ScheduleItemInput,
   type ConfirmedNextOpeningSchedule,
 } from "@/lib/marketplace/pickup-window";
-import { resolveConfirmedNextOpening } from "@/lib/marketplace/demo-schedule";
 import { trackEvent } from "@/lib/marketplace/events";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 
@@ -135,118 +133,32 @@ export function DinnerFlipClock({
   }, [showReminderModal]);
 
   // Support query parameter ?simTime=HH:mm (e.g. 15:00, 17:45, 18:29, 21:00) or ?demo=active/before for deterministic QA
-  const simMinutes = (() => {
-    if (typeof simulatedMinutes === "number") return simulatedMinutes;
-    if (typeof window !== "undefined") {
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const demoParam = urlParams.get("demo");
-        const simParam =
-          urlParams.get("simTime") ||
-          (demoParam === "active" ? "17:45" : demoParam === "before" ? "15:00" : null);
-        if (simParam) {
-          const match = simParam.match(/^(\d{1,2}):(\d{2})$/);
-          if (match) {
-            return parseInt(match[1]!, 10) * 60 + parseInt(match[2]!, 10);
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-    return undefined;
-  })();
-
-  // Partner schedule mapping with exact listing IDs
-  const partnerSchedules: ScheduleItemInput[] = [
-    {
-      id: "731dea10-0412-4481-a000-000000000004",
-      store: "Quầy Cà Phê Nâu",
-      district: "Phú Nhuận",
-      timeWindow: "16:30 – 18:30",
-      stock: listings.find((l) => l.store.includes("Cà Phê Nâu"))?.stock ?? 2,
-    },
-    {
-      id: "731dea10-0412-4481-a000-000000000002",
-      store: "Lò Bánh Bơ Vàng",
-      district: "Quận 3",
-      timeWindow: "17:30 – 19:30",
-      stock: listings.find((l) => l.store.includes("Bơ Vàng"))?.stock ?? 6,
-    },
-    {
-      id: "731dea10-0412-4481-a000-000000000003",
-      store: "Bếp Mầm Xanh",
-      district: "Bình Thạnh",
-      timeWindow: "18:00 – 19:30",
-      stock: listings.find((l) => l.store.includes("Mầm Xanh"))?.stock ?? 3,
-    },
-    {
-      id: "731dea10-0412-4481-a000-000000000001",
-      store: "Bếp Mâm Nhỏ",
-      district: "Quận 1",
-      timeWindow: "18:00 – 20:00",
-      stock: listings.find((l) => l.store.includes("Mâm Nhỏ"))?.stock ?? 4,
-    },
-  ];
-
-  // Evaluate confirmed future schedule:
-  // 1. Explicit prop (e.g. from tests or future backend contract)
-  // 2. URL parameters for deterministic tests
-  // 3. Fallback to Demo Schedule Recurrence Adapter for customer-facing experience
-  const confirmedNextOpening: ConfirmedNextOpeningSchedule | undefined = (() => {
-    if (propConfirmedNextOpening) return propConfirmedNextOpening;
-
-    // Check URL overrides for QA/automated testing
-    if (typeof window !== "undefined") {
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        // Explicitly disabling recurrence to test truthful fallback
-        if (urlParams.get("recurrence") === "false" || urlParams.get("demo") === "fallback") {
-          return undefined;
-        }
-        if (urlParams.get("confirmedFuture") === "true" || urlParams.get("demo") === "tomorrow") {
-          const targetTimeStr = urlParams.get("nextOpening") || "16:30";
-          const [hStr, mStr] = targetTimeStr.split(":");
-          const targetH = parseInt(hStr || "16", 10);
-          const targetM = parseInt(mStr || "30", 10);
-          const currentTotalMins = simMinutes !== undefined ? simMinutes : vnTime.totalMinutes;
-          const targetTotalMins = targetH * 60 + targetM;
-          const diffMinutes =
-            targetTotalMins > currentTotalMins
-              ? targetTotalMins - currentTotalMins
-              : 24 * 60 - currentTotalMins + targetTotalMins;
-          const nowMs = Date.now();
-          return {
-            timestamp: nowMs + diffMinutes * 60 * 1000,
-            formattedTime: targetTimeStr,
-            formattedDate: "ngày mai",
-            storeName: "Quầy Cà Phê Nâu",
-          };
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    // Default Customer Experience: Resolve via Demo Schedule Recurrence Adapter
-    // When all today's windows are ended, this resolves tomorrow's 16:30 opening
-    const simulatedNowMs =
-      simMinutes !== undefined
-        ? (() => {
-            const dateStr = getVietnamDateParts().dateStr;
-            const h = String(Math.floor(simMinutes / 60)).padStart(2, "0");
-            const m = String(simMinutes % 60).padStart(2, "0");
-            return Date.parse(`${dateStr}T${h}:${m}:00+07:00`);
-          })()
-        : Date.now();
-
-    return resolveConfirmedNextOpening(partnerSchedules, simulatedNowMs);
-  })();
+  const simMinutes = simulatedMinutes;
+  const partnerSchedules: ScheduleItemInput[] = listings.flatMap(listing => {
+    const schedule = listing.schedule;
+    if (!schedule) return [];
+    const starts = new Date(schedule.pickupStartsAt);
+    const ends = new Date(schedule.pickupEndsAt);
+    const time = (date: Date) => {
+      const clock = getVietnamCurrentMinutes(date);
+      return `${String(clock.hour).padStart(2, "0")}:${String(clock.minute).padStart(2, "0")}`;
+    };
+    return [{
+      id: listing.id,
+      store: listing.store,
+      district: listing.district,
+      timeWindow: `${time(starts)} – ${time(ends)}`,
+      stock: listing.stock,
+      serviceDate: schedule.serviceDate,
+      openingTimestamp: starts.getTime(),
+      closingTimestamp: ends.getTime(),
+    }];
+  });
 
   const evalRes = evaluateNextDinnerSchedule(
     partnerSchedules,
-    simMinutes !== undefined ? simMinutes : vnTime.totalMinutes,
-    { confirmedNextOpening }
+    simMinutes ?? new Date(),
+    { confirmedNextOpening: propConfirmedNextOpening }
   );
 
   // Determine digits to display:
@@ -569,7 +481,7 @@ export function DinnerFlipClock({
                 Tính năng nhắc lịch đang được hoàn thiện
               </h4>
               <p id="cbt-reminder-modal-desc" className="cbt-reminder-modal-desc">
-                Cảm ơn bạn đã quan tâm! Cứu Bữa Tối đang kết nối hệ thống thông báo để gửi lời nhắc
+                Cảm ơn bạn đã quan tâm! Vừa Ngon Vừa Hời đang kết nối hệ thống thông báo để gửi lời nhắc
                 trước giờ mở nhận túi, giúp bạn kịp giữ món ngon ưng ý từ các gian bếp đối tác mà
                 không lo hết suất.
               </p>

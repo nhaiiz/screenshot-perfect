@@ -451,8 +451,8 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
             <span className="sm:hidden">Quay lại</span>
           </Link>
 
-          <Link to="/" className="cbt-res-brand-badge" aria-label="Cứu Bữa Tối - Trang chủ">
-            <span className="cbt-res-brand-title">Cứu Bữa Tối</span>
+          <Link to="/" className="cbt-res-brand-badge" aria-label="Vừa Ngon Vừa Hời - Trang chủ">
+            <span className="cbt-res-brand-title">Vừa Ngon Vừa Hời</span>
             <span className="cbt-res-edition-subtitle">THE DINNER TICKET</span>
           </Link>
 
@@ -628,7 +628,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                       <p className="cbt-reassurance-copy">
                         <strong>Thanh toán tại cửa hàng:</strong> Bạn chỉ thanh toán{" "}
                         <strong>{formatPrice(totalPayable)}</strong> (tiền mặt hoặc chuyển khoản)
-                        khi nhân viên quán trao tận tay túi phần ăn. Cứu Bữa Tối không thu tiền trực
+                        khi nhân viên quán trao tận tay túi phần ăn. Vừa Ngon Vừa Hời không thu tiền trực
                         tuyến trước.
                       </p>
                     </div>

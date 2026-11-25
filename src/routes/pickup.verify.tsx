@@ -5,7 +5,7 @@ export const Route = createFileRoute("/pickup/verify")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Xác minh Nhận Túi — Cứu Bữa Tối" },
+      { title: "Xác minh Nhận Túi — Vừa Ngon Vừa Hời" },
       {
         name: "description",
         content: "Xác minh mã QR Dinner Ticket và Store PIN tại quầy quán ăn đối tác.",

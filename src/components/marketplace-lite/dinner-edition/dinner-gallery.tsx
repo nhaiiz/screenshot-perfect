@@ -3,7 +3,6 @@ import { useNavigate } from "@tanstack/react-router";
 import gsap from "gsap";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
-import { isPickupWindowActive, getVietnamCurrentMinutes } from "@/lib/marketplace/pickup-window";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 import { DinnerRoulette } from "./dinner-roulette";
 
@@ -33,10 +32,14 @@ export function DinnerGallery({
   const narrativeRef = useRef<HTMLDivElement>(null);
 
   const savings = activeDish.originalPrice - activeDish.price;
-  const discountPercent = Math.round((savings / activeDish.originalPrice) * 100);
+  const discountPercent = activeDish.originalPrice > 0 ? Math.round((savings / activeDish.originalPrice) * 100) : 0;
 
-  const currentMinutes = getVietnamCurrentMinutes().totalMinutes;
-  const isWindowOpen = isPickupWindowActive(activeDish.pickup, currentMinutes);
+  const availability = activeDish.schedule?.availability;
+  const isWindowOpen = availability === "open" && activeDish.stock > 0;
+  const availabilityLabel = {
+    opens_later: "Chưa đến giờ đặt", open: "Đang nhận đặt", paused: "Tạm dừng nhận đặt",
+    closed: "Đã đóng nhận đặt", sold_out: "Đã hết phần",
+  }[availability ?? "closed"];
 
   // Check and register reverse transition if returning from Product Detail V6
   useEffect(() => {
@@ -243,7 +246,7 @@ export function DinnerGallery({
                       isWindowOpen ? "status-open" : "status-waiting"
                     }`}
                   >
-                    {isWindowOpen ? "Đang mở nhận" : "Chưa đến giờ"}
+                    {availabilityLabel}
                   </span>
                 </div>
               </div>
