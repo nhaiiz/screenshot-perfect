@@ -305,7 +305,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
   }, [currentStep, otpSent, backendPendingNotice, reservationResult?.status]);
 
   const handleProceedToOtp = () => {
-    if (!canReserveBag || sessionLoading) return;
+    if (!isBagReservable(bag, Date.now()) || sessionLoading) return;
     setCurrentStep(authenticatedUser ? "profile" : "otp");
   };
 
@@ -399,9 +399,11 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
 
     try {
       let intent = readIntent(authenticatedUser.id, bag.id);
+      let rejectedAtMs: number | null = null;
       if (!intent) {
-        if (!canReserveBag) {
-          setSubmissionError(availabilityMessage(bag, nowMs));
+        const preCheckNow = Date.now();
+        if (!isBagReservable(bag, preCheckNow)) {
+          setSubmissionError(availabilityMessage(bag, preCheckNow));
           return;
         }
         const name = customerName.trim();
@@ -427,7 +429,21 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
         setEmailError("Phiên đã đổi. Hãy đăng nhập lại bằng tài khoản đã đặt.");
         return;
       }
-      intent ??= await saveIntent(authenticatedUser.id, bag.id, quantity);
+      if (!intent) {
+        const createdIntent = await saveIntent(authenticatedUser.id, bag.id, quantity, () => {
+          const lockNow = Date.now();
+          if (!isBagReservable(bag, lockNow)) {
+            rejectedAtMs = lockNow;
+            return false;
+          }
+          return true;
+        });
+        if (!createdIntent) {
+          setSubmissionError(availabilityMessage(bag, rejectedAtMs ?? Date.now()));
+          return;
+        }
+        intent = createdIntent;
+      }
       setPendingIntent(intent);
       setQuantity(intent.quantity);
       const result = await submitReservation({ ...intent, csrfToken: current.session.csrfToken });

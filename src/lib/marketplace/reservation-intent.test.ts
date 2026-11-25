@@ -35,3 +35,33 @@ it("emits a consented conversion once, allowing a later opt-in", async () => {
   expect(denied).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it("blocks new intent inside the lock boundary when eligibility expires while waiting, without touching persisted intents", async () => {
+  const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+  try {
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: vi.fn(async (_name: string, cb: () => unknown) => cb()),
+      },
+    });
+
+    // Case 1: no existing intent and gate returns false -> returns null and writes nothing
+    const denied = await saveIntent("customer-lock", bag, 2, () => false);
+    expect(denied).toBeNull();
+    expect(readIntent("customer-lock", bag)).toBeNull();
+
+    // Case 2: persisted intent already exists before cutoff -> preserved verbatim even when gate returns false
+    const committed = await saveIntent("customer-lock", bag, 2, () => true);
+    expect(committed).not.toBeNull();
+    const replayed = await saveIntent("customer-lock", bag, 3, () => false);
+    expect(replayed).toEqual(committed);
+    expect(readIntent("customer-lock", bag)).toEqual(committed);
+  } finally {
+    if (originalLocks) {
+      Object.defineProperty(navigator, "locks", originalLocks);
+    } else {
+      delete (navigator as { locks?: unknown }).locks;
+    }
+  }
+});

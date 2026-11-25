@@ -40,7 +40,7 @@ vi.mock("@tanstack/react-router", async () => {
 
 import { ReservationFlow } from "./reservation-flow";
 import { catalog } from "@/lib/marketplace/catalog";
-import { saveIntent } from "@/lib/marketplace/reservation-intent";
+import { readIntent, saveIntent } from "@/lib/marketplace/reservation-intent";
 import * as checkout from "@/lib/marketplace/checkout";
 import * as reservationApi from "@/lib/marketplace/reservation-api";
 import * as posthogModule from "@/lib/analytics/posthog";
@@ -568,5 +568,270 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     expect(await screen.findByText("Phiếu đã hủy")).toBeInTheDocument();
     expect(screen.getByText("ĐÃ HỦY THEO YÊU CẦU")).toBeInTheDocument();
     expect(screen.queryByText("CBT-123456789ABC")).not.toBeInTheDocument();
+  });
+
+  describe("Cutoff Race Condition & Recovery Integrity", () => {
+    const opensIso = "2026-11-25T10:00:00+07:00";
+    const cutoffIso = "2026-11-25T17:45:00+07:00";
+    const pickupStartsIso = "2026-11-25T18:00:00+07:00";
+    const pickupEndsIso = "2026-11-25T20:00:00+07:00";
+    const cutoffMs = Date.parse(cutoffIso);
+
+    function setupCutoffScenario(initialNowMs: number, stock = 4) {
+      let currentMs = initialNowMs;
+      vi.spyOn(Date, "now").mockImplementation(() => currentMs);
+
+      vi.mocked(checkout.loadCheckoutBag).mockResolvedValue({
+        id: sampleBag.id,
+        storeId: sampleBag.storeId,
+        storeName: sampleBag.store,
+        storeAddress: sampleBag.district,
+        title: sampleBag.title,
+        description: sampleBag.description,
+        category: sampleBag.category,
+        originalPrice: sampleBag.originalPrice,
+        rescuePrice: sampleBag.price,
+        stock,
+        activeDate: "2026-11-25",
+        availability: "open",
+        opensAt: opensIso,
+        closesAt: cutoffIso,
+        pickupStartsAt: pickupStartsIso,
+        pickupEndsAt: pickupEndsIso,
+        pickupWindow: sampleBag.pickup,
+        imageUrl: sampleBag.image,
+      });
+
+      vi.mocked(reservationApi.getCustomerSession).mockReset().mockResolvedValue({
+        ok: true,
+        status: 200,
+        session: {
+          authenticated: true,
+          user: currentUser,
+          csrfToken: "csrf-cutoff-test",
+          capabilities: [],
+          expiresAt: "2026-11-25T23:00:00+07:00",
+        },
+      });
+
+      vi.spyOn(reservationApi, "getCustomerProfile").mockResolvedValue({
+        ok: true,
+        status: 200,
+        profile: { full_name: "Hoàng Hải", contact_phone: "+84901234567" },
+      });
+
+      const updateProfileSpy = vi.spyOn(reservationApi, "updateCustomerProfile").mockResolvedValue({
+        ok: true,
+        status: 200,
+      });
+
+      return {
+        setNow: (nextMs: number) => {
+          currentMs = nextMs;
+        },
+        updateProfileSpy,
+      };
+    }
+
+    const confirmedTicketPayload = {
+      id: "30000000-0000-4000-8000-000000000099",
+      pickup_code: "CBT-RECOVERED01",
+      bag_id: sampleBag.id,
+      bag_title: sampleBag.title,
+      store_id: sampleBag.storeId,
+      store_name: sampleBag.store,
+      store_address: "Quận 1",
+      customer_display_name: "Hoàng Hải",
+      quantity: 2,
+      unit_price: sampleBag.price,
+      total_price: sampleBag.price * 2,
+      pickup_starts_at: pickupStartsIso,
+      pickup_ends_at: pickupEndsIso,
+      active_date: "2026-11-25",
+      status: "confirmed" as const,
+      created_at: "2026-11-25T17:44:59+07:00",
+      cancelled_at: null,
+      qr_url: "https://app.example.test/pickup/verify#v1.recovered.token",
+      qr_expires_at: pickupEndsIso,
+    };
+
+    it("1. Allows a new reservation immediately before cutoff (T - 1ms)", async () => {
+      setupCutoffScenario(cutoffMs - 1);
+      const submitSpy = vi.spyOn(reservationApi, "submitReservation").mockResolvedValue({
+        ok: true,
+        replayed: false,
+        reservation: confirmedTicketPayload,
+      });
+
+      render(<ReservationFlow bagId={sampleBag.id} />);
+      const proceed = await screen.findByRole("button", { name: /Tiếp tục xác thực/i });
+      await waitFor(() => expect(proceed).toBeEnabled());
+      fireEvent.click(proceed);
+
+      const confirmBtn = await screen.findByRole("button", { name: /Xác nhận giữ túi/i });
+      fireEvent.click(confirmBtn);
+
+      expect(await screen.findByText("Phiếu Nhận Bữa Tối")).toBeInTheDocument();
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("2. Blocks a new reservation rendered at T - 1ms when user clicks confirmation at cutoff T (stale rendered availability)", async () => {
+      const clock = setupCutoffScenario(cutoffMs - 1);
+      const submitSpy = vi.spyOn(reservationApi, "submitReservation");
+
+      render(<ReservationFlow bagId={sampleBag.id} />);
+      const proceed = await screen.findByRole("button", { name: /Tiếp tục xác thực/i });
+      await waitFor(() => expect(proceed).toBeEnabled());
+      fireEvent.click(proceed);
+
+      const confirmBtn = await screen.findByRole("button", { name: /Xác nhận giữ túi/i });
+      // UI still has stale canReserveBag=true (clock hasn't ticked in 15s interval),
+      // while actual wall-clock reaches cutoffMs.
+      expect(confirmBtn).toBeEnabled();
+      clock.setNow(cutoffMs);
+      fireEvent.click(confirmBtn);
+
+      expect(await screen.findByText("Đã kết thúc nhận đặt.")).toBeInTheDocument();
+      expect(readIntent(currentUser.id, sampleBag.id)).toBeNull();
+      expect(clock.updateProfileSpy).not.toHaveBeenCalled();
+      expect(submitSpy).not.toHaveBeenCalled();
+    });
+
+    it("3. Blocks Step 01 and confirmation well after cutoff (T + 60s) with no new intent or API call", async () => {
+      setupCutoffScenario(cutoffMs + 60_000);
+      const submitSpy = vi.spyOn(reservationApi, "submitReservation");
+
+      render(<ReservationFlow bagId={sampleBag.id} />);
+      await screen.findAllByText(sampleBag.title);
+
+      const proceed = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+      expect(proceed).toBeDisabled();
+      expect(screen.getAllByText("Đã kết thúc nhận đặt.").length).toBeGreaterThanOrEqual(1);
+      fireEvent.click(proceed);
+
+      expect(screen.queryByText("BƯỚC 03 · THÔNG TIN LIÊN LẠC")).not.toBeInTheDocument();
+      expect(readIntent(currentUser.id, sampleBag.id)).toBeNull();
+      expect(submitSpy).not.toHaveBeenCalled();
+    });
+
+    it("4. Blocks new intent creation when cutoff is crossed while waiting for navigator.locks", async () => {
+      const clock = setupCutoffScenario(cutoffMs - 1);
+      const submitSpy = vi.spyOn(reservationApi, "submitReservation");
+      const originalLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+
+      try {
+        render(<ReservationFlow bagId={sampleBag.id} />);
+        const proceed = await screen.findByRole("button", { name: /Tiếp tục xác thực/i });
+        await waitFor(() => expect(proceed).toBeEnabled());
+        fireEvent.click(proceed);
+
+        const confirmBtn = await screen.findByRole("button", { name: /Xác nhận giữ túi/i });
+
+        Object.defineProperty(navigator, "locks", {
+          configurable: true,
+          value: {
+            request: vi.fn(async (_name: string, cb: () => unknown) => {
+              // Simulate delay acquiring the lock across the cutoff boundary
+              clock.setNow(cutoffMs);
+              return cb();
+            }),
+          },
+        });
+
+        fireEvent.click(confirmBtn);
+
+        expect(await screen.findByText("Đã kết thúc nhận đặt.")).toBeInTheDocument();
+        expect(clock.updateProfileSpy).toHaveBeenCalledTimes(1);
+        expect(readIntent(currentUser.id, sampleBag.id)).toBeNull();
+        expect(submitSpy).not.toHaveBeenCalled();
+      } finally {
+        if (originalLocks) {
+          Object.defineProperty(navigator, "locks", originalLocks);
+        } else {
+          delete (navigator as { locks?: unknown }).locks;
+        }
+      }
+    });
+
+    it("5. Recovers a previously committed reservation after cutoff using the original idempotency key and payload", async () => {
+      const originalIntent = await saveIntent(currentUser.id, sampleBag.id, 2);
+      setupCutoffScenario(cutoffMs + 120_000);
+      const submitSpy = vi.spyOn(reservationApi, "submitReservation").mockResolvedValue({
+        ok: true,
+        replayed: true,
+        reservation: confirmedTicketPayload,
+      });
+
+      render(<ReservationFlow bagId={sampleBag.id} />);
+      const replayBtn = await screen.findByRole("button", { name: /Tiếp tục yêu cầu đã lưu/i });
+      fireEvent.click(replayBtn);
+
+      expect(await screen.findByText("Phiếu Nhận Bữa Tối")).toBeInTheDocument();
+      expect(screen.getAllByText("CBT-RECOVERED01").length).toBeGreaterThanOrEqual(1);
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+      expect(submitSpy).toHaveBeenCalledWith({
+        bagId: originalIntent.bagId,
+        quantity: originalIntent.quantity,
+        idempotencyKey: originalIntent.idempotencyKey,
+        csrfToken: "csrf-cutoff-test",
+      });
+      expect(readIntent(currentUser.id, sampleBag.id)).toBeNull();
+    });
+
+    it("6. Preserves unresolved persisted intent key and payload across retries after cutoff", async () => {
+      const originalIntent = await saveIntent(currentUser.id, sampleBag.id, 3);
+      setupCutoffScenario(cutoffMs + 300_000);
+      const submitSpy = vi.spyOn(reservationApi, "submitReservation").mockResolvedValue({
+        ok: false,
+        status: 0,
+        code: "NETWORK_ERROR",
+        isBackendPending: false,
+        message: "Mất kết nối tạm thời",
+      });
+
+      render(<ReservationFlow bagId={sampleBag.id} />);
+      const replayBtn = await screen.findByRole("button", { name: /Tiếp tục yêu cầu đã lưu/i });
+      fireEvent.click(replayBtn);
+      await screen.findByText("Mất kết nối tạm thời");
+
+      fireEvent.click(screen.getByRole("button", { name: /Tiếp tục yêu cầu đã lưu/i }));
+      await waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(2));
+
+      expect(submitSpy.mock.calls).toEqual([
+        [{ ...originalIntent, csrfToken: "csrf-cutoff-test" }],
+        [{ ...originalIntent, csrfToken: "csrf-cutoff-test" }],
+      ]);
+      expect(readIntent(currentUser.id, sampleBag.id)).toEqual(originalIntent);
+    });
+
+    it("7. Enforces duplicate-submission protection on rapid double-click during confirmation", async () => {
+      setupCutoffScenario(cutoffMs - 10_000);
+      let resolveSubmit: ((value: Awaited<ReturnType<typeof reservationApi.submitReservation>>) => void) | undefined;
+      const submitSpy = vi.spyOn(reservationApi, "submitReservation").mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveSubmit = resolve;
+          })
+      );
+
+      render(<ReservationFlow bagId={sampleBag.id} />);
+      const proceed = await screen.findByRole("button", { name: /Tiếp tục xác thực/i });
+      await waitFor(() => expect(proceed).toBeEnabled());
+      fireEvent.click(proceed);
+
+      const confirmBtn = await screen.findByRole("button", { name: /Xác nhận giữ túi/i });
+      fireEvent.click(confirmBtn);
+      fireEvent.click(confirmBtn);
+
+      await waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(1));
+      resolveSubmit?.({
+        ok: true,
+        replayed: false,
+        reservation: confirmedTicketPayload,
+      });
+
+      expect(await screen.findByText("Phiếu Nhận Bữa Tối")).toBeInTheDocument();
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });

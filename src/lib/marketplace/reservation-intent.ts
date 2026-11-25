@@ -20,10 +20,27 @@ export function readIntent(customerId: string, bagId: string): ReservationIntent
   return intent;
 }
 
-export async function saveIntent(customerId: string, bagId: string, quantity: number) {
+export async function saveIntent(
+  customerId: string,
+  bagId: string,
+  quantity: number,
+): Promise<ReservationIntent>;
+export async function saveIntent(
+  customerId: string,
+  bagId: string,
+  quantity: number,
+  canCreateNew: () => boolean,
+): Promise<ReservationIntent | null>;
+export async function saveIntent(
+  customerId: string,
+  bagId: string,
+  quantity: number,
+  canCreateNew?: () => boolean,
+): Promise<ReservationIntent | null> {
   const save = () => {
     const pending = readIntent(customerId, bagId);
     if (pending) return pending;
+    if (canCreateNew && !canCreateNew()) return null;
     const intent = intentSchema.parse({ bagId, quantity, idempotencyKey: crypto.randomUUID() });
     // Never submit a new intent if browser storage could not persist it.
     localStorage.setItem(key(customerId, bagId), JSON.stringify(intent));
