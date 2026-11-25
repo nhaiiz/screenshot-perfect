@@ -28,6 +28,7 @@ export function sanitizeUtmValue(rawVal: string | null | undefined): string | nu
   if (trimmed.length > 64) return null;
   if (!/^[a-zA-Z0-9._-]+$/.test(trimmed)) return null;
 
+  if (/^\+?\d[\d.-]{7,}$/.test(trimmed) || /(?:^|[_-])cbt-[a-f0-9]{8,}/i.test(trimmed)) return null;
   return trimmed.toLowerCase();
 }
 

@@ -71,7 +71,7 @@ export function sanitizeRoutePath(pathname: string): string {
  * Sanitizes a URL property (such as referrer or session entry URL) before transmission:
  * - If the URL points to a sensitive / excluded route (e.g. /reserve/<uuid>, /admin, /store), returns null so it can be stripped.
  * - If the URL is same-origin, sanitizes the pathname to a masked template (e.g. /bags/$id) and removes query strings and hashes.
- * - If the URL is external, preserves origin and pathname while stripping query strings and hashes.
+ * - If the URL is external, preserves origin and pathname while dropping the path, query string, and hash.
  * - If invalid, returns null.
  */
 export function sanitizeUrlProperty(rawUrl: unknown): string | null {
@@ -83,6 +83,7 @@ export function sanitizeUrlProperty(rawUrl: unknown): string | null {
     const baseOrigin =
       typeof window !== "undefined" ? window.location.origin : "http://localhost";
     const parsed = new URL(trimmed, baseOrigin);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
 
     // 1. If URL points to an excluded sensitive route, strip it completely
     if (isRouteExcluded(parsed.pathname)) {
@@ -104,8 +105,8 @@ export function sanitizeUrlProperty(rawUrl: unknown): string | null {
       return `${parsed.origin}${maskedPath}`;
     }
 
-    // 3. External referrer: preserve origin + pathname, strip query params and hashes
-    return `${parsed.origin}${parsed.pathname}`;
+    // For external URLs keep only the origin; the path may contain an identifier.
+    return parsed.origin;
   } catch {
     return null;
   }

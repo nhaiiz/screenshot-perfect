@@ -249,10 +249,10 @@ describe("PR-MVP-03.3 PostHog Product Analytics Suite", () => {
       // External referrer: preserve origin and path, strip query strings
       expect(
         sanitizeUrlProperty("https://www.google.com/search?q=cuu+bua+toi")
-      ).toBe("https://www.google.com/search");
+      ).toBe("https://www.google.com");
       expect(
         sanitizeUrlProperty("https://m.facebook.com/ad?fbclid=123")
-      ).toBe("https://m.facebook.com/ad");
+      ).toBe("https://m.facebook.com");
 
       // Invalid input
       expect(sanitizeUrlProperty(null)).toBeNull();
@@ -274,6 +274,8 @@ describe("PR-MVP-03.3 PostHog Product Analytics Suite", () => {
 
     it("rejects malicious, overly long or illegal characters in UTM values", () => {
       expect(sanitizeUtmValue("valid_utm-123.test")).toBe("valid_utm-123.test");
+      expect(sanitizeUtmValue("090.123.4567")).toBeNull();
+      expect(sanitizeUtmValue("CBT-123456789ABC")).toBeNull();
       expect(sanitizeUtmValue("hello world")).toBeNull(); // spaces rejected
       expect(sanitizeUtmValue("<script>alert(1)</script>")).toBeNull(); // XSS rejected
       expect(sanitizeUtmValue("a".repeat(70))).toBeNull(); // length > 64 rejected
