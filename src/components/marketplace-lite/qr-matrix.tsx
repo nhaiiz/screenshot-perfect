@@ -77,7 +77,7 @@ export function QrMatrix({
       className={className}
       shapeRendering="crispEdges"
       role="img"
-      aria-label={`Mã QR: ${value}`}
+      aria-label="Mã QR xác minh nhận túi tại cửa hàng"
     >
       <rect width={modCount} height={modCount} fill={bgColor} />
       <path d={path} fill={fgColor} />

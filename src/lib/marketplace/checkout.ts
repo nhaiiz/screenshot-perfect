@@ -1,5 +1,6 @@
 import { z } from "zod";
 import bakery from "@/assets/bakery.jpg";
+import cafe from "@/assets/cafe.jpg";
 import dinner from "@/assets/dinner.jpg";
 import vegetarian from "@/assets/vegetarian.jpg";
 import type { Category, Listing } from "./catalog";
@@ -29,15 +30,72 @@ const browseBagSchema = bagSchema.extend({
   pickupEndsAt: stamp.default(null),
 });
 const storeSchema = z.object({ id: uuid, name: z.string().min(1), category: z.string(), address: z.string() });
-type Availability = z.infer<typeof bagSchema>["availability"];
+export type BagAvailability = z.infer<typeof bagSchema>["availability"];
 
 export const vietnamDateTime = new Intl.DateTimeFormat("vi-VN", {
-  timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short",
+  timeZone: "Asia/Ho_Chi_Minh",
+  dateStyle: "short",
+  timeStyle: "short",
 });
+
+export const vietnamTimeOnly = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+export const vietnamDateOnly = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+export function formatVietnamTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return vietnamTimeOnly.format(parsed);
+}
+
+export function formatVietnamTimeRange(startsAt: string | null | undefined, endsAt: string | null | undefined): string {
+  const start = formatVietnamTime(startsAt);
+  const end = formatVietnamTime(endsAt);
+  if (start && end) return `${start} – ${end}`;
+  return "";
+}
+
+export function formatVietnamDate(dateOrIso: string | null | undefined): string {
+  if (!dateOrIso) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateOrIso)) {
+    const [y, m, d] = dateOrIso.split("-");
+    return `${d}/${m}/${y}`;
+  }
+  const parsed = new Date(dateOrIso);
+  if (Number.isNaN(parsed.getTime())) return dateOrIso;
+  return vietnamDateOnly.format(parsed);
+}
+
+export function editorialDescriptionForCategory(category: Category): string {
+  switch (category) {
+    case "bakery":
+      return "Các loại bánh nướng trong ngày từ tiệm đối tác, gói sẵn cho khung giờ nhận chiều tối.";
+    case "vegetarian":
+      return "Phần ăn chay thanh đạm chuẩn bị tươi trong ngày từ gian bếp đối tác.";
+    case "cafe":
+      return "Thức uống và bánh dùng kèm chuẩn bị trong ngày tại quầy đối tác.";
+    case "dinner":
+    default:
+      return "Phần ăn trong ngày từ bếp đối tác, chuẩn bị gọn gàng trước giờ đóng quầy.";
+  }
+}
 
 async function catalogItem<T>(path: "bags" | "stores", id: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, signal?: AbortSignal) {
   const response = await fetch(`/api/v2/catalog/${path}?id=${encodeURIComponent(id)}&limit=1`, {
-    credentials: "same-origin", cache: "no-store", ...(signal ? { signal } : {}),
+    credentials: "same-origin",
+    cache: "no-store",
+    ...(signal ? { signal } : {}),
   });
   if (!response.ok) throw new Error("CATALOG_UNAVAILABLE");
   return z.object({ items: z.array(schema).max(1) }).parse(await response.json()).items[0];
@@ -51,44 +109,116 @@ export async function loadCheckoutBag(bagId: string, signal?: AbortSignal) {
   if (bag.id !== requestedId) throw new Error("BAG_ID_MISMATCH");
   const store = await catalogItem("stores", bag.store_id, storeSchema, signal);
   if (!store || store.id !== bag.store_id) throw new Error("STORE_UNAVAILABLE");
-  if (bag.availability !== "not_scheduled" && (!bag.pickupStartsAt || !bag.pickupEndsAt ||
-    !bag.reservationOpensAt || !bag.reservationClosesAt)) throw new Error("SCHEDULE_UNAVAILABLE");
+  if (
+    bag.availability !== "not_scheduled" &&
+    (!bag.pickupStartsAt || !bag.pickupEndsAt || !bag.reservationOpensAt || !bag.reservationClosesAt)
+  ) {
+    throw new Error("SCHEDULE_UNAVAILABLE");
+  }
+  const resolvedCategory = categoryFor(store.category, bag.title, store.name);
   return {
-    id: bag.id, storeId: store.id, storeName: store.name, storeAddress: store.address,
-    title: bag.title, category: categoryFor(store.category), originalPrice: bag.original_price,
-    rescuePrice: bag.rescue_price, stock: bag.stock, activeDate: bag.active_date,
+    id: bag.id,
+    storeId: store.id,
+    storeName: store.name,
+    storeAddress: store.address,
+    title: bag.title,
+    description: editorialDescriptionForCategory(resolvedCategory),
+    category: resolvedCategory,
+    originalPrice: bag.original_price,
+    rescuePrice: bag.rescue_price,
+    stock: bag.stock,
+    activeDate: bag.active_date,
     availability: bag.availability,
-    opensAt: bag.reservationOpensAt, closesAt: bag.reservationClosesAt,
-    pickupWindow: bag.pickupStartsAt && bag.pickupEndsAt
-      ? `${vietnamDateTime.format(new Date(bag.pickupStartsAt))} – ${vietnamDateTime.format(new Date(bag.pickupEndsAt))}`
-      : "Chưa có lịch nhận",
-    imageUrl: imageFor(store.category),
+    opensAt: bag.reservationOpensAt,
+    closesAt: bag.reservationClosesAt,
+    pickupStartsAt: bag.pickupStartsAt,
+    pickupEndsAt: bag.pickupEndsAt,
+    pickupWindow:
+      bag.pickupStartsAt && bag.pickupEndsAt
+        ? `${vietnamDateTime.format(new Date(bag.pickupStartsAt))} – ${vietnamDateTime.format(new Date(bag.pickupEndsAt))}`
+        : "Chưa có lịch nhận",
+    imageUrl: imageFor(resolvedCategory),
   };
 }
 
 export type CheckoutBag = NonNullable<Awaited<ReturnType<typeof loadCheckoutBag>>>;
 
 export function availabilityMessage(bag: Pick<CheckoutBag, "availability" | "opensAt" | "closesAt">) {
-  const format = (time: string | null) => time ? vietnamDateTime.format(new Date(time)) : "";
-  const messages: Record<Availability, string> = {
+  const format = (time: string | null) => (time ? vietnamDateTime.format(new Date(time)) : "");
+  const messages: Record<BagAvailability, string> = {
     not_scheduled: "Cửa hàng chưa công bố lịch nhận.",
-    opens_later: `Mở đặt lúc ${format(bag.opensAt)} (giờ Việt Nam).`,
-    open: `Đang nhận đặt đến ${format(bag.closesAt)} (giờ Việt Nam).`,
-    paused: "Cửa hàng đang tạm dừng nhận đặt.",
-    closed: "Túi đã đóng nhận đặt.",
-    sold_out: "Túi đã hết phần khả dụng.",
+    opens_later: bag.opensAt ? `Mở giữ lúc ${format(bag.opensAt)} (giờ Việt Nam).` : "Chưa đến giờ giữ túi.",
+    open: bag.closesAt ? `Đang nhận đặt đến ${format(bag.closesAt)} (giờ Việt Nam).` : "Đang mở giữ túi.",
+    paused: "Tạm ngưng nhận đặt.",
+    closed: "Đã kết thúc nhận đặt.",
+    sold_out: "Đã hết túi.",
   };
   return messages[bag.availability];
 }
 
-function categoryFor(category: string): Category {
+export function detailActionLabel(bag: Pick<CheckoutBag, "availability" | "opensAt" | "stock">): string {
+  if (bag.availability === "open" && bag.stock > 0) return "Giữ túi ngay";
+  if (bag.availability === "sold_out" || (bag.availability === "open" && bag.stock <= 0)) return "Đã hết túi";
+  if (bag.availability === "opens_later") {
+    const time = formatVietnamTime(bag.opensAt);
+    return time ? `Chưa đến giờ giữ túi · Mở lúc ${time}` : "Chưa đến giờ giữ túi";
+  }
+  if (bag.availability === "paused") return "Tạm ngưng nhận đặt";
+  if (bag.availability === "closed") return "Đã kết thúc nhận đặt";
+  return "Chưa công bố lịch nhận";
+}
+
+export interface CardAvailabilityStatus {
+  readonly label: string;
+  readonly tone: "available" | "low" | "upcoming" | "unavailable";
+  readonly isReservable: boolean;
+}
+
+export function evaluateListingStatus(listing: Listing): CardAvailabilityStatus {
+  const availability = listing.schedule?.availability;
+  if (!availability) {
+    if (listing.stock <= 0) return { label: "Đã hết túi", tone: "unavailable", isReservable: false };
+    if (listing.stock <= 2) return { label: `Chỉ còn ${listing.stock} túi`, tone: "low", isReservable: true };
+    return { label: `Còn ${listing.stock} túi`, tone: "available", isReservable: true };
+  }
+
+  switch (availability) {
+    case "open":
+      if (listing.stock <= 0) return { label: "Đã hết túi", tone: "unavailable", isReservable: false };
+      if (listing.stock <= 2) return { label: `Chỉ còn ${listing.stock} túi`, tone: "low", isReservable: true };
+      return { label: `Còn ${listing.stock} túi`, tone: "available", isReservable: true };
+    case "opens_later": {
+      const openTime = formatVietnamTime(listing.schedule?.reservationOpensAt);
+      return {
+        label: openTime ? `Mở giữ lúc ${openTime}` : "Chưa đến giờ giữ",
+        tone: "upcoming",
+        isReservable: false,
+      };
+    }
+    case "paused":
+      return { label: "Tạm ngưng giữ túi", tone: "unavailable", isReservable: false };
+    case "closed":
+      return { label: "Đã kết thúc hôm nay", tone: "unavailable", isReservable: false };
+    case "sold_out":
+      return { label: "Đã hết túi", tone: "unavailable", isReservable: false };
+    default:
+      return { label: "Chưa mở lịch nhận", tone: "unavailable", isReservable: false };
+  }
+}
+
+function categoryFor(category: string, bagTitle = "", storeName = ""): Category {
+  if (category === "cafe") return "cafe";
+  if (/cà\s*phê|ca\s*phe|coffee|cold\s*brew/i.test(`${bagTitle} ${storeName}`)) return "cafe";
   if (category === "bakery") return "bakery";
   if (category === "fresh") return "vegetarian";
   return "dinner";
 }
 
-function imageFor(category: string) {
-  return category === "bakery" ? bakery : category === "fresh" ? vegetarian : dinner;
+function imageFor(category: Category) {
+  if (category === "bakery") return bakery;
+  if (category === "vegetarian") return vegetarian;
+  if (category === "cafe") return cafe;
+  return dinner;
 }
 
 async function catalogPages<T>(path: "bags" | "stores", schema: z.ZodType<T, z.ZodTypeDef, unknown>, signal: AbortSignal) {
@@ -96,7 +226,9 @@ async function catalogPages<T>(path: "bags" | "stores", schema: z.ZodType<T, z.Z
   const responseSchema = z.object({ items: z.array(schema).max(50) });
   for (let offset = 0; offset < 10000; offset += 50) {
     const response = await fetch(`/api/v2/catalog/${path}?limit=50&offset=${offset}`, {
-      cache: "no-store", credentials: "same-origin", signal,
+      cache: "no-store",
+      credentials: "same-origin",
+      signal,
     });
     if (!response.ok) throw new Error("CATALOG_UNAVAILABLE");
     const { items } = responseSchema.parse(await response.json());
@@ -108,24 +240,43 @@ async function catalogPages<T>(path: "bags" | "stores", schema: z.ZodType<T, z.Z
 
 export async function loadMarketplaceListings(signal: AbortSignal): Promise<Listing[]> {
   const [bags, stores] = await Promise.all([
-    catalogPages("bags", browseBagSchema, signal), catalogPages("stores", storeSchema, signal),
+    catalogPages("bags", browseBagSchema, signal),
+    catalogPages("stores", storeSchema, signal),
   ]);
-  const byId = new Map(stores.map(store => [store.id, store]));
-  return bags.flatMap(bag => {
+  const byId = new Map(stores.map((store) => [store.id, store]));
+  return bags.flatMap((bag) => {
     const store = byId.get(bag.store_id);
     if (bag.availability === "not_scheduled") return [];
     if (!store || !bag.pickupStartsAt || !bag.pickupEndsAt || !bag.reservationOpensAt || !bag.reservationClosesAt) {
       throw new Error("CATALOG_INCOMPLETE");
     }
-    return [{
-      id: bag.id, storeId: store.id, category: categoryFor(store.category), title: bag.title,
-      store: store.name, district: store.address, price: bag.rescue_price, originalPrice: bag.original_price,
-      stock: bag.stock,
-      pickup: bag.pickupStartsAt && bag.pickupEndsAt
-        ? `${vietnamDateTime.format(new Date(bag.pickupStartsAt))} – ${vietnamDateTime.format(new Date(bag.pickupEndsAt))}`
-        : "Chưa có lịch nhận",
-      image: imageFor(store.category), description: bag.title,
-      schedule: { availability: bag.availability, serviceDate: bag.active_date, pickupStartsAt: bag.pickupStartsAt, pickupEndsAt: bag.pickupEndsAt },
-    }];
+    const resolvedCategory = categoryFor(store.category, bag.title, store.name);
+    return [
+      {
+        id: bag.id,
+        storeId: store.id,
+        category: resolvedCategory,
+        title: bag.title,
+        store: store.name,
+        district: store.address,
+        price: bag.rescue_price,
+        originalPrice: bag.original_price,
+        stock: bag.stock,
+        pickup:
+          bag.pickupStartsAt && bag.pickupEndsAt
+            ? `${vietnamDateTime.format(new Date(bag.pickupStartsAt))} – ${vietnamDateTime.format(new Date(bag.pickupEndsAt))}`
+            : "Chưa có lịch nhận",
+        image: imageFor(resolvedCategory),
+        description: editorialDescriptionForCategory(resolvedCategory),
+        schedule: {
+          availability: bag.availability,
+          serviceDate: bag.active_date,
+          pickupStartsAt: bag.pickupStartsAt,
+          pickupEndsAt: bag.pickupEndsAt,
+          reservationOpensAt: bag.reservationOpensAt,
+          reservationClosesAt: bag.reservationClosesAt,
+        },
+      },
+    ];
   });
 }

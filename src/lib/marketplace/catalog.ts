@@ -31,6 +31,8 @@ export interface Listing {
     serviceDate: string;
     pickupStartsAt: string;
     pickupEndsAt: string;
+    reservationOpensAt?: string | null;
+    reservationClosesAt?: string | null;
   };
 }
 
