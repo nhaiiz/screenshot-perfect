@@ -26,7 +26,7 @@ const job = {
   reservationId: "10000000-0000-4000-8000-000000000001",
   lease: "10000000-0000-4000-8000-000000000002",
   to: "recipient@example.test",
-  bagTitle: "Túi thử",
+  bagTitle: "Túi thử <img>",
   storeName: "Cửa hàng thử",
   pickupAddress: "Địa chỉ thử",
   quantity: 2,
@@ -82,6 +82,12 @@ describe("reservation confirmation delivery", () => {
     expect(payload.text).toContain(origin + "/my-reservations#reservation=" + job.reservationId);
     expect(payload.text).toContain("Thanh toán tại cửa hàng.");
     expect(payload.text).toContain("18:00");
+    expect(payload.html).toContain("Mở Dinner Ticket");
+    expect(payload.html).toContain("Thanh toán tại cửa hàng");
+    expect(payload.html).toContain("Túi thử &lt;img&gt;");
+    expect(payload.html).not.toContain("<img>");
+    expect(payload.html).toContain(origin + "/my-reservations#reservation=" + job.reservationId);
+    expect(payload.html).not.toContain("/pickup/verify");
     expect(payload.text).not.toMatch(/qr|pickup_code|reportproof/i);
     expect(init.redirect).toBe("manual");
     expect(new Headers(init.headers).get("Idempotency-Key")).toBe("reservation-confirmation/" + job.reservationId);
