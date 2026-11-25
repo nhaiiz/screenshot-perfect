@@ -97,9 +97,9 @@ function normalizeSearch(value: string) {
     .replace(/đ/g, "d");
 }
 
-export function filterCatalog(query: string, category: Category | "all", sort: CatalogSort) {
+export function filterCatalog(query: string, category: Category | "all", sort: CatalogSort, source: readonly Listing[] = catalog) {
   const terms = normalizeSearch(query).split(/\s+/).filter(Boolean);
-  const listings = catalog.filter((listing) => {
+  const listings = source.filter((listing) => {
     if (category !== "all" && listing.category !== category) return false;
     const searchable = normalizeSearch(
       `${listing.title} ${listing.store} ${listing.district} ${categories[listing.category]}`,

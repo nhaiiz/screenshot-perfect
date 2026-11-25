@@ -137,6 +137,11 @@ export function sanitizeAnalyticsProperties(
 /**
  * Initializes PostHog SDK once consent is granted and configuration is valid.
  */
+function permitsSensitiveRouteEvent(path: string, event: string) {
+  return event === "interest_signup" ||
+    (event === "reservation_confirmed" && /^\/reserve\/[0-9a-f-]{36}$/i.test(path));
+}
+
 export function initPostHog(): boolean {
   if (typeof window === "undefined") return false;
   if (isPostHogInitialized) return true;
@@ -192,7 +197,7 @@ export function initPostHog(): boolean {
         if (
           typeof window !== "undefined" &&
           isRouteExcluded(window.location.pathname) &&
-          event.event !== "interest_signup"
+          !permitsSensitiveRouteEvent(window.location.pathname, event.event)
         ) {
           return null;
         }
@@ -254,7 +259,7 @@ export function initPostHog(): boolean {
           if (typeof value === "string") {
             if (
               (/^\/reserve(?:\/.*)?$/i.test(value) && value !== "/reserve/$id") ||
-              /^\/admin(?:\/.*)?$/i.test(value)
+              /^\/(?:admin|my-reservations)(?:\/.*)?$/i.test(value)
             ) {
               delete event.properties[key];
             }
@@ -313,7 +318,7 @@ export function trackAnalyticsEvent(
 
   // 2. Exclusion Gate: Block tracking on sensitive operational routes (allow approved interest_signup event)
   const currentPath = window.location.pathname;
-  if (isRouteExcluded(currentPath) && eventName !== "interest_signup") {
+  if (isRouteExcluded(currentPath) && !permitsSensitiveRouteEvent(currentPath, eventName)) {
     return false;
   }
 

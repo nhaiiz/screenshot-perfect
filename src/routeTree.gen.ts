@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/_admin'
 import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as MyReservationsRouteImport } from './routes/my-reservations'
 import { Route as OperationsRouteImport } from './routes/operations'
 import { Route as V10RouteImport } from './routes/v10'
 import { Route as V9RouteImport } from './routes/v9'
@@ -35,6 +36,11 @@ const AdminRoute = AdminRouteImport.update({
 const ExploreRoute = ExploreRouteImport.update({
   id: '/explore',
   path: '/explore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyReservationsRoute = MyReservationsRouteImport.update({
+  id: '/my-reservations',
+  path: '/my-reservations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OperationsRoute = OperationsRouteImport.update({
@@ -91,6 +97,7 @@ const ApiV2SplatRoute = ApiV2SplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/explore': typeof ExploreRoute
+  '/my-reservations': typeof MyReservationsRoute
   '/operations': typeof OperationsRoute
   '/v10': typeof V10Route
   '/v9': typeof V9Route
@@ -105,6 +112,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/explore': typeof ExploreRoute
+  '/my-reservations': typeof MyReservationsRoute
   '/operations': typeof OperationsRoute
   '/v10': typeof V10Route
   '/v9': typeof V9Route
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_admin': typeof AdminRouteWithChildren
   '/explore': typeof ExploreRoute
+  '/my-reservations': typeof MyReservationsRoute
   '/operations': typeof OperationsRoute
   '/v10': typeof V10Route
   '/v9': typeof V9Route
@@ -137,6 +146,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/explore'
+    | '/my-reservations'
     | '/operations'
     | '/v10'
     | '/v9'
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/explore'
+    | '/my-reservations'
     | '/operations'
     | '/v10'
     | '/v9'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_admin'
     | '/explore'
+    | '/my-reservations'
     | '/operations'
     | '/v10'
     | '/v9'
@@ -182,6 +194,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   ExploreRoute: typeof ExploreRoute
+  MyReservationsRoute: typeof MyReservationsRoute
   OperationsRoute: typeof OperationsRoute
   V10Route: typeof V10Route
   V9Route: typeof V9Route
@@ -214,6 +227,13 @@ declare module '@tanstack/react-router' {
       path: '/explore'
       fullPath: '/explore'
       preLoaderRoute: typeof ExploreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-reservations': {
+      id: '/my-reservations'
+      path: '/my-reservations'
+      fullPath: '/my-reservations'
+      preLoaderRoute: typeof MyReservationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/operations': {
@@ -303,6 +323,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   ExploreRoute: ExploreRoute,
+  MyReservationsRoute: MyReservationsRoute,
   OperationsRoute: OperationsRoute,
   V10Route: V10Route,
   V9Route: V9Route,

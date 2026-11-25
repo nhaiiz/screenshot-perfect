@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ChevronDown, Clock, Heart, MapPin, Share2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import gsap from "gsap";
 
-import { catalog, formatPrice } from "@/lib/marketplace/catalog";
+import { formatPrice } from "@/lib/marketplace/catalog";
 import type { DailyRescueBagItem } from "@/lib/marketplace/contracts";
 import { trackEvent } from "@/lib/marketplace/events";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
-import { mockMarketplace } from "@/lib/marketplace/mock-service";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
-import { findCatalogItemByBagId } from "@/lib/marketplace/interest-api";
+import { availabilityMessage, loadCheckoutBag, type CheckoutBag } from "@/lib/marketplace/checkout";
 
 interface ProductDetailProps {
   bagId: string;
@@ -18,6 +17,7 @@ interface ProductDetailProps {
 
 export function ProductDetail({ bagId }: ProductDetailProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [liked, setLiked] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>("story");
 
@@ -27,39 +27,25 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   const leftNarrativeRef = useRef<HTMLDivElement>(null);
   const rightPurchasingRef = useRef<HTMLDivElement>(null);
 
-  // Lookup bag from mockMarketplace first, then fallback to catalog
-  const mockBags = mockMarketplace.getBags();
-  const catalogItem = catalog.find((c) => c.id === bagId) || findCatalogItemByBagId(bagId);
-  const isValidBagId = Boolean(
-    mockMarketplace.getBagById(bagId) || catalogItem
-  );
-  let bag: DailyRescueBagItem | undefined = mockMarketplace.getBagById(bagId);
-
-  if (!bag) {
-    if (catalogItem) {
-      bag = {
-        id: bagId,
-        storeId: catalogItem.storeId,
-        storeName: catalogItem.store,
-        storeAddress: `${catalogItem.district}, TP. Hồ Chí Minh`,
-        storeDistrict: catalogItem.district,
-        title: catalogItem.title,
-        description: catalogItem.description,
-        category: catalogItem.category === "rice" ? "dinner" : catalogItem.category,
-        originalPrice: catalogItem.originalPrice,
-        rescuePrice: catalogItem.price,
-        stock: catalogItem.stock ?? 1,
-        initialStock: (catalogItem.stock ?? 1) + 2,
-        pickupWindow: catalogItem.pickup,
-        activeDate: new Date().toISOString().slice(0, 10),
-        status: (catalogItem.stock ?? 1) > 0 ? "published" : "sold_out",
-        allergens: ["Thông tin chi tiết tại quán"],
-        imageUrl: ("image" in catalogItem && catalogItem.image) ? catalogItem.image : catalog[0]!.image,
-      };
-    } else {
-      bag = mockBags[0];
-    }
-  }
+  const [live, setLive] = useState<{ id: string; data: CheckoutBag | null; error?: boolean }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadCheckoutBag(bagId, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setLive({ id: bagId, data }); })
+      .catch(() => { if (!controller.signal.aborted) setLive({ id: bagId, data: null, error: true }); });
+    return () => controller.abort();
+  }, [bagId]);
+  const details = live?.id === bagId ? live.data : null;
+  const bag = useMemo<DailyRescueBagItem | undefined>(() => details ? {
+    ...details,
+    description: details.title,
+    storeDistrict: details.storeAddress,
+    initialStock: details.stock,
+    status: details.stock === 0 ? "sold_out" : "published",
+    allergens: ["Thông tin chi tiết tại cửa hàng"],
+  } : undefined, [details]);
+  const isValidBagId = Boolean(bag);
+  const canReserve = details?.availability === "open" && details.stock > 0;
 
   // Deduplicated PostHog bag_view tracking:
   // Strictly trigger only when displaying a valid rescue bag corresponding to the route.
@@ -92,7 +78,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   // Throttled reserve_click handler (prevents duplicate capture on rapid double clicks)
   const lastReserveClickTimeRef = useRef<number>(0);
   const handleReserveClick = (placement: "detail_primary" | "detail_sticky") => {
-    if (!bag || bag.stock <= 0) return;
+    if (!bag || !canReserve) return;
     const now = Date.now();
     if (now - lastReserveClickTimeRef.current < 600) {
       return;
@@ -175,9 +161,9 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     return (
       <div className="min-h-screen bg-[#F7F1E5] flex items-center justify-center p-6 text-[#173F35]">
         <div className="text-center max-w-sm space-y-4">
-          <h1 className="font-serif text-2xl font-normal text-[#173F35]">Không tìm thấy túi</h1>
+          <h1 className="font-serif text-2xl font-normal text-[#173F35]">{live?.id !== bagId ? "Đang tải túi…" : live.error ? "Không tải được thông tin túi" : "Không tìm thấy túi"}</h1>
           <p className="text-stone-600 text-sm">
-            Túi này có thể đã hết hạn hoặc đã được khách hàng khác giải cứu.
+            {live?.id === bagId && (live.error ? "Vui lòng thử lại hoặc quay về danh sách." : "Túi này có thể đã hết hạn hoặc đã được khách hàng khác giải cứu.")}
           </p>
           <Link
             to="/explore"
@@ -193,7 +179,6 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   const savings = bag.originalPrice - bag.rescuePrice;
   const isSoldOut = bag.stock <= 0 || bag.status === "sold_out";
 
-  const location = useLocation();
   const searchFrom = (location.search as { from?: string })?.from;
   const originatingRoute =
     searchFrom || transitionBridge.getOriginRoute() || "/";
@@ -392,7 +377,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                 {isSoldOut && (
                   <div className="absolute inset-0 bg-[#F7F1E5]/80 backdrop-blur-xs rounded-t-[72px] sm:rounded-t-[96px] rounded-b-[28px] sm:rounded-b-[36px] flex items-center justify-center">
                     <span className="text-xs uppercase tracking-widest font-semibold px-4 py-2 rounded-full bg-[#173F35] text-[#F7F1E5]">
-                      Đã hết túi hôm nay
+                      {details ? availabilityMessage(details) : "Chưa mở nhận đặt"} hôm nay
                     </span>
                   </div>
                 )}
@@ -456,15 +441,15 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
 
               {/* Primary Action Button */}
               <div className="space-y-2.5">
-                {isSoldOut ? (
-                  <button
+                {!canReserve ? (
+                  <button disabled
                     type="button"
                     onClick={() => {
                       toast.info("Đã ghi nhận nhận thông báo khi có túi mới tại quán này");
                     }}
                     className="w-full py-3.5 px-6 rounded-xl border border-[#173F35]/30 text-[#173F35] font-semibold text-xs uppercase tracking-wider hover:bg-[#173F35]/5 transition-colors cursor-pointer"
                   >
-                    Nhận tin khi có túi mới
+                    {details ? availabilityMessage(details) : "Chưa mở nhận đặt"}
                   </button>
                 ) : (
                   <Link
@@ -479,7 +464,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
 
                 {/* Reassuring Microcopy */}
                 <p className="text-center text-xs text-[#173F35]/70">
-                  Thanh toán tại quán khi nhận túi.
+                  Thanh toán tại cửa hàng khi nhận túi.
                 </p>
                 <p className="text-center text-[11px] text-stone-500">
                   Không thu tiền trước · Miễn phí hủy nếu có việc đột xuất
@@ -653,9 +638,9 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
           </div>
         </div>
 
-        {isSoldOut ? (
+        {!canReserve ? (
           <span className="text-xs font-medium text-stone-500 bg-[#173F35]/5 px-4 py-2.5 rounded-xl">
-            Đã hết túi
+            {details ? availabilityMessage(details) : "Chưa mở nhận đặt"}
           </span>
         ) : (
           <Link

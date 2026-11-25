@@ -40,17 +40,31 @@ vi.mock("@tanstack/react-router", async () => {
 
 import { ReservationFlow } from "./reservation-flow";
 import { catalog } from "@/lib/marketplace/catalog";
+import { saveIntent } from "@/lib/marketplace/reservation-intent";
+import * as checkout from "@/lib/marketplace/checkout";
 import * as reservationApi from "@/lib/marketplace/reservation-api";
 import * as posthogModule from "@/lib/analytics/posthog";
 
 describe("ReservationFlow Component (PR05.2 Canonical)", () => {
-  const sampleBag = catalog[0]!;
+  const sampleBag = { ...catalog[0]!, id: "20000000-0000-4000-8000-000000000003" };
+  const currentUser = { id: "usr-1", email: "customer@example.com" };
   let trackSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     vi.restoreAllMocks();
     sessionStorage.clear();
     localStorage.clear();
+    vi.spyOn(checkout, "loadCheckoutBag").mockResolvedValue({
+      id: sampleBag.id, storeId: sampleBag.storeId, storeName: sampleBag.store,
+      storeAddress: sampleBag.district, title: sampleBag.title, category: sampleBag.category,
+      originalPrice: sampleBag.originalPrice, rescuePrice: sampleBag.price, stock: sampleBag.stock,
+      activeDate: "2026-11-25", availability: "open", opensAt: "2026-11-25T10:00:00Z",
+      closesAt: "2026-11-25T16:00:00Z", pickupWindow: sampleBag.pickup, imageUrl: sampleBag.image,
+    });
+    vi.spyOn(reservationApi, "getCustomerSession").mockResolvedValue({
+      ok: true, session: { authenticated: true, user: currentUser, csrfToken: "csrf-token-123",
+        capabilities: [], expiresAt: "2026-11-25T17:00:00Z" }, status: 200,
+    }).mockResolvedValueOnce({ ok: true, session: null, status: 200 });
     trackSpy = vi.spyOn(posthogModule, "trackAnalyticsEvent").mockReturnValue(true);
   });
 
@@ -58,8 +72,9 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     vi.restoreAllMocks();
   });
 
-  it("1. Renders bag details, store, pickup window and Step 01 headers", () => {
+  it("1. Renders bag details, store, pickup window and Step 01 headers", async () => {
     render(<ReservationFlow bagId={sampleBag.id} />);
+    await screen.findAllByText(sampleBag.title);
 
     // Bag title & store name
     expect(screen.getAllByText(sampleBag.title).length).toBeGreaterThan(0);
@@ -70,8 +85,9 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     expect(screen.getByText("Bữa tối của bạn.")).toBeInTheDocument();
   });
 
-  it("2. Allows selecting quantity (1 to 3 max, limited by stock) and displays pricing", () => {
+  it("2. Allows selecting quantity (1 to 3 max, limited by stock) and displays pricing", async () => {
     render(<ReservationFlow bagId={sampleBag.id} />);
+    await screen.findAllByText(sampleBag.title);
 
     // Quantity buttons
     const qty1Btn = screen.getByRole("radio", { name: /1 phần ăn/i });
@@ -91,8 +107,10 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
 
   it("3. Transitions to Step 02 (OTP) and validates email input", async () => {
     render(<ReservationFlow bagId={sampleBag.id} />);
+    await screen.findAllByText(sampleBag.title);
 
     const continueBtn = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+    await waitFor(() => expect(continueBtn).toBeEnabled());
     fireEvent.click(continueBtn);
 
     // Now on Step 02
@@ -121,8 +139,11 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     });
 
     render(<ReservationFlow bagId={sampleBag.id} />);
+    await screen.findAllByText(sampleBag.title);
 
-    fireEvent.click(screen.getByRole("button", { name: /Tiếp tục xác thực/i }));
+    const proceed = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+    await waitFor(() => expect(proceed).toBeEnabled());
+    fireEvent.click(proceed);
 
     const emailInput = screen.getByPlaceholderText("ban@example.com");
     fireEvent.change(emailInput, { target: { value: "customer@example.com" } });
@@ -158,8 +179,11 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     });
 
     render(<ReservationFlow bagId={sampleBag.id} />);
+    await screen.findAllByText(sampleBag.title);
 
-    fireEvent.click(screen.getByRole("button", { name: /Tiếp tục xác thực/i }));
+    const proceed = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+    await waitFor(() => expect(proceed).toBeEnabled());
+    fireEvent.click(proceed);
 
     const emailInput = screen.getByPlaceholderText("ban@example.com");
     fireEvent.change(emailInput, { target: { value: "customer@example.com" } });
@@ -220,8 +244,11 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     });
 
     render(<ReservationFlow bagId={sampleBag.id} />);
+    await screen.findAllByText(sampleBag.title);
 
-    fireEvent.click(screen.getByRole("button", { name: /Tiếp tục xác thực/i }));
+    const proceed = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+    await waitFor(() => expect(proceed).toBeEnabled());
+    fireEvent.click(proceed);
 
     fireEvent.change(screen.getByPlaceholderText("ban@example.com"), {
       target: { value: "customer@example.com" },
@@ -320,8 +347,11 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     });
 
     render(<ReservationFlow bagId={sampleBag.id} />);
+    await screen.findAllByText(sampleBag.title);
 
-    fireEvent.click(screen.getByRole("button", { name: /Tiếp tục xác thực/i }));
+    const proceed = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+    await waitFor(() => expect(proceed).toBeEnabled());
+    fireEvent.click(proceed);
 
     fireEvent.change(screen.getByPlaceholderText("ban@example.com"), {
       target: { value: "customer@example.com" },
@@ -377,6 +407,31 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
         quantity: 1,
       })
     );
+  });
+
+  it("replays the exact unfinished request after reload even after intake closes", async () => {
+    const saved = await saveIntent(currentUser.id, sampleBag.id, 2);
+    vi.mocked(reservationApi.getCustomerSession).mockReset().mockResolvedValue({
+      ok: true, status: 200, session: { authenticated: true, user: currentUser,
+        csrfToken: "session-csrf", capabilities: [], expiresAt: "2026-11-25T17:00:00Z" },
+    });
+    const authoritative = await checkout.loadCheckoutBag(sampleBag.id);
+    vi.mocked(checkout.loadCheckoutBag).mockResolvedValue({ ...authoritative!, availability: "closed", stock: 0 });
+    vi.spyOn(reservationApi, "getCustomerProfile").mockResolvedValue({ ok: true, status: 200, profile: null });
+    const request = vi.spyOn(reservationApi, "submitReservation").mockResolvedValue({
+      ok: false, status: 0, code: "NETWORK_ERROR", isBackendPending: false, message: "Mất kết nối",
+    });
+
+    const { unmount } = render(<ReservationFlow bagId={sampleBag.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Tiếp tục yêu cầu đã lưu/i }));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    unmount();
+    render(<ReservationFlow bagId={sampleBag.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Tiếp tục yêu cầu đã lưu/i }));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request.mock.calls).toEqual([
+      [{ ...saved, csrfToken: "session-csrf" }], [{ ...saved, csrfToken: "session-csrf" }],
+    ]);
   });
 
   it("8. Allows cancellation before pickupStartsAt (D1 rule) and updates ticket state", async () => {
@@ -464,8 +519,11 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     });
 
     render(<ReservationFlow bagId={sampleBag.id} />);
+    await screen.findAllByText(sampleBag.title);
 
-    fireEvent.click(screen.getByRole("button", { name: /Tiếp tục xác thực/i }));
+    const proceed = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+    await waitFor(() => expect(proceed).toBeEnabled());
+    fireEvent.click(proceed);
 
     fireEvent.change(screen.getByPlaceholderText("ban@example.com"), {
       target: { value: "customer@example.com" },
@@ -500,8 +558,8 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     expect(cancelSpy).toHaveBeenCalledWith("30000000-0000-4000-8000-000000000003");
 
     // Ticket now reflects cancelled state
-    expect(await screen.findByText("Phiếu Đã Hủy")).toBeInTheDocument();
-    expect(screen.getByText("ĐÃ HỦY BỎ")).toBeInTheDocument();
+    expect(await screen.findByText("Phiếu đã hủy")).toBeInTheDocument();
+    expect(screen.getByText("ĐÃ HỦY THEO YÊU CẦU")).toBeInTheDocument();
     expect(screen.queryByText("CBT-123456789ABC")).not.toBeInTheDocument();
   });
 });

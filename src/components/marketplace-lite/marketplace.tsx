@@ -1,3 +1,4 @@
+import { loadMarketplaceListings } from "@/lib/marketplace/checkout";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -364,7 +365,20 @@ export function Marketplace({
   const [spotlightDishId, setSpotlightDishId] = useState<string | null>(null);
   const [roulettePick, setRoulettePick] = useState<Listing | null>(null);
 
-  const listings = filterCatalog(query, category, sort);
+  const [liveCatalog, setLiveCatalog] = useState<Listing[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setCatalogStatus("loading");
+    void loadMarketplaceListings(controller.signal).then(items => {
+      if (!controller.signal.aborted) { setLiveCatalog(items); setCatalogStatus("ready"); }
+    }).catch(() => {
+      if (!controller.signal.aborted) setCatalogStatus("error");
+    });
+    return () => controller.abort();
+  }, [catalogAttempt]);
+  const listings = filterCatalog(query, category, sort, liveCatalog);
 
   const tableStageRef = useRef<HTMLElement>(null);
   const tableSurfaceRef = useRef<HTMLDivElement>(null);
@@ -769,7 +783,9 @@ export function Marketplace({
               {/* ===============================================================
                  THE DINNER TABLE CANVAS SURFACE
                  =============================================================== */}
-              {listings.length ? (
+              {catalogStatus === "loading" ? <p role="status">Đang tải các túi khả dụng…</p> :
+                catalogStatus === "error" ? <p role="alert">Không tải được danh mục. <button type="button" className="underline" onClick={() => setCatalogAttempt(n => n + 1)}>Thử lại</button></p> :
+                listings.length ? (
                 <div ref={tableSurfaceRef} className="table-canvas-surface">
                   {viewMode === "table" ? (
                     /* Spatial Banquet Tabletop Layout */
@@ -824,6 +840,7 @@ export function Marketplace({
           <span className="marketplace-footer-note">
             Bản quyền © 2026 Cứu Bữa Tối · Ẩm thực cứu bữa bền vững TP.HCM
           </span>
+          <Link to="/my-reservations" className="marketplace-footer-top-link">Vé của tôi</Link>
           <a href="#dau-trang" className="marketplace-footer-top-link">
             Về đầu trang ↑
           </a>

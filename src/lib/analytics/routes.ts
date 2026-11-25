@@ -9,6 +9,7 @@ export const EXCLUDED_ROUTE_PREFIXES = [
   "/admin",
   "/store",
   "/reserve",
+  "/my-reservations",
   "/operations",
   "/api",
   "/pickup",

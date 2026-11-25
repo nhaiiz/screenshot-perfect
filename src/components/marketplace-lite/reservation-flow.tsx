@@ -44,11 +44,9 @@ import {
 import { toast } from "sonner";
 import gsap from "gsap";
 
-import { catalog, formatPrice } from "@/lib/marketplace/catalog";
-import bakery from "@/assets/bakery.jpg";
-import dinner from "@/assets/dinner.jpg";
-import { mockMarketplace } from "@/lib/marketplace/mock-service";
-import { findCatalogItemByBagId, resolveBagUuid } from "@/lib/marketplace/interest-api";
+import { formatPrice } from "@/lib/marketplace/catalog";
+import { availabilityMessage, loadCheckoutBag, type CheckoutBag } from "@/lib/marketplace/checkout";
+import { clearIntent, recordConversion, readIntent, saveIntent, type ReservationIntent } from "@/lib/marketplace/reservation-intent";
 import {
   InputOTP,
   InputOTPGroup,
@@ -58,6 +56,7 @@ import {
   startCustomerOtp,
   verifyCustomerOtp,
   getCustomerProfile,
+  getCustomerSession,
   updateCustomerProfile,
   submitReservation,
   cancelReservation,
@@ -68,7 +67,7 @@ import {
   normalizePhoneNumber,
   mapReservationErrorMessage,
   type ConfirmedReservationData,
-  type CustomerAuthUser,
+
 } from "@/lib/marketplace/reservation-api";
 import { QrMatrix } from "@/components/marketplace-lite/qr-matrix";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
@@ -88,77 +87,43 @@ const STEPS_CONFIG = [
 ];
 
 export function ReservationFlow({ bagId }: ReservationFlowProps) {
+  const [attempt, setAttempt] = useState(0);
+  const [load, setLoad] = useState<{ id: string; bag?: CheckoutBag | null; failed?: boolean }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoad(undefined);
+    void loadCheckoutBag(bagId, controller.signal)
+      .then(bag => { if (!controller.signal.aborted) setLoad({ id: bagId, bag }); })
+      .catch(() => { if (!controller.signal.aborted) setLoad({ id: bagId, failed: true }); });
+    return () => controller.abort();
+  }, [bagId, attempt]);
+
+  if (load?.id === bagId && load.bag) return <ReservationCheckout key={bagId} bag={load.bag} />;
+  const pending = load?.id !== bagId;
+  return (
+    <main className="min-h-screen bg-[#F7F1E5] p-8 text-[#173F35]">
+      <section className="mx-auto max-w-lg rounded-2xl border border-stone-200 bg-white p-6" aria-live="polite">
+        <h1 className="font-serif text-2xl">{pending ? "Đang tải thông tin túi…" : load?.failed ? "Không tải được thông tin túi" : "Túi không còn khả dụng"}</h1>
+        {!pending && <div className="mt-4 flex gap-4">
+          <button type="button" className="underline" onClick={() => setAttempt(value => value + 1)}>Thử lại</button>
+          <Link to="/my-reservations" className="underline">Vé của tôi</Link>
+          <Link to="/explore" className="underline">Khám phá túi</Link>
+        </div>}
+      </section>
+    </main>
+  );
+}
+
+function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
   const navigate = useNavigate();
   const stepCardRef = useRef<HTMLDivElement>(null);
+  const submitLock = useRef(false);
   const emailInputId = useId();
   const phoneInputId = useId();
   const nameInputId = useId();
-
-  // Canonical Idempotency Key: Exactly one UUID per reservation intent, preserved on retry/timeout
-  const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
-
-  // Bag resolution: resolve canonical UUID and public catalog details
-  const canonicalBagId = resolveBagUuid(bagId);
-  const catalogItem = findCatalogItemByBagId(bagId);
-
-  let initialBag: {
-    id: string;
-    storeId: string;
-    storeName: string;
-    storeAddress: string;
-    storeDistrict: string;
-    title: string;
-    description: string;
-    category: string;
-    originalPrice: number;
-    rescuePrice: number;
-    stock: number;
-    pickupWindow: string;
-    activeDate: string;
-    imageUrl: string;
-  };
-
-  if (catalogItem) {
-    const defaultImage = catalogItem.category === "bakery" ? bakery : dinner;
-    initialBag = {
-      id: canonicalBagId || catalogItem.id,
-      storeId: catalogItem.storeId,
-      storeName: catalogItem.store,
-      storeAddress: `${catalogItem.district}, TP. Hồ Chí Minh`,
-      storeDistrict: catalogItem.district,
-      title: catalogItem.title,
-      description: catalogItem.description,
-      category: catalogItem.category,
-      originalPrice: catalogItem.originalPrice,
-      rescuePrice: catalogItem.price,
-      stock: catalogItem.stock ?? 1,
-      pickupWindow: catalogItem.pickup,
-      activeDate: new Date().toISOString().slice(0, 10),
-      imageUrl: "image" in catalogItem && catalogItem.image ? catalogItem.image : defaultImage,
-    };
-  } else {
-    const mockBag = mockMarketplace.getBagById(bagId) || mockMarketplace.getBags()[0];
-    const fallbackCatalog = catalog[0]!;
-    initialBag = {
-      id: canonicalBagId || fallbackCatalog.id,
-      storeId: mockBag?.storeId || fallbackCatalog.storeId,
-      storeName: mockBag?.storeName || fallbackCatalog.store,
-      storeAddress: mockBag?.storeAddress || `${fallbackCatalog.district}, TP. Hồ Chí Minh`,
-      storeDistrict: mockBag?.storeDistrict || fallbackCatalog.district,
-      title: mockBag?.title || fallbackCatalog.title,
-      description: mockBag?.description || fallbackCatalog.description,
-      category: mockBag?.category || fallbackCatalog.category,
-      originalPrice: mockBag?.originalPrice || fallbackCatalog.originalPrice,
-      rescuePrice: mockBag?.rescuePrice || fallbackCatalog.price,
-      stock: mockBag?.stock ?? fallbackCatalog.stock ?? 1,
-      pickupWindow: mockBag?.pickupWindow || fallbackCatalog.pickup,
-      activeDate: mockBag?.activeDate || new Date().toISOString().slice(0, 10),
-      imageUrl: mockBag?.imageUrl || fallbackCatalog.image,
-    };
-  }
-
-  const [bag, setBag] = useState(initialBag);
-  const [serverAvailability, setServerAvailability] = useState<string | null>(null);
+  const [pendingIntent, setPendingIntent] = useState<ReservationIntent | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const serverAvailability = bag.availability;
 
   // Multi-step state machine
   const [currentStep, setCurrentStep] = useState<ReservationStep>("quantity");
@@ -174,7 +139,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
   const [otpError, setOtpError] = useState<string | null>(null);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
-  const [authenticatedUser, setAuthenticatedUser] = useState<CustomerAuthUser | null>(null);
+  const [authenticatedUser, setAuthenticatedUser] = useState<{ id: string; email?: string } | null>(null);
 
   // Step 3: Customer profile state
   const [customerName, setCustomerName] = useState("");
@@ -204,46 +169,34 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
   const totalPayable = bag.rescuePrice * quantity;
   const totalSavings = itemSavings * quantity;
 
-  // Real Catalog Availability check on mount
   useEffect(() => {
-    let isMounted = true;
-    const fetchRealBagAvailability = async () => {
+    let active = true;
+    void (async () => {
       try {
-        const res = await fetch(`/api/v2/catalog/bags?store_id=${bag.storeId}`, {
-          headers: { Accept: "application/json" },
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            items?: Array<{
-              id: string;
-              stock: number;
-              availability?: string;
-              reservationOpensAt?: string | null;
-              reservationClosesAt?: string | null;
-              pickupStartsAt?: string | null;
-              pickupEndsAt?: string | null;
-            }>;
-          };
-          const serverBag = data?.items?.find((b) => b.id === bag.id);
-          if (serverBag && isMounted) {
-            setBag((prev) => ({
-              ...prev,
-              stock: serverBag.stock ?? prev.stock,
-            }));
-            if (serverBag.availability) {
-              setServerAvailability(serverBag.availability);
-            }
-          }
+        const current = await getCustomerSession();
+        const user = current.session?.authenticated ? current.session.user : null;
+        if (!active || !user) return;
+        const profile = await getCustomerProfile();
+        if (!active || !profile.ok) return;
+        setAuthenticatedUser(user);
+        if (profile.profile) {
+          setCustomerName(profile.profile.full_name);
+          setCustomerPhone(profile.profile.contact_phone);
+        }
+        const pending = readIntent(user.id, bag.id);
+        if (pending) {
+          setPendingIntent(pending);
+          setQuantity(pending.quantity);
+          setCurrentStep("profile");
         }
       } catch {
-        // Fallback to static catalog metadata
+        if (active) setSubmissionError("Không đọc được yêu cầu đặt túi đã lưu trên thiết bị.");
+      } finally {
+        if (active) setSessionLoading(false);
       }
-    };
-    void fetchRealBagAvailability();
-    return () => {
-      isMounted = false;
-    };
-  }, [bag.id, bag.storeId]);
+    })();
+    return () => { active = false; };
+  }, [bag.id]);
 
   // Resend countdown timer
   useEffect(() => {
@@ -268,30 +221,9 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
     );
   }, [currentStep, otpSent, backendPendingNotice, reservationResult?.status]);
 
-  // Track initial flow entrance (Zero PII)
-  useEffect(() => {
-    trackAnalyticsEvent("reserve_click", {
-      bag_id: bag.id,
-      store_id: bag.storeId,
-      category: bag.category,
-      placement: "detail_primary",
-    });
-  }, [bag.id, bag.storeId, bag.category]);
-
-  // --------------------------------------------------------------------------
-  // HANDLERS
-  // --------------------------------------------------------------------------
-
-  // Step 1 -> Step 2
   const handleProceedToOtp = () => {
-    if (isSoldOut) {
-      toast.error("Túi cứu bữa này đã hết hàng hôm nay.");
-      return;
-    }
-    if (serverAvailability && serverAvailability !== "open") {
-      toast.info(`Trạng thái đặt túi: ${serverAvailability}`);
-    }
-    setCurrentStep("otp");
+    if (serverAvailability !== "open" || isSoldOut || sessionLoading) return;
+    setCurrentStep(authenticatedUser ? "profile" : "otp");
   };
 
   // Step 2: Request OTP
@@ -341,6 +273,11 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
       const res = await verifyCustomerOtp(email, otpCode);
       if (res.ok) {
         setAuthenticatedUser(res.data.user);
+        const pending = readIntent(res.data.user.id, bag.id);
+        if (pending) {
+          setPendingIntent(pending);
+          setQuantity(pending.quantity);
+        }
         toast.success("Xác thực email thành công!");
 
         // Attempt pre-filling customer profile from backend
@@ -370,86 +307,75 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
     }
   };
 
-  // Step 3: Submit Profile and Reservation
   const handleConfirmReservation = async () => {
+    if (submitLock.current || !authenticatedUser) return;
     setProfileError(null);
     setSubmissionError(null);
     setBackendPendingNotice(null);
-
-    const trimmedName = customerName.trim();
-    const normalizedPhone = normalizePhoneNumber(customerPhone);
-
-    if (!trimmedName) {
-      setProfileError("Vui lòng nhập tên xưng hô của bạn tại quầy.");
-      return;
-    }
-
-    if (!isValidPhoneNumber(normalizedPhone)) {
-      setProfileError(
-        "Số điện thoại không hợp lệ. Vui lòng nhập số điện thoại Việt Nam (ví dụ: 0901234567)."
-      );
-      return;
-    }
-
+    submitLock.current = true;
     setIsSubmitting(true);
-    setIsSavingProfile(true);
 
     try {
-      // 1. Update customer profile on backend
-      const profileResult = await updateCustomerProfile({
-        full_name: trimmedName,
-        contact_phone: normalizedPhone,
-      });
-
-      if (!profileResult.ok && profileResult.status === 400) {
-        setProfileError(profileResult.message || "Thông tin liên hệ không hợp lệ.");
-        setIsSubmitting(false);
+      let intent = readIntent(authenticatedUser.id, bag.id);
+      if (!intent) {
+        if (serverAvailability !== "open" || isSoldOut) {
+          setSubmissionError(availabilityMessage(bag));
+          return;
+        }
+        const name = customerName.trim();
+        const phone = normalizePhoneNumber(customerPhone);
+        if (!name || !isValidPhoneNumber(phone)) {
+          setProfileError("Vui lòng nhập tên và số điện thoại Việt Nam hợp lệ.");
+          return;
+        }
+        setIsSavingProfile(true);
+        const profile = await updateCustomerProfile({ full_name: name, contact_phone: phone });
         setIsSavingProfile(false);
+        if (!profile.ok) {
+          setProfileError(profile.message ?? "Không lưu được hồ sơ liên hệ.");
+          return;
+        }
+      }
+      const current = await getCustomerSession();
+      if (!current.session?.authenticated || current.session.user?.id !== authenticatedUser.id) {
+        setAuthenticatedUser(null);
+        setCurrentStep("otp");
+        setOtpSent(false);
+        setOtpCode("");
+        setEmailError("Phiên đã đổi. Hãy đăng nhập lại bằng tài khoản đã đặt.");
         return;
       }
-      setIsSavingProfile(false);
+      intent ??= await saveIntent(authenticatedUser.id, bag.id, quantity);
+      setPendingIntent(intent);
+      setQuantity(intent.quantity);
+      const result = await submitReservation({ ...intent, csrfToken: current.session.csrfToken });
 
-      // 2. Submit reservation with canonical { bagId, quantity } and Idempotency-Key
-      const resResult = await submitReservation({
-        bagId: bag.id,
-        quantity,
-        idempotencyKey: idempotencyKeyRef.current,
-      });
-
-      if (resResult.ok) {
-        // Confirmed reservation from backend!
-        setReservationResult(resResult.reservation);
-        setIsReplayed(resResult.replayed);
+      if (result.ok || result.cancelledReservation) {
+        const ticket = result.ok ? result.reservation : result.cancelledReservation!;
+        setReservationResult(ticket);
+        setIsReplayed(result.ok && result.replayed);
         setCurrentStep("success");
-
-        if (resResult.replayed) {
-          toast.info("Phiếu giữ túi đã được bảo toàn từ yêu cầu gửi trước đó.");
-        } else {
-          toast.success(
-            `Giữ túi thành công! Mã nhận của bạn là ${resResult.reservation.pickup_code}`
-          );
-          // Zero-PII analytics conversion: only recorded once for genuine new reservations
-          trackAnalyticsEvent("reservation_confirmed", {
-            bag_id: bag.id,
-            store_id: bag.storeId,
-            quantity,
-          });
+        clearIntent(authenticatedUser.id, intent);
+        setPendingIntent(null);
+        if (ticket.status === "confirmed") {
+          void recordConversion(ticket.id, () => trackAnalyticsEvent("reservation_confirmed", {
+            bag_id: ticket.bag_id, store_id: ticket.store_id, quantity: ticket.quantity,
+          }));
         }
-      } else {
-        if (resResult.isBackendPending) {
-          setBackendPendingNotice(resResult.message);
-        } else if (resResult.code === "RESERVATION_CANCELLED" && resResult.cancelledReservation) {
-          setReservationResult(resResult.cancelledReservation);
-          setCurrentStep("success");
-          toast.info("Phiếu giữ túi này đã được hủy trước đó.");
-        } else {
-          setSubmissionError(resResult.message);
-          toast.error(resResult.message);
-        }
+        return;
       }
+
+      if (["PROFILE_REQUIRED", "INTAKE_UNAVAILABLE", "STOCK_UNAVAILABLE", "BAG_UNAVAILABLE", "DAILY_QUOTA_EXCEEDED", "BAD_REQUEST"].includes(result.code)) {
+        // A structured database rejection is definitive. Uncertain responses keep the exact intent.
+        clearIntent(authenticatedUser.id, intent);
+        setPendingIntent(null);
+      }
+      if (result.isBackendPending) setBackendPendingNotice(result.message);
+      else setSubmissionError(result.message);
     } catch {
-      setSubmissionError("Không thể hoàn tất giữ túi lúc này. Bạn có thể bấm Thử lại an toàn.");
+      setSubmissionError("Chưa thể xác nhận đặt túi. Nếu có yêu cầu đang chờ, hãy thử lại với yêu cầu đó.");
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
       setIsSavingProfile(false);
     }
@@ -487,15 +413,13 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
     if (reservationResult?.pickup_code) {
       void navigator.clipboard.writeText(reservationResult.pickup_code);
       setCopiedCode(true);
-      toast.success(`Đã sao chép mã ${reservationResult.pickup_code}`);
+      toast.success("Đã sao chép mã nhận túi.");
       setTimeout(() => setCopiedCode(false), 2400);
     }
   };
 
-  const referralCode = `CBT${customerPhone.slice(-4).toUpperCase() || "SAIGON"}`;
-
   const copyReferralLink = () => {
-    const link = `${typeof window !== "undefined" ? window.location.origin : ""}/?ref=${referralCode}`;
+    const link = `${typeof window !== "undefined" ? window.location.origin : ""}/`;
     void navigator.clipboard.writeText(link);
     toast.success("Đã sao chép link giới thiệu tặng bạn bè!");
   };
@@ -572,18 +496,18 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
           <div className="lg:hidden mb-6 p-4 rounded-2xl bg-white border border-[#173F35]/15 space-y-3 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[#173F35]">{bag.storeName}</span>
-              <span className="text-[#173F35]/70">{bag.storeDistrict}</span>
+              <span className="text-[#173F35]/70">{bag.storeAddress}</span>
             </div>
             <div className="flex items-center justify-between text-[#173F35]/80">
               <span>Khung giờ nhận:</span>
-              <span className="font-semibold">{bag.pickupWindow} hôm nay</span>
+              <span className="font-semibold">{bag.pickupWindow}</span>
             </div>
             <div className="flex items-center justify-between text-[#173F35]/80">
               <span>Số lượng giữ:</span>
               <span className="font-semibold">{quantity} phần</span>
             </div>
             <div className="pt-2 border-t border-[#173F35]/10 flex items-center justify-between font-bold text-sm text-[#173F35]">
-              <span>Thanh toán tại quán:</span>
+              <span>Thanh toán tại cửa hàng:</span>
               <span>{formatPrice(totalPayable)}</span>
             </div>
           </div>
@@ -653,6 +577,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                         <span className="cbt-qty-label">Số lượng phần ăn muốn giữ:</span>
                         <span className="cbt-qty-stock-pill">
                           {isSoldOut ? "Đã hết phần ăn" : `Còn ${bag.stock} phần sẵn sàng`}
+                          <span className="block">{availabilityMessage(bag)}</span>
                         </span>
                       </div>
 
@@ -663,7 +588,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                       >
                         {[1, 2, 3].slice(0, maxAllowedQuantity).map((q) => {
                           const isSelected = quantity === q;
-                          const isAvailable = q <= bag.stock;
+                          const isAvailable = q <= bag.stock && !pendingIntent;
                           const qPrice = bag.rescuePrice * q;
                           const qSavings = itemSavings * q;
 
@@ -701,7 +626,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                     <div className="cbt-reassurance-box" role="note">
                       <ShieldCheck size={20} className="cbt-reassurance-icon" />
                       <p className="cbt-reassurance-copy">
-                        <strong>Thanh toán trực tiếp tại quán:</strong> Bạn chỉ thanh toán{" "}
+                        <strong>Thanh toán tại cửa hàng:</strong> Bạn chỉ thanh toán{" "}
                         <strong>{formatPrice(totalPayable)}</strong> (tiền mặt hoặc chuyển khoản)
                         khi nhân viên quán trao tận tay túi phần ăn. Cứu Bữa Tối không thu tiền trực
                         tuyến trước.
@@ -712,7 +637,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                     <div className="cbt-btn-row">
                       <button
                         type="button"
-                        disabled={isSoldOut}
+                        disabled={isSoldOut || serverAvailability !== "open" || sessionLoading}
                         onClick={handleProceedToOtp}
                         className="cbt-btn-primary"
                       >
@@ -933,7 +858,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                           <div className="flex items-center gap-2">
                             <CheckCircle2 size={15} className="text-emerald-600" />
                             <span>
-                              Đã xác thực email: <strong>{authenticatedUser.email}</strong>
+                              Email đã xác thực{authenticatedUser.email ? ": " + authenticatedUser.email : ""}
                             </span>
                           </div>
                           <span className="text-[10px] uppercase tracking-wider font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
@@ -1002,7 +927,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                           <div className="pt-2 flex gap-2">
                             <button
                               type="button"
-                              onClick={handleConfirmReservation}
+                              onClick={() => void handleConfirmReservation()}
                               className="px-3 py-1.5 bg-amber-800 text-amber-50 rounded-lg text-xs font-semibold hover:bg-amber-900 cursor-pointer"
                             >
                               Thử lại
@@ -1025,7 +950,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                           </div>
                           <button
                             type="button"
-                            onClick={handleConfirmReservation}
+                            onClick={() => void handleConfirmReservation()}
                             className="text-xs font-bold underline hover:text-red-900 shrink-0"
                           >
                             Thử lại
@@ -1052,14 +977,14 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                         <button
                           type="button"
                           disabled={isSubmitting || isSavingProfile}
-                          onClick={handleConfirmReservation}
+                          onClick={() => void handleConfirmReservation()}
                           className="cbt-btn-primary"
                         >
                           {isSubmitting ? (
                             <span>Đang tạo phiếu nhận túi...</span>
                           ) : (
                             <>
-                              <span>Xác nhận giữ túi</span>
+                              <span>{pendingIntent ? "Tiếp tục yêu cầu đã lưu" : "Xác nhận giữ túi"}</span>
                               <Ticket size={16} />
                             </>
                           )}
@@ -1085,7 +1010,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
               <div className="cbt-stub-content">
                 <h2 className="cbt-stub-dish-title">{bag.title}</h2>
                 <div className="cbt-stub-merchant-row">
-                  <span>{bag.storeName}</span> · <span>{bag.storeDistrict}</span>
+                  <span>{bag.storeName}</span> · <span>{bag.storeAddress}</span>
                 </div>
 
                 <div className="cbt-stub-logistics-list">
@@ -1121,7 +1046,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                 </div>
 
                 <p className="cbt-stub-footer-note">
-                  Thanh toán trực tiếp tại quán khi nhận túi · Không thu tiền trước
+                  Thanh toán tại cửa hàng khi nhận túi · Không thu tiền trước
                 </p>
               </div>
             </aside>
@@ -1153,6 +1078,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
               </nav>
 
               <div className="cbt-ticket-success-header">
+                <Link to="/my-reservations" className="text-sm underline">Vé của tôi</Link>
                 {reservationResult.status === "confirmed" ? (
                   <>
                     <div className="cbt-ticket-success-pill">
@@ -1169,28 +1095,28 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                   <>
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-red-100 text-red-800 rounded-full text-xs font-semibold uppercase tracking-wider mb-2">
                       <XCircle size={14} />
-                      <span>ĐÃ HỦY THEO YÊU CẦU</span>
+                      <span>{reservationResult.status === "expired" ? "ĐÃ HẾT GIỜ NHẬN" : "ĐÃ HỦY THEO YÊU CẦU"}</span>
                     </div>
-                    <h1 className="cbt-ticket-main-headline text-stone-600">Phiếu Đã Hủy</h1>
+                    <h1 className="cbt-ticket-main-headline text-stone-600">{reservationResult.status === "expired" ? "Phiếu hết giờ nhận" : "Phiếu đã hủy"}</h1>
                     <p className="cbt-ticket-subheadline">
-                      Bạn đã hủy giữ phần ăn này thành công. Suất ăn đã được hoàn lại cho quán.
+                      {reservationResult.status === "expired" ? "Đã qua khung giờ nhận của phiếu này." : "Phiếu đã hủy và tồn kho đã được hoàn lại cho quán."}
                     </p>
                   </>
                 )}
               </div>
 
               {/* Physical Restaurant Collection Ticket Card */}
-              <article className="cbt-restaurant-ticket" aria-label="Phiếu nhận túi Cứu Bữa Tối">
+              <article className="cbt-restaurant-ticket" aria-label="Phiếu nhận túi Vừa Ngon Vừa Hời">
                 {/* Upper Stub: Restaurant & Issue Metadata */}
                 <div className="cbt-ticket-top-stub">
                   <div className="cbt-ticket-watermark-row">
                     <Leaf size={16} />
-                    <span>CỨU BỮA TỐI · PHIẾU NHẬN MÓN</span>
+                    <span>VỪA NGON VỪA HỜI · PHIẾU NHẬN MÓN</span>
                   </div>
                   {reservationResult.status === "confirmed" ? (
                     <span className="cbt-ticket-verified-tag">XÁC NHẬN BỞI MÁY CHỦ</span>
                   ) : (
-                    <span className="cbt-ticket-cancelled-tag">ĐÃ HỦY BỎ</span>
+                    <span className="cbt-ticket-cancelled-tag">{reservationResult.status === "expired" ? "HẾT GIỜ NHẬN" : "ĐÃ HỦY"}</span>
                   )}
                 </div>
 
@@ -1233,7 +1159,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                     </>
                   ) : (
                     <div className="py-4 text-center text-stone-500 text-sm">
-                      Mã nhận túi đã hết hiệu lực do phiếu đã được hủy.
+                      Mã nhận túi không còn hiệu lực.
                     </div>
                   )}
 
@@ -1293,12 +1219,12 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                           : bag.pickupWindow}
                       </span>
                       <span className="cbt-ledger-subvalue">
-                        Hôm nay ({reservationResult.active_date || bag.activeDate})
+                        Ngày nhận: {reservationResult.active_date || bag.activeDate}
                       </span>
                     </div>
 
                     <div className="cbt-ledger-group">
-                      <span className="cbt-ledger-label">Thanh toán tại quán</span>
+                      <span className="cbt-ledger-label">Thanh toán tại cửa hàng</span>
                       <span className="cbt-ledger-value text-[#F26A3D]">
                         {formatPrice(reservationResult.total_price || totalPayable)}
                       </span>
@@ -1401,7 +1327,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                     <span>Rủ bạn bè cùng giữ ấm bữa tối</span>
                   </div>
                   <p className="cbt-ref-text-desc">
-                    Mã giới thiệu của bạn là <b>{referralCode}</b>. Hãy cùng lan tỏa thông điệp ẩm
+                    Hãy cùng lan tỏa thông điệp ẩm
                     thực bền vững.
                   </p>
                 </div>

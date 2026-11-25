@@ -835,7 +835,7 @@ export async function submitReservation(
         }
 
         // Must have valid status "confirmed" and valid pickup_code
-        if (res.status === "confirmed" && res.pickup_code) {
+        if ((res.status === "confirmed" && res.pickup_code) || res.status === "expired") {
           return {
             ok: true,
             replayed: Boolean(data.replayed),
