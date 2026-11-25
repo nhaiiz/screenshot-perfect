@@ -56,6 +56,7 @@ import {
   generateSheetCsvPreview,
 } from "@/lib/marketplace/sheets-export-spec";
 import { formatPrice } from "@/lib/marketplace/catalog";
+import { logoutAdmin } from "@/lib/marketplace/admin-auth";
 import { rotateStorePin, revokeStorePin } from "@/lib/marketplace/pickup-api";
 import {
   getAdminReservationsBoard,
@@ -235,11 +236,19 @@ export function AdminWorkspace() {
     setCustomers(mockMarketplace.getCustomers());
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("cbt_admin_preview");
-    sessionStorage.removeItem("cbt_admin_user");
-    toast.info("Đã đăng xuất khỏi cổng Quản trị.");
-    void navigate({ to: "/admin/login" });
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logoutAdmin();
+      toast.info("Đã đăng xuất khỏi cổng Quản trị.");
+      void navigate({ to: "/admin/login", replace: true });
+    } catch {
+      toast.error("Chưa thể xác nhận đăng xuất. Vui lòng thử lại.");
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   // Stock update stepper
@@ -731,6 +740,7 @@ export function AdminWorkspace() {
           <button
             type="button"
             onClick={handleLogout}
+            disabled={loggingOut}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white font-medium text-xs transition-colors cursor-pointer"
             title="Đăng xuất"
           >

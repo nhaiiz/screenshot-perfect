@@ -86,7 +86,6 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    sessionStorage.setItem("cbt_admin_preview", "true");
 
     getBoardSpy = vi.spyOn(adminApi, "getAdminReservationsBoard").mockResolvedValue({
       ok: true,
