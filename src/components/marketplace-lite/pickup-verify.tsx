@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Clock,
@@ -28,44 +28,46 @@ type VerificationStep =
   | "ERROR";
 
 export function PickupVerifyComponent() {
+  const capturedHashTokenRef = useRef<string | null>(null);
   const [step, setStep] = useState<VerificationStep>("INIT");
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [pin, setPin] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [retryAfter, setRetryAfter] = useState<number | null>(null);
 
-  // In-memory verification details (never persisted)
+  // In-memory verification details (never persisted to storage)
   const [verificationData, setVerificationData] = useState<PickupVerificationResponse | null>(null);
   const [reportResult, setReportResult] = useState<PickupReportResponse | null>(null);
 
-  // Extract hash fragment on mount and immediately sanitize URL
+  // Extract hash fragment once on initial mount (StrictMode-safe) and immediately sanitize URL
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    let token = "";
-    if (window.location.hash) {
-      token = window.location.hash.replace(/^#/, "").trim();
+    if (capturedHashTokenRef.current === null) {
+      const initialToken = window.location.hash
+        ? window.location.hash.replace(/^#/, "").trim()
+        : "";
+      capturedHashTokenRef.current = initialToken;
+
+      try {
+        window.history.replaceState(null, "", window.location.pathname);
+      } catch {
+        // Ignored
+      }
     }
 
-    // Immediately remove hash fragment from URL and history for privacy
-    try {
-      window.history.replaceState(null, "", window.location.pathname);
-    } catch {
-      // Ignored
-    }
-
+    const token = capturedHashTokenRef.current;
     if (token) {
       setQrToken(token);
       setStep("PROMPT_PIN");
     } else {
       setStep("ERROR");
       setErrorMessage(
-        "Không tìm thấy mã vé từ camera. Vui lòng quét lại mã QR trên Dinner Ticket của khách hàng.",
+        "Không tìm thấy mã vé từ camera. Vui lòng quét lại mã QR trên Dinner Ticket của khách hàng."
       );
     }
   }, []);
 
-  // Format Vietnam time (GMT+7)
   const formatVnTime = (isoString: string | null | undefined): string => {
     if (!isoString) return "";
     try {
@@ -76,7 +78,7 @@ export function PickupVerifyComponent() {
           hour: "2-digit",
           minute: "2-digit",
         }) +
-        " " +
+        " · " +
         d.toLocaleDateString("vi-VN", {
           timeZone: "Asia/Ho_Chi_Minh",
           day: "2-digit",
@@ -89,17 +91,30 @@ export function PickupVerifyComponent() {
     }
   };
 
+  const formatVnClockOnly = (isoString: string | null | undefined): string => {
+    if (!isoString) return "";
+    try {
+      return new Date(isoString).toLocaleTimeString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return isoString;
+    }
+  };
+
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!qrToken) {
-      setErrorMessage("Thiếu mã vé QR. Vui lòng quét lại mã QR.");
+      setErrorMessage("Thiếu mã vé QR. Vui lòng quét lại mã QR trên vé khách hàng.");
       setStep("ERROR");
       return;
     }
 
     const cleanPin = pin.trim();
     if (cleanPin.length !== 6 || !/^\d{6}$/.test(cleanPin)) {
-      setErrorMessage("Vui lòng nhập đúng 6 chữ số mã PIN của quán.");
+      setErrorMessage("Vui lòng nhập đúng 6 chữ số mã PIN cửa hàng.");
       return;
     }
 
@@ -109,7 +124,7 @@ export function PickupVerifyComponent() {
 
     const result = await verifyPickupTicket({ qrToken, pin: cleanPin });
 
-    // Always clear PIN from state after verification attempt
+    // Always clear PIN from state immediately after verification attempt
     setPin("");
 
     if (result.ok) {
@@ -130,7 +145,7 @@ export function PickupVerifyComponent() {
 
   const handleReportSubmit = async () => {
     if (!verificationData?.reportProof) {
-      setErrorMessage("Quyền báo cáo (reportProof) không khả dụng hoặc đã hết hạn.");
+      setErrorMessage("Phiên xác nhận đã hết hạn. Vui lòng quét lại mã QR trên vé khách hàng.");
       return;
     }
 
@@ -146,21 +161,20 @@ export function PickupVerifyComponent() {
       if (result.status === 201) {
         setStep("REPORTED");
       } else {
-        // 200 replayed / already reported
         setStep("ALREADY_REPORTED");
       }
     } else {
-      setErrorMessage(result.message);
-      if (result.code === "PICKUP_VERIFICATION_FAILED") {
-        setErrorMessage(
-          "Quyền báo cáo đã hết hạn hoặc vé không còn hợp lệ. Vui lòng quét lại mã QR.",
-        );
-      }
+      setErrorMessage(
+        result.code === "PICKUP_VERIFICATION_FAILED"
+          ? "Quyền báo cáo đã hết hạn hoặc vé không còn hợp lệ. Vui lòng quét lại mã QR."
+          : result.message
+      );
       setStep("ELIGIBLE");
     }
   };
 
   const handleResetForNext = () => {
+    capturedHashTokenRef.current = null;
     setQrToken(null);
     setPin("");
     setVerificationData(null);
@@ -172,58 +186,65 @@ export function PickupVerifyComponent() {
     }
   };
 
+  const reconciliationCompleted =
+    (reportResult?.reconciliationStatus ?? verificationData?.reconciliationStatus) === "completed";
+
   return (
-    <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden box-border bg-stone-900 text-stone-100 flex flex-col justify-between p-4 sm:p-6 font-sans">
-      {/* Brand Header */}
-      <header className="max-w-md mx-auto w-full pt-4 pb-2 text-center">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-800 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-2">
-          <Store className="w-3.5 h-3.5" />
-          <span>Cổng Xác Minh Cửa Hàng (PR05.3)</span>
+    <div className="box-border flex min-h-screen w-full max-w-[100vw] flex-col justify-between overflow-x-hidden bg-[#F7F1E5] px-4 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] font-sans text-[#173F35] sm:p-6">
+      {/* Counter Utility Header */}
+      <header className="mx-auto w-full max-w-md pb-3 text-center">
+        <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-[#173F35]/20 bg-[#173F35] px-3.5 py-1 text-[12px] font-semibold tracking-wide text-[#F7F1E5]">
+          <Store className="h-3.5 w-3.5 text-[#D9C39E]" aria-hidden="true" />
+          <span>Cổng xác minh cửa hàng</span>
         </div>
-        <h1 className="font-serif text-2xl font-bold tracking-tight text-white">
-          Vừa Ngon Vừa Hời · Giao Nhận Quán
+        <h1 className="font-serif text-2xl font-bold tracking-tight text-[#173F35]">
+          Vừa Ngon Vừa Hời · Quầy Giao Nhận
         </h1>
-        <p className="text-xs text-stone-400 mt-1">
-          Hệ thống xác thực mã Dinner Ticket & Báo cáo giao nhận tại quầy
+        <p className="mt-1 text-[13px] text-[#4E645B]">
+          Kiểm tra Dinner Ticket và báo cáo giao túi tại quầy thu ngân
         </p>
       </header>
 
-      {/* Main Interactive Card */}
-      <main className="max-w-md mx-auto w-full my-auto py-4">
-        <div className="bg-stone-800/90 border border-stone-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-md">
+      {/* Main Counter Card */}
+      <main className="mx-auto my-auto w-full max-w-md py-3">
+        <div className="rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-5 shadow-[0_14px_34px_-14px_rgba(23,63,53,0.14)] sm:p-7">
           {/* STEP: PROMPT_PIN or VERIFYING */}
           {(step === "PROMPT_PIN" || step === "VERIFYING") && (
-            <div className="space-y-6">
-              <div className="text-center space-y-2">
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto mb-3">
-                  <QrCode className="w-6 h-6" />
+            <div className="space-y-5">
+              <div className="space-y-1.5 text-center">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#173F35]/8 text-[#173F35]">
+                  <QrCode className="h-6 w-6" aria-hidden="true" />
                 </div>
-                <h2 className="text-lg font-bold text-white">Đã nhận diện mã vé QR</h2>
-                <p className="text-xs text-stone-400 leading-relaxed">
-                  Nhập mã Store PIN 6 chữ số do ADMIN cấp cho quán của bạn để xác thực thông tin đơn
-                  hàng.
+                <h2 className="font-serif text-xl font-bold text-[#173F35]">
+                  Đã nhận diện mã vé QR
+                </h2>
+                <p className="text-[13px] leading-relaxed text-[#4E645B]">
+                  Nhập mã PIN 6 chữ số của cửa hàng để mở khóa số lượng phần ăn và khung giờ nhận.
                 </p>
               </div>
 
               {errorMessage && (
-                <div className="p-3.5 rounded-2xl bg-red-950/60 border border-red-800/80 text-red-300 text-xs flex items-start gap-2.5">
-                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+                <div
+                  className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-[13px] text-red-800"
+                  role="alert"
+                >
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
                   <div className="space-y-1">
-                    <p className="font-medium">{errorMessage}</p>
+                    <p className="font-semibold">{errorMessage}</p>
                     {retryAfter && (
-                      <p className="text-stone-400 text-[11px]">
-                        Vui lòng chờ hết thời gian khóa tạm thời trước khi thử lại.
+                      <p className="text-[12px] text-red-700">
+                        Vui lòng chờ hết thời gian tạm khóa ({retryAfter}s) trước khi nhập lại PIN.
                       </p>
                     )}
                   </div>
                 </div>
               )}
 
-              <form onSubmit={handlePinSubmit} className="space-y-4">
+              <form onSubmit={(e) => void handlePinSubmit(e)} className="space-y-4">
                 <div>
                   <label
                     htmlFor="store-pin-input"
-                    className="block text-xs font-semibold text-stone-300 mb-2 text-center"
+                    className="mb-2 block text-center text-[13px] font-semibold text-[#173F35]"
                   >
                     Mã PIN cửa hàng (6 chữ số)
                   </label>
@@ -233,33 +254,33 @@ export function PickupVerifyComponent() {
                     inputMode="numeric"
                     pattern="\d{6}"
                     maxLength={6}
-                    autoComplete="one-time-code"
+                    autoComplete="off"
                     autoFocus
                     value={pin}
                     onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     placeholder="••••••"
                     disabled={step === "VERIFYING"}
-                    className="w-full text-center text-2xl sm:text-3xl font-mono tracking-[0.25em] sm:tracking-[0.5em] py-3 sm:py-3.5 px-3 sm:px-4 rounded-2xl bg-stone-900 border border-stone-700 text-white placeholder-stone-600 focus:outline-hidden focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all disabled:opacity-50 box-border"
+                    className="box-border h-14 w-full rounded-xl border-2 border-[#173F35]/25 bg-white px-4 text-center font-mono text-2xl font-bold tracking-[0.35em] text-[#173F35] placeholder-stone-300 transition-all focus:border-[#173F35] focus:ring-2 focus:ring-[#173F35]/15 focus:outline-hidden disabled:opacity-50 sm:text-3xl"
                   />
-                  <p className="text-[11px] text-stone-500 text-center mt-2">
-                    Không chia sẻ mã PIN cho khách hàng hoặc bên ngoài.
+                  <p className="mt-2 text-center text-[12px] text-[#4E645B]">
+                    Chỉ nhân viên quán nhập mã PIN, không đưa điện thoại cho khách tự nhập.
                   </p>
                 </div>
 
                 <button
                   type="submit"
                   disabled={pin.length !== 6 || step === "VERIFYING"}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-semibold text-sm transition-all shadow-lg shadow-emerald-950/40 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#173F35] px-4 py-3.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#123129] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {step === "VERIFYING" ? (
                     <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Đang xác thực vé & PIN...</span>
+                      <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      <span>Đang kiểm tra vé & mã PIN…</span>
                     </>
                   ) : (
                     <>
                       <span>Mở khóa thông tin vé</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </>
                   )}
                 </button>
@@ -269,71 +290,75 @@ export function PickupVerifyComponent() {
 
           {/* STEP: ELIGIBLE or REPORTING */}
           {(step === "ELIGIBLE" || step === "REPORTING") && verificationData && (
-            <div className="space-y-6">
-              <div className="p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 text-xs flex items-center gap-2.5">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <div className="space-y-5">
+              <div className="flex items-start gap-2.5 rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-[13px] text-emerald-950">
+                <CheckCircle2
+                  className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700"
+                  aria-hidden="true"
+                />
                 <div>
-                  <span className="font-bold uppercase tracking-wider block text-[11px]">
+                  <span className="block font-bold text-emerald-900">
                     Vé hợp lệ · Sẵn sàng giao món
                   </span>
-                  <span className="text-stone-300">
-                    Vui lòng đối chiếu số lượng và thu tiền trực tiếp tại quầy.
+                  <span className="text-emerald-800">
+                    Đối chiếu số lượng và thu tiền trực tiếp tại quầy trước khi xác nhận giao túi.
                   </span>
                 </div>
               </div>
 
               {/* Authorized Ticket Details */}
-              <div className="bg-stone-900/80 rounded-2xl p-4 border border-stone-800 space-y-3.5 text-xs">
-                <div className="flex items-center justify-between pb-3 border-b border-stone-800">
-                  <span className="text-stone-400 flex items-center gap-1.5">
-                    <ShoppingBag className="w-4 h-4 text-emerald-400" />
-                    Số lượng túi nhận:
+              <div className="space-y-3.5 rounded-xl border border-[#DED2BE] bg-white p-4 text-[14px]">
+                <div className="flex items-center justify-between border-b border-[#DED2BE]/70 pb-3">
+                  <span className="flex items-center gap-2 text-[#4E645B]">
+                    <ShoppingBag className="h-4 w-4 text-[#173F35]" aria-hidden="true" />
+                    <span>Số lượng cần giao</span>
                   </span>
-                  <span className="font-bold text-base text-white">
+                  <span className="font-serif text-xl font-bold text-[#173F35]">
                     {verificationData.quantity} phần ăn
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between pb-3 border-b border-stone-800">
-                  <span className="text-stone-400 flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-amber-400" />
-                    Khung giờ nhận món:
+                <div className="flex items-center justify-between border-b border-[#DED2BE]/70 pb-3">
+                  <span className="flex items-center gap-2 text-[#4E645B]">
+                    <Clock className="h-4 w-4 text-[#F26A3D]" aria-hidden="true" />
+                    <span>Khung giờ nhận</span>
                   </span>
-                  <span className="font-medium text-stone-200">
-                    {formatVnTime(verificationData.pickupStartsAt)} –{" "}
-                    {formatVnTime(verificationData.pickupEndsAt)}
+                  <span className="font-semibold text-[#173F35] tabular-nums">
+                    {formatVnClockOnly(verificationData.pickupStartsAt)} –{" "}
+                    {formatVnClockOnly(verificationData.pickupEndsAt)}
                   </span>
                 </div>
 
-                <div className="pt-1">
-                  <div className="text-[11px] text-stone-400 leading-relaxed bg-stone-950/40 p-2.5 rounded-xl border border-stone-800/60">
-                    <strong className="text-amber-300">Quy trình quầy:</strong> Giao đúng{" "}
-                    <span className="text-white font-bold">{verificationData.quantity} phần</span>,
-                    thu tiền mặt hoặc chuyển khoản theo giá niêm yết trên vé của khách.
-                  </div>
+                <div className="rounded-lg bg-[#F7F1E5] p-3 text-[13px] leading-relaxed text-[#173F35]">
+                  <strong>Thao tác tại quầy:</strong> Trao đúng{" "}
+                  <strong>{verificationData.quantity} phần</strong> và thu tiền mặt hoặc chuyển khoản
+                  theo số tiền hiển thị trên Dinner Ticket của khách.
                 </div>
               </div>
 
               {errorMessage && (
-                <div className="p-3 rounded-xl bg-red-950/60 border border-red-800 text-red-300 text-xs">
+                <div
+                  className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-[13px] font-medium text-red-800"
+                  role="alert"
+                >
                   {errorMessage}
                 </div>
               )}
 
               <button
                 type="button"
-                onClick={handleReportSubmit}
+                onClick={() => void handleReportSubmit()}
                 disabled={step === "REPORTING"}
-                className="w-full py-4 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-sm transition-all shadow-xl shadow-emerald-950/50 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F26A3D] px-4 py-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#d8582d] disabled:opacity-50"
               >
                 {step === "REPORTING" ? (
                   <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Đang gửi báo cáo giao món...</span>
+                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>Đang gửi báo cáo giao túi…</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-5 h-5" />
+                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                     <span>Báo cáo đã giao món & Đã thu tiền</span>
                   </>
                 )}
@@ -343,105 +368,104 @@ export function PickupVerifyComponent() {
 
           {/* STEP: REPORTED (Fresh 201) */}
           {step === "REPORTED" && (
-            <div className="space-y-6 text-center py-2">
-              <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto shadow-inner">
-                <CheckCircle2 className="w-9 h-9" />
+            <div className="space-y-5 py-2 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700">
+                <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
               </div>
 
               <div className="space-y-2">
-                <h2 className="text-xl font-bold text-white font-serif">
+                <h2 className="font-serif text-2xl font-bold text-[#173F35]">
                   Đã ghi nhận báo cáo giao món
                 </h2>
-                <div className="inline-block px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-                  Chờ ADMIN đối soát
+                <div className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[12px] font-semibold text-amber-900">
+                  {reconciliationCompleted ? "Đã được xác nhận hoàn tất" : "Chờ ADMIN đối soát"}
                 </div>
               </div>
 
-              <p className="text-xs text-stone-300 leading-relaxed max-w-xs mx-auto">
-                Báo cáo của cửa hàng đã được lưu trữ thành công vào lúc{" "}
-                <strong className="text-white font-mono">
+              <p className="mx-auto max-w-xs text-[13px] leading-relaxed text-[#4E645B]">
+                Đã gửi báo cáo giao túi lúc{" "}
+                <strong className="font-mono text-[#173F35]">
                   {formatVnTime(reportResult?.reportedAt)}
                 </strong>
-                . Quản trị viên (ADMIN) sẽ thực hiện đối chiếu và hoàn tất chu kỳ đối soát.
+                . Bộ phận vận hành Vừa Ngon Vừa Hời sẽ đối chiếu và xác nhận hoàn tất trong kỳ đối
+                soát cuối ngày.
               </p>
 
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={handleResetForNext}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-stone-700 hover:bg-stone-600 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Quét tiếp vé khác</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleResetForNext}
+                className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#173F35]/25 bg-white px-4 py-3 text-sm font-semibold text-[#173F35] transition-colors hover:bg-[#173F35]/5"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <span>Quét tiếp vé khác</span>
+              </button>
             </div>
           )}
 
           {/* STEP: ALREADY_REPORTED (200 replayed or initially reported) */}
           {step === "ALREADY_REPORTED" && (
-            <div className="space-y-6 text-center py-2">
-              <div className="w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto shadow-inner">
-                <AlertTriangle className="w-9 h-9" />
+            <div className="space-y-5 py-2 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-amber-700">
+                <AlertTriangle className="h-8 w-8" aria-hidden="true" />
               </div>
 
               <div className="space-y-2">
-                <h2 className="text-xl font-bold text-white font-serif">
+                <h2 className="font-serif text-2xl font-bold text-[#173F35]">
                   Vé này đã được báo cáo trước đó
                 </h2>
-                <div className="inline-block px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold">
-                  Chờ ADMIN đối soát
+                <div className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[12px] font-semibold text-amber-900">
+                  {reconciliationCompleted ? "Đã được xác nhận hoàn tất" : "Chờ ADMIN đối soát"}
                 </div>
               </div>
 
-              <p className="text-xs text-stone-300 leading-relaxed max-w-xs mx-auto">
-                Báo cáo giao món cho vé này đã được ghi nhận vào lúc{" "}
-                <strong className="text-white font-mono">
+              <p className="mx-auto max-w-xs text-[13px] leading-relaxed text-[#4E645B]">
+                Báo cáo giao túi cho vé này đã được ghi nhận lúc{" "}
+                <strong className="font-mono text-[#173F35]">
                   {formatVnTime(reportResult?.reportedAt || verificationData?.reportedAt)}
                 </strong>
-                . Không cần thao tác lại.
+                . Nhân viên quán không cần gửi lại.
               </p>
 
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={handleResetForNext}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-stone-700 hover:bg-stone-600 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Quét tiếp vé khác</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleResetForNext}
+                className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#173F35]/25 bg-white px-4 py-3 text-sm font-semibold text-[#173F35] transition-colors hover:bg-[#173F35]/5"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <span>Quét tiếp vé khác</span>
+              </button>
             </div>
           )}
 
           {/* STEP: ERROR / MISSING HASH */}
           {step === "ERROR" && (
-            <div className="space-y-6 text-center py-2">
-              <div className="w-16 h-16 rounded-full bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center mx-auto shadow-inner">
-                <ShieldAlert className="w-9 h-9" />
+            <div className="space-y-5 py-2 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-red-200 bg-red-50 text-red-700">
+                <ShieldAlert className="h-7 w-7" aria-hidden="true" />
               </div>
 
-              <div className="space-y-2">
-                <h2 className="text-lg font-bold text-white">Chưa phát hiện mã vé</h2>
-                <p className="text-xs text-stone-400 leading-relaxed max-w-xs mx-auto">
-                  {errorMessage || "Không tìm thấy token vé từ liên kết quét mã QR."}
+              <div className="space-y-1.5">
+                <h2 className="font-serif text-xl font-bold text-[#173F35]">
+                  Chưa phát hiện mã vé
+                </h2>
+                <p className="mx-auto max-w-xs text-[13px] leading-relaxed text-[#4E645B]">
+                  {errorMessage || "Không tìm thấy mã xác minh từ liên kết quét QR."}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-stone-900 border border-stone-800 text-[11px] text-stone-400 text-left space-y-1.5">
-                <p className="font-semibold text-stone-200">Hướng dẫn nhân viên quán:</p>
-                <ol className="list-decimal list-inside space-y-1 text-stone-400">
-                  <li>Yêu cầu khách hàng mở Dinner Ticket trên điện thoại.</li>
-                  <li>Dùng camera smartphone của quán quét trực tiếp mã QR trên vé.</li>
-                  <li>Bấm vào đường link hiện lên để mở trang này với mã vé tự động.</li>
+              <div className="space-y-1.5 rounded-xl border border-[#DED2BE] bg-[#F7F1E5]/70 p-4 text-left text-[13px] text-[#173F35]">
+                <p className="font-semibold">Cách quét vé đúng tại quầy:</p>
+                <ol className="list-inside list-decimal space-y-1 text-[#4E645B]">
+                  <li>Nhờ khách mở Dinner Ticket trên điện thoại.</li>
+                  <li>Dùng camera điện thoại của quán quét trực tiếp mã QR trên vé.</li>
+                  <li>Nhấn vào liên kết hiện ra để nhập mã PIN cửa hàng.</li>
                 </ol>
               </div>
 
               <button
                 type="button"
                 onClick={handleResetForNext}
-                className="w-full py-3.5 px-4 rounded-2xl bg-stone-700 hover:bg-stone-600 text-white font-semibold text-xs transition-colors cursor-pointer"
+                className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-xl border border-[#173F35]/25 bg-white px-4 py-3 text-sm font-semibold text-[#173F35] transition-colors hover:bg-[#173F35]/5"
               >
                 Tải lại trang
               </button>
@@ -451,9 +475,11 @@ export function PickupVerifyComponent() {
       </main>
 
       {/* Security Footer */}
-      <footer className="max-w-md mx-auto w-full pt-4 pb-2 text-center text-[11px] text-stone-500 space-y-1">
-        <p>Phiên xác minh tự xóa khỏi thanh địa chỉ để bảo vệ quyền riêng tư.</p>
-        <p>Vừa Ngon Vừa Hời · Phiên bản xác nhận quầy V10 · PR05.3 Canonical</p>
+      <footer className="mx-auto w-full max-w-md pt-3 text-center text-[12px] text-[#4E645B]">
+        <p>Mã vé tự động ẩn khỏi thanh địa chỉ ngay sau khi quét để bảo mật.</p>
+        <p className="mt-0.5 font-medium text-[#173F35]/80">
+          Vừa Ngon Vừa Hời · Cổng giao nhận dành cho quán đối tác
+        </p>
       </footer>
     </div>
   );

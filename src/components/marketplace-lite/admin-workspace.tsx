@@ -677,11 +677,11 @@ export function AdminWorkspace() {
             <span className="w-8 h-8 rounded-lg bg-[#F26A3D] text-white flex items-center justify-center shadow-xs">
               <Leaf size={16} />
             </span>
-            <span>Vừa Ngon Vừa Hời · Admin Portal</span>
+            <span>Vừa Ngon Vừa Hời · Admin</span>
           </Link>
 
           <span className="hidden lg:inline-flex text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/10 text-emerald-200">
-            Track A · Market Validation
+            Trung tâm điều hành
           </span>
         </div>
 
@@ -796,13 +796,13 @@ export function AdminWorkspace() {
                   </div>
                   <div>
                     <div className="font-bold text-sm text-[#173F35] flex items-center gap-2">
-                      <span>Cổng Quản trị Vận hành Thực tế (PR05.4 Admin Lite)</span>
+                      <span>Cổng Quản trị Vận hành Thực tế</span>
                       <span className="px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 text-[10px] uppercase font-bold tracking-wider">
-                        Trực tiếp Backend
+                        Trực tiếp
                       </span>
                     </div>
                     <p className="text-emerald-800 text-xs mt-0.5 leading-relaxed">
-                      Dữ liệu đơn giữ chỗ, số túi, đối soát nhận món và tiền mặt thu tại quầy được đồng bộ trực tiếp từ cơ sở dữ liệu PostgreSQL. Các thao tác đối soát có hiệu lực chính thức và được ghi vết kiểm toán (Audit History).
+                      Dữ liệu đơn giữ chỗ, số túi, đối soát nhận món và tiền thu tại quầy được đồng bộ trực tiếp từ hệ thống vận hành. Mọi thao tác đối soát đều lưu vết kiểm toán đầy đủ.
                     </p>
                   </div>
                 </div>
@@ -862,11 +862,11 @@ export function AdminWorkspace() {
               <div className="space-y-6">
                 <div>
                   <h1 className="font-serif text-2xl md:text-3xl font-bold text-[#173F35]">
-                    {isRealMode ? "Tổng quan Vận hành Thực tế (PR05.4)" : "Tổng quan Vận hành hôm nay"}
+                    {isRealMode ? "Tổng quan vận hành hôm nay" : "Tổng quan Vận hành hôm nay"}
                   </h1>
                   <p className="text-stone-600 text-xs mt-1">
                     {isRealMode
-                      ? "Chỉ số tổng hợp theo thời gian thực từ API GET /api/v2/admin/reservations (PostgreSQL)."
+                      ? "Tổng hợp số lượng đơn giữ chỗ, giao nhận tại quầy và tình trạng đối soát trong ngày."
                       : "Chỉ số thực tế về lượt giữ chỗ, số túi cứu bữa và hiệu quả chiến dịch."}
                   </p>
                 </div>
@@ -938,7 +938,7 @@ export function AdminWorkspace() {
 
                     <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs">
                       <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
-                        Tiền đối soát thu tại quầy
+                        Doanh số thu tại quầy của quán
                       </div>
                       <div className="font-serif text-2xl font-bold text-[#173F35] mt-2">
                         {formatPrice(realBoard?.summary.reconciledCollectedVnd ?? 0)}
@@ -2189,6 +2189,149 @@ export function AdminWorkspace() {
         onClose={() => setShowCreateStoreModal(false)}
         onSuccess={() => void fetchRealBoard()}
       />
+
+      {/* Store PIN Rotate / Issue Modal */}
+      {pinModalStore && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Key className="h-5 w-5 text-[#173F35]" />
+                <h3 className="font-serif text-lg font-bold text-[#173F35]">
+                  Phát hành mã PIN cửa hàng
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPinModalStore(null)}
+                className="rounded-lg p-1 text-stone-400 hover:text-stone-700"
+                aria-label="Đóng"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-stone-700">
+              <p>
+                Phát hành mã PIN 6 chữ số mới cho <strong>{pinModalStore.name}</strong>. Mã PIN cũ
+                (nếu có) sẽ hết hiệu lực ngay lập tức.
+              </p>
+              <label className="block space-y-1 font-semibold">
+                <span>Thời hạn hiệu lực (ngày)</span>
+                <select
+                  value={pinExpirationDays}
+                  onChange={(e) => setPinExpirationDays(Number(e.target.value))}
+                  className="w-full rounded-xl border border-stone-300 bg-white p-2.5 text-sm"
+                >
+                  <option value={7}>7 ngày</option>
+                  <option value={30}>30 ngày</option>
+                  <option value={90}>90 ngày</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-stone-100 pt-3 text-xs">
+              <button
+                type="button"
+                disabled={isRotatingPin}
+                onClick={() => setPinModalStore(null)}
+                className="rounded-xl border border-stone-300 px-4 py-2 font-semibold text-stone-700"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isRotatingPin}
+                onClick={() => void handleExecuteRotatePin()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#173F35] px-4 py-2 font-bold text-white hover:bg-[#123129] disabled:opacity-50"
+              >
+                {isRotatingPin ? "Đang phát hành…" : "Xác nhận phát hành PIN"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* One-Time Issued PIN Display Modal */}
+      {issuedPinData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl">
+            <div className="space-y-1 text-center">
+              <h3 className="font-serif text-xl font-bold text-[#173F35]">
+                Mã PIN mới cho {issuedPinData.storeName}
+              </h3>
+              <p className="text-xs text-amber-800">
+                Mã PIN chỉ hiển thị một lần duy nhất. Hãy sao chép và gửi an toàn cho quản lý quán.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#DED2BE] bg-[#F7F1E5] p-4 text-center">
+              <div className="font-mono text-3xl font-bold tracking-[0.35em] text-[#173F35]">
+                {issuedPinData.pin}
+              </div>
+              <div className="mt-2 text-[11px] text-stone-600">
+                Phiên bản {issuedPinData.version} · Hết hạn:{" "}
+                {new Date(issuedPinData.expiresAt).toLocaleDateString("vi-VN")}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 text-xs sm:flex-row">
+              <button
+                type="button"
+                onClick={() => void handleCopyIssuedPin()}
+                className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#173F35] bg-white px-4 py-2.5 font-bold text-[#173F35] hover:bg-stone-50"
+              >
+                <Copy size={14} />
+                <span>{hasCopiedPin ? "Đã sao chép mã PIN" : "Sao chép mã PIN"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCloseIssuedPinModal}
+                className="flex-1 cursor-pointer rounded-xl bg-[#173F35] px-4 py-2.5 font-bold text-white hover:bg-[#123129]"
+              >
+                Đã lưu & Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Store PIN Revoke Confirmation Modal */}
+      {revokeModalStore && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-center gap-2 text-red-700">
+              <ShieldAlert size={20} />
+              <h3 className="font-serif text-lg font-bold">
+                Thu hồi mã PIN cửa hàng
+              </h3>
+            </div>
+            <p className="text-xs leading-relaxed text-stone-700">
+              Bạn có chắc muốn vô hiệu hóa mã PIN hiện tại của{" "}
+              <strong>{revokeModalStore.name}</strong>? Nhân viên tại quầy sẽ không thể mở khóa vé
+              QR cho đến khi được cấp mã PIN mới.
+            </p>
+            <div className="flex justify-end gap-2 border-t border-stone-100 pt-3 text-xs">
+              <button
+                type="button"
+                disabled={isRevokingPin}
+                onClick={() => setRevokeModalStore(null)}
+                className="rounded-xl border border-stone-300 px-4 py-2 font-semibold text-stone-700"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isRevokingPin}
+                onClick={() => void handleExecuteRevokePin()}
+                className="cursor-pointer rounded-xl bg-red-700 px-4 py-2 font-bold text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                {isRevokingPin ? "Đang thu hồi…" : "Xác nhận thu hồi PIN"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -208,7 +208,18 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     const firstMinus = await screen.findByRole("button", { name: "Giảm tồn" });
     fireEvent.click(firstMinus);
 
-    await waitFor(() => expect(adjustStockSpy).toHaveBeenCalled());
+    const reasonInput = await screen.findByLabelText(/Lý do điều chỉnh tồn kho/i);
+    fireEvent.change(reasonInput, { target: { value: "Kiểm đếm thực tế tại quầy" } });
+    fireEvent.click(screen.getByRole("button", { name: /Xác nhận điều chỉnh tồn kho/i }));
+
+    await waitFor(() => expect(adjustStockSpy).toHaveBeenCalledWith(
+      "20000000-0000-4000-8000-000000000001",
+      expect.objectContaining({
+        delta: -1,
+        reason: "Kiểm đếm thực tế tại quầy",
+        idempotencyKey: expect.any(String),
+      })
+    ));
   });
 
   it("handles replayed stock adjustment receipt by reloading authoritative stock", async () => {
@@ -228,6 +239,7 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
 
     const firstMinus = await screen.findByRole("button", { name: "Giảm tồn" });
     fireEvent.click(firstMinus);
+    fireEvent.click(await screen.findByRole("button", { name: /Xác nhận điều chỉnh tồn kho/i }));
 
     await waitFor(() => {
       expect(adjustStockSpy).toHaveBeenCalled();
@@ -250,6 +262,7 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
 
     const firstPlus = await screen.findByRole("button", { name: "Tăng tồn" });
     fireEvent.click(firstPlus);
+    fireEvent.click(await screen.findByRole("button", { name: /Xác nhận điều chỉnh tồn kho/i }));
 
     await waitFor(() => {
       expect(adjustStockSpy).toHaveBeenCalled();
@@ -272,6 +285,7 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
 
     const firstMinus = await screen.findByRole("button", { name: "Giảm tồn" });
     fireEvent.click(firstMinus);
+    fireEvent.click(await screen.findByRole("button", { name: /Xác nhận điều chỉnh tồn kho/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Yêu cầu mạng quá thời gian/i)).toBeDefined();
@@ -299,11 +313,16 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
       .mockResolvedValue({ ok: false, status: 409, code: "INTAKE_UNAVAILABLE", message: "Ngoài giờ nhận đặt" });
     render(<AdminWorkspace />);
     fireEvent.click(screen.getByRole("button", { name: /Túi hôm nay/i }));
-    for (const label of ["Tạm dừng", "Mở lại", "Đóng nhận đặt"]) {
+    for (const label of ["Tạm dừng", "Mở lại"] as const) {
       const action = await screen.findByRole("button", { name: label });
       await waitFor(() => expect(action).toBeEnabled());
       fireEvent.click(action);
     }
+    const closeBtn = await screen.findByRole("button", { name: "Đóng nhận đặt" });
+    await waitFor(() => expect(closeBtn).toBeEnabled());
+    fireEvent.click(closeBtn);
+    fireEvent.click(await screen.findByRole("button", { name: "Xác nhận đóng nhận đặt" }));
+
     const bag = "20000000-0000-4000-8000-000000000001";
     expect(mutation.mock.calls).toEqual([[bag, "paused"], [bag, "open"], [bag, "closed"]]);
     expect(await screen.findByText("Ngoài giờ nhận đặt")).toBeInTheDocument();

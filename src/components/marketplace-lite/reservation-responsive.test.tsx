@@ -1,20 +1,13 @@
 /**
  * ============================================================================
- * CỨU BỮA TỐI — RESERVATION RESPONSIVE & MOBILE LAYOUT TEST SUITE
+ * VỪA NGON VỪA HỜI — RESERVATION RESPONSIVE & MOBILE LAYOUT TEST SUITE
  * Verifies mobile layout robustness across 10 canonical viewports:
  * [320, 360, 375, 390, 393, 414, 430, 768, 1024, 1440]
- *
- * Checks:
- * 1. Clean Inputs: NO decorative icons inside text fields (Mail, Phone stripped).
- * 2. iOS Safari protection: 16px font-size prevents auto-zoom.
- * 3. Progress Rail: compact 4-stage track without horizontal overflow.
- * 4. Header wrapping: prevents awkward wrapping on narrow screens.
- * 5. Action Buttons: stack full-width on mobile with minimum 48px touch targets.
  * ============================================================================
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("@tanstack/react-router");
@@ -36,6 +29,8 @@ vi.mock("@tanstack/react-router", async () => {
 
 import { ReservationFlow } from "./reservation-flow";
 import { catalog } from "@/lib/marketplace/catalog";
+import * as checkout from "@/lib/marketplace/checkout";
+import * as reservationApi from "@/lib/marketplace/reservation-api";
 import * as posthogModule from "@/lib/analytics/posthog";
 
 const VIEWPORTS = [
@@ -52,49 +47,96 @@ const VIEWPORTS = [
 ];
 
 describe("Reservation Responsive & Mobile Viewport Audit", () => {
-  const sampleBag = catalog[0]!;
+  const sampleBag = { ...catalog[0]!, id: "20000000-0000-4000-8000-000000000003" };
 
   beforeEach(() => {
     vi.restoreAllMocks();
     sessionStorage.clear();
     localStorage.clear();
+    vi.spyOn(checkout, "loadCheckoutBag").mockResolvedValue({
+      id: sampleBag.id,
+      storeId: sampleBag.storeId,
+      storeName: sampleBag.store,
+      storeAddress: sampleBag.district,
+      title: sampleBag.title,
+      category: sampleBag.category,
+      originalPrice: sampleBag.originalPrice,
+      rescuePrice: sampleBag.price,
+      stock: sampleBag.stock,
+      activeDate: "2026-11-25",
+      availability: "open",
+      opensAt: "2026-11-25T10:00:00Z",
+      closesAt: "2026-11-25T16:00:00Z",
+      pickupWindow: sampleBag.pickup,
+      imageUrl: sampleBag.image,
+    });
+    vi.spyOn(reservationApi, "getCustomerSession").mockResolvedValue({
+      ok: true,
+      session: null,
+      status: 200,
+    });
     vi.spyOn(posthogModule, "trackAnalyticsEvent").mockReturnValue(true);
   });
 
   describe("1. Zero Decorative Icons Inside Input Fields", () => {
-    it("Step 02 (Email Input) has NO decorative Mail icon or icon wrapper", () => {
+    it("Step 02 (Email Input) has NO decorative Mail icon or icon wrapper", async () => {
       const { container } = render(<ReservationFlow bagId={sampleBag.id} />);
+      await screen.findAllByText(sampleBag.title);
 
-      // Advance to Step 02
       const continueBtn = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+      await waitFor(() => expect(continueBtn).toBeEnabled());
       fireEvent.click(continueBtn);
 
       const emailInput = screen.getByPlaceholderText("ban@example.com");
       expect(emailInput).toBeInTheDocument();
       expect(emailInput.className).toContain("cbt-text-input");
 
-      // Verify input container does NOT have lucide-mail SVG
       const mailSvg = container.querySelector("svg.lucide-mail");
       expect(mailSvg).toBeNull();
 
-      // Verify no icon is inside the parent container of the email input
       const parentIcons = emailInput.parentElement?.querySelectorAll("svg");
       expect(parentIcons?.length ?? 0).toBe(0);
     });
 
     it("Step 03 (Phone Input) has NO decorative Phone icon", async () => {
+      vi.spyOn(reservationApi, "startCustomerOtp").mockResolvedValue({
+        ok: true,
+        status: 202,
+        message: "OK",
+      });
+      vi.spyOn(reservationApi, "verifyCustomerOtp").mockResolvedValue({
+        ok: true,
+        data: {
+          authenticated: true,
+          user: { id: "usr-1", email: "customer@example.com" },
+          capabilities: [],
+          expiresAt: "2026-11-25T17:00:00Z",
+          csrfToken: "csrf-123",
+        },
+      });
+      vi.spyOn(reservationApi, "getCustomerProfile").mockResolvedValue({
+        ok: true,
+        profile: null,
+        status: 200,
+      });
+
       const { container } = render(<ReservationFlow bagId={sampleBag.id} />);
+      await screen.findAllByText(sampleBag.title);
 
-      // Advance to Step 02
-      fireEvent.click(screen.getByRole("button", { name: /Tiếp tục xác thực/i }));
+      const continueBtn = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
+      await waitFor(() => expect(continueBtn).toBeEnabled());
+      fireEvent.click(continueBtn);
 
-      // Enter email and advance to OTP
       const emailInput = screen.getByPlaceholderText("ban@example.com");
-      fireEvent.change(emailInput, { target: { value: "customer@cuubuatoi.vn" } });
+      fireEvent.change(emailInput, { target: { value: "customer@example.com" } });
       fireEvent.click(screen.getByRole("button", { name: /Gửi mã xác thực/i }));
 
-      // Simulate OTP fill to reach Step 03
-      // We can also verify that the Phone icon is not present
+      await screen.findByText(/Nhập mã xác thực 6 chữ số/i);
+      const otpInput = document.querySelector('input[autocomplete="one-time-code"]')!;
+      fireEvent.change(otpInput, { target: { value: "123456" } });
+      fireEvent.click(screen.getByRole("button", { name: /Xác nhận mã/i }));
+
+      await screen.findByText("BƯỚC 03 · THÔNG TIN LIÊN LẠC");
       const phoneSvg = container.querySelector("svg.lucide-phone");
       expect(phoneSvg).toBeNull();
     });
@@ -102,38 +144,42 @@ describe("Reservation Responsive & Mobile Viewport Audit", () => {
 
   describe("2. Viewport Matrix Verification across 10 Resolutions", () => {
     VIEWPORTS.forEach(({ name, width, height }) => {
-      it(`renders gracefully without DOM crashes at ${width}×${height}px (${name})`, () => {
-        // Mock viewport dimensions
-        Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: width });
-        Object.defineProperty(window, "innerHeight", { writable: true, configurable: true, value: height });
+      it(`renders gracefully without DOM crashes at ${width}×${height}px (${name})`, async () => {
+        Object.defineProperty(window, "innerWidth", {
+          writable: true,
+          configurable: true,
+          value: width,
+        });
+        Object.defineProperty(window, "innerHeight", {
+          writable: true,
+          configurable: true,
+          value: height,
+        });
         window.dispatchEvent(new Event("resize"));
 
         const { container } = render(<ReservationFlow bagId={sampleBag.id} />);
+        await screen.findAllByText(sampleBag.title);
 
-        // Header elements are present
         const header = container.querySelector(".cbt-reservation-header");
         expect(header).toBeInTheDocument();
 
-        // Brand badge and counter
         const brand = container.querySelector(".cbt-res-brand-badge");
         expect(brand).toBeInTheDocument();
+        expect(brand?.textContent).not.toContain("THE DINNER TICKET");
 
         const stepCounter = container.querySelector(".cbt-res-step-counter");
         expect(stepCounter).toBeInTheDocument();
         expect(stepCounter?.textContent).toContain("BƯỚC 01 / 04");
 
-        // Progress rail with 4 nodes
         const progressRail = container.querySelector(".cbt-progress-rail");
         expect(progressRail).toBeInTheDocument();
 
         const nodes = container.querySelectorAll(".cbt-progress-node");
         expect(nodes.length).toBe(4);
 
-        // Active step card
         const stepCard = container.querySelector(".cbt-step-card");
         expect(stepCard).toBeInTheDocument();
 
-        // Action buttons exist and have role
         const continueBtn = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
         expect(continueBtn).toBeInTheDocument();
       });
@@ -141,8 +187,9 @@ describe("Reservation Responsive & Mobile Viewport Audit", () => {
   });
 
   describe("3. Responsive Classes & Touch Target Integrity", () => {
-    it("ensures mobile buttons use minimum 48px height and full width classes", () => {
+    it("ensures mobile buttons use minimum 48px height and full width classes", async () => {
       const { container } = render(<ReservationFlow bagId={sampleBag.id} />);
+      await screen.findAllByText(sampleBag.title);
 
       const primaryBtn = screen.getByRole("button", { name: /Tiếp tục xác thực/i });
       expect(primaryBtn.className).toContain("cbt-btn-primary");
@@ -151,8 +198,9 @@ describe("Reservation Responsive & Mobile Viewport Audit", () => {
       expect(backLink).toBeInTheDocument();
     });
 
-    it("verifies mobile summary trigger is present for narrow viewports", () => {
+    it("verifies mobile summary trigger is present for narrow viewports", async () => {
       const { container } = render(<ReservationFlow bagId={sampleBag.id} />);
+      await screen.findAllByText(sampleBag.title);
 
       const mobileSummaryTrigger = container.querySelector(".cbt-mobile-summary-trigger");
       expect(mobileSummaryTrigger).toBeInTheDocument();

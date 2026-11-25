@@ -213,7 +213,7 @@ export function AdminReservationDetailModal({
                 <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 space-y-1.5">
                   <div className="flex items-center gap-1.5 font-bold text-stone-800">
                     <Store size={14} className="text-amber-600" />
-                    <span>Báo cáo giao túi từ quán (PR05.3)</span>
+                    <span>Báo cáo giao túi từ quán</span>
                   </div>
                   {res.reportedAt ? (
                     <div className="space-y-1 text-emerald-800">
@@ -314,7 +314,7 @@ export function AdminReservationDetailModal({
               <div className="space-y-2 pt-2 border-t border-stone-100">
                 <div className="flex items-center gap-1.5 font-bold text-stone-800 text-xs">
                   <History size={14} className="text-stone-500" />
-                  <span>Nhật ký Kiểm toán Điều chỉnh (Append-Only Audit History)</span>
+                  <span>Nhật ký kiểm toán đối soát</span>
                 </div>
 
                 {history.length === 0 ? (

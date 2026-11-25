@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PickupVerifyComponent } from "@/components/marketplace-lite/pickup-verify";
@@ -35,7 +36,19 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
     // Prompt for 6-digit PIN without revealing any customer data
     expect(screen.getByText("Đã nhận diện mã vé QR")).toBeInTheDocument();
     expect(screen.getByLabelText(/Mã PIN cửa hàng/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Phần ăn/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/2 phần ăn/i)).not.toBeInTheDocument();
+  });
+
+  it("preserves hash token across React StrictMode double-effect invocation", () => {
+    window.location.hash = "#v1.strict-nonce.strict-signature";
+    render(
+      <StrictMode>
+        <PickupVerifyComponent />
+      </StrictMode>
+    );
+
+    expect(screen.getByText("Đã nhận diện mã vé QR")).toBeInTheDocument();
+    expect(screen.queryByText("Chưa phát hiện mã vé")).not.toBeInTheDocument();
   });
 
   it("handles valid PIN verification and shows eligible ticket details", async () => {

@@ -435,18 +435,22 @@ body {
 
 .cbt-qty-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
 .cbt-qty-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--cbt-forest);
 }
 
 .cbt-qty-stock-pill {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
   font-weight: 600;
   color: #15803d;
@@ -1628,28 +1632,21 @@ body {
   body * {
     visibility: hidden;
   }
+  .vnvh-dinner-ticket,
+  .vnvh-dinner-ticket *,
   .cbt-restaurant-ticket,
   .cbt-restaurant-ticket * {
     visibility: visible;
   }
+  .vnvh-dinner-ticket,
   .cbt-restaurant-ticket {
     position: absolute;
     left: 0;
     top: 0;
     width: 100% !important;
     margin: 0 !important;
-    padding: 16px !important;
     box-shadow: none !important;
     border: 1px solid #173f35 !important;
-    border-radius: 0 !important;
-  }
-  .cbt-ticket-action-bar,
-  .cbt-referral-pill-card,
-  .cbt-reservation-header,
-  .cbt-progress-rail,
-  .cbt-ticket-success-header,
-  .cbt-printer-lip {
-    display: none !important;
   }
 }
 

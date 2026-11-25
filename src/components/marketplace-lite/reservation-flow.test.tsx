@@ -396,7 +396,8 @@ describe("ReservationFlow Component (PR05.2 Canonical)", () => {
     expect(screen.getAllByText("CBT-123456789ABC").length).toBeGreaterThanOrEqual(1);
 
     // QR Block is present
-    expect(screen.getByText("MÃ QUÉT TẠI QUẦY (VERIFIED)")).toBeInTheDocument();
+    expect(screen.getByText("Mã nhận túi tại quầy")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Mã QR xác minh nhận túi tại cửa hàng/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Sao chép mã nhận túi/i })).toBeInTheDocument();
 
     // Conversion tracked in PostHog once
