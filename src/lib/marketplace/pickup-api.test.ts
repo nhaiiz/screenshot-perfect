@@ -3,6 +3,7 @@ import { clearCachedCsrfToken } from "./interest-api";
 import {
   isValidStorePin,
   generateReportIdempotencyKey,
+  parsePickupVerificationResponse,
   verifyPickupTicket,
   submitPickupReport,
   rotateStorePin,
@@ -72,6 +73,8 @@ describe("pickup-api (PR05.3 Canonical Contract)", () => {
         quantity: 2,
         pickupStartsAt: "2026-11-25T18:00:00Z",
         pickupEndsAt: "2026-11-25T20:00:00Z",
+        reportingDeadline: "2026-11-25T22:00:00Z",
+        verifiedAt: "2026-11-25T18:02:00Z",
         reportedAt: null,
         reconciliationStatus: null,
         reportProof: "v1.proof-iv.proof-encrypted-data",
@@ -97,14 +100,15 @@ describe("pickup-api (PR05.3 Canonical Contract)", () => {
 
       const result = await verifyPickupTicket({ qrToken: "v1.nonce.sig", pin: "012345" });
       expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.data.status).toBe("eligible");
+      if (result.ok && result.data.status === "eligible") {
         expect(result.data.quantity).toBe(2);
         expect(result.data.reportProof).toBe("v1.proof-iv.proof-encrypted-data");
+      } else {
+        expect.unreachable("Expected ok eligible verification");
       }
     });
 
-    it("handles already_reported response (200 OK)", async () => {
+    it("handles already_reported minimal response (200 OK)", async () => {
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url.includes("/api/v2/auth/session")) {
@@ -114,9 +118,6 @@ describe("pickup-api (PR05.3 Canonical Contract)", () => {
           return new Response(
             JSON.stringify({
               status: "already_reported",
-              quantity: 1,
-              pickupStartsAt: "2026-11-25T18:00:00Z",
-              pickupEndsAt: "2026-11-25T20:00:00Z",
               reportedAt: "2026-11-25T18:15:00Z",
               reconciliationStatus: "pending",
               reportProof: null,
@@ -130,9 +131,10 @@ describe("pickup-api (PR05.3 Canonical Contract)", () => {
 
       const result = await verifyPickupTicket({ qrToken: "v1.nonce.sig", pin: "012345" });
       expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.data.status).toBe("already_reported");
+      if (result.ok && result.data.status === "already_reported") {
         expect(result.data.reportedAt).toBe("2026-11-25T18:15:00Z");
+      } else {
+        expect.unreachable("Expected ok already_reported verification");
       }
     });
 
@@ -340,6 +342,82 @@ describe("pickup-api (PR05.3 Canonical Contract)", () => {
 
       const res = await revokeStorePin("3a732110-0412-4481-a000-000000000001");
       expect(res.ok).toBe(true);
+    });
+  });
+
+  describe("V10.2 D3 Early Verification & Minimal Late Payloads", () => {
+    it("accepts verified_early and supplemental verification contracts", () => {
+      const early = parsePickupVerificationResponse({
+        status: "verified_early",
+        quantity: 2,
+        pickupStartsAt: "2026-11-26T18:00:00+07:00",
+        pickupEndsAt: "2026-11-26T20:00:00+07:00",
+        reportingDeadline: "2026-11-26T22:00:00+07:00",
+        verifiedAt: "2026-11-26T17:45:00+07:00",
+        reportedAt: null,
+        reconciliationStatus: null,
+        reportProof: null,
+        reportProofExpiresAt: null,
+      });
+      expect(early?.status).toBe("verified_early");
+
+      const supplemental = parsePickupVerificationResponse({
+        status: "supplemental",
+        quantity: 1,
+        pickupStartsAt: "2026-11-26T18:00:00+07:00",
+        pickupEndsAt: "2026-11-26T20:00:00+07:00",
+        verifiedAt: "2026-11-26T20:15:00+07:00",
+        reportingDeadline: "2026-11-26T22:00:00+07:00",
+        reportedAt: null,
+        reconciliationStatus: null,
+        reportProof: "v1.supp.proof",
+        reportProofExpiresAt: "2026-11-26T20:20:00+07:00",
+      });
+      expect(supplemental?.status).toBe("supplemental");
+    });
+
+    it("enforces minimal payload shapes for already_reported and reporting_expired", () => {
+      expect(
+        parsePickupVerificationResponse({
+          status: "already_reported",
+          reportedAt: "2026-11-26T18:10:00Z",
+          reconciliationStatus: "pending",
+          reportProof: null,
+          reportProofExpiresAt: null,
+        })?.status,
+      ).toBe("already_reported");
+
+      expect(
+        parsePickupVerificationResponse({
+          status: "already_reported",
+          reportedAt: "2026-11-26T18:10:00Z",
+          reconciliationStatus: "pending",
+          reportProof: null,
+          reportProofExpiresAt: null,
+          quantity: 2,
+        }),
+      ).toBeNull();
+
+      expect(
+        parsePickupVerificationResponse({
+          status: "reporting_expired",
+          verifiedAt: "2026-11-26T22:05:00Z",
+          reportingDeadline: "2026-11-26T22:00:00Z",
+          reportProof: null,
+          reportProofExpiresAt: null,
+        })?.status,
+      ).toBe("reporting_expired");
+
+      expect(
+        parsePickupVerificationResponse({
+          status: "reporting_expired",
+          verifiedAt: "2026-11-26T22:05:00Z",
+          reportingDeadline: "2026-11-26T22:00:00Z",
+          reportProof: null,
+          reportProofExpiresAt: null,
+          reportedAt: "2026-11-26T18:10:00Z",
+        }),
+      ).toBeNull();
     });
   });
 });

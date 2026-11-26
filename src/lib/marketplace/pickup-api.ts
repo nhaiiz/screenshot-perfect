@@ -21,16 +21,53 @@ export interface PickupVerificationRequest {
   pin: string;
 }
 
-export interface PickupVerificationResponse {
-  status: "eligible" | "already_reported";
+export interface PickupVerificationEarlyResponse {
+  status: "verified_early";
   quantity: number;
   pickupStartsAt: string;
   pickupEndsAt: string;
-  reportedAt: string | null;
-  reconciliationStatus: "pending" | null;
-  reportProof: string | null;
-  reportProofExpiresAt: string | null;
+  reportingDeadline: string;
+  verifiedAt: string;
+  reportedAt: null;
+  reconciliationStatus: null;
+  reportProof: null;
+  reportProofExpiresAt: null;
 }
+
+export interface PickupVerificationReportableResponse {
+  status: "eligible" | "supplemental";
+  quantity: number;
+  pickupStartsAt: string;
+  pickupEndsAt: string;
+  reportingDeadline: string;
+  verifiedAt: string;
+  reportedAt: null;
+  reconciliationStatus: null;
+  reportProof: string;
+  reportProofExpiresAt: string;
+}
+
+export interface PickupVerificationAlreadyReportedResponse {
+  status: "already_reported";
+  reportedAt: string;
+  reconciliationStatus: "pending";
+  reportProof: null;
+  reportProofExpiresAt: null;
+}
+
+export interface PickupVerificationExpiredResponse {
+  status: "reporting_expired";
+  verifiedAt: string;
+  reportingDeadline: string;
+  reportProof: null;
+  reportProofExpiresAt: null;
+}
+
+export type PickupVerificationResponse =
+  | PickupVerificationEarlyResponse
+  | PickupVerificationReportableResponse
+  | PickupVerificationAlreadyReportedResponse
+  | PickupVerificationExpiredResponse;
 
 export type PickupVerificationResult =
   | {
@@ -155,6 +192,132 @@ function mapPickupErrorCode(code: string, status: number, retryAfter?: number): 
   }
 }
 
+function isNonEmptyTimestamp(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+
+function isPositiveIntegerQuantity(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 10;
+}
+
+export function parsePickupVerificationResponse(raw: unknown): PickupVerificationResponse | null {
+  if (!raw || typeof raw !== "object") return null;
+  const data = raw as Record<string, unknown>;
+
+  if (data["status"] === "verified_early") {
+    if (
+      !isPositiveIntegerQuantity(data["quantity"]) ||
+      !isNonEmptyTimestamp(data["pickupStartsAt"]) ||
+      !isNonEmptyTimestamp(data["pickupEndsAt"]) ||
+      !isNonEmptyTimestamp(data["reportingDeadline"]) ||
+      !isNonEmptyTimestamp(data["verifiedAt"]) ||
+      data["reportProof"] !== null ||
+      data["reportProofExpiresAt"] !== null
+    ) {
+      return null;
+    }
+    return {
+      status: "verified_early",
+      quantity: data["quantity"],
+      pickupStartsAt: data["pickupStartsAt"],
+      pickupEndsAt: data["pickupEndsAt"],
+      reportingDeadline: data["reportingDeadline"],
+      verifiedAt: data["verifiedAt"],
+      reportedAt: null,
+      reconciliationStatus: null,
+      reportProof: null,
+      reportProofExpiresAt: null,
+    };
+  }
+
+  if (data["status"] === "eligible" || data["status"] === "supplemental") {
+    if (
+      !isPositiveIntegerQuantity(data["quantity"]) ||
+      !isNonEmptyTimestamp(data["pickupStartsAt"]) ||
+      !isNonEmptyTimestamp(data["pickupEndsAt"]) ||
+      !isNonEmptyTimestamp(data["reportingDeadline"]) ||
+      !isNonEmptyTimestamp(data["verifiedAt"]) ||
+      typeof data["reportProof"] !== "string" ||
+      data["reportProof"].trim().length === 0 ||
+      !isNonEmptyTimestamp(data["reportProofExpiresAt"])
+    ) {
+      return null;
+    }
+    return {
+      status: data["status"],
+      quantity: data["quantity"],
+      pickupStartsAt: data["pickupStartsAt"],
+      pickupEndsAt: data["pickupEndsAt"],
+      reportingDeadline: data["reportingDeadline"],
+      verifiedAt: data["verifiedAt"],
+      reportedAt: null,
+      reconciliationStatus: null,
+      reportProof: data["reportProof"],
+      reportProofExpiresAt: data["reportProofExpiresAt"],
+    };
+  }
+
+  if (data["status"] === "already_reported") {
+    const allowedKeys = new Set([
+      "status",
+      "reportedAt",
+      "reconciliationStatus",
+      "reportProof",
+      "reportProofExpiresAt",
+    ]);
+    const hasUnexpectedKeys = Object.keys(data).some((key) => !allowedKeys.has(key));
+    if (
+      hasUnexpectedKeys ||
+      !isNonEmptyTimestamp(data["reportedAt"]) ||
+      data["reconciliationStatus"] !== "pending" ||
+      data["reportProof"] !== null ||
+      data["reportProofExpiresAt"] !== null
+    ) {
+      return null;
+    }
+    return {
+      status: "already_reported",
+      reportedAt: data["reportedAt"],
+      reconciliationStatus: "pending",
+      reportProof: null,
+      reportProofExpiresAt: null,
+    };
+  }
+
+  if (data["status"] === "reporting_expired") {
+    const allowedKeys = new Set([
+      "status",
+      "verifiedAt",
+      "reportingDeadline",
+      "reportProof",
+      "reportProofExpiresAt",
+    ]);
+    const hasUnexpectedKeys = Object.keys(data).some((key) => !allowedKeys.has(key));
+    if (
+      hasUnexpectedKeys ||
+      !isNonEmptyTimestamp(data["verifiedAt"]) ||
+      !isNonEmptyTimestamp(data["reportingDeadline"]) ||
+      data["reportProof"] !== null ||
+      data["reportProofExpiresAt"] !== null
+    ) {
+      return null;
+    }
+    return {
+      status: "reporting_expired",
+      verifiedAt: data["verifiedAt"],
+      reportingDeadline: data["reportingDeadline"],
+      reportProof: null,
+      reportProofExpiresAt: null,
+    };
+  }
+
+  return null;
+}
+
 /**
  * POST /api/v2/pickup/verify
  * Verifies ticket QR token and 6-digit Store PIN.
@@ -221,11 +384,12 @@ export async function verifyPickupTicket(
     }
 
     if (res.ok) {
-      const data = (await res.json()) as PickupVerificationResponse;
-      if (data && (data.status === "eligible" || data.status === "already_reported")) {
+      const rawJson: unknown = await res.json();
+      const parsed = parsePickupVerificationResponse(rawJson);
+      if (parsed) {
         return {
           ok: true,
-          data,
+          data: parsed,
         };
       }
       return {

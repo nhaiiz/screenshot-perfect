@@ -41,12 +41,21 @@ interface ProductDetailProps {
   bagId: string;
 }
 
-function DetailHeaderSkeleton({ originRoute }: { originRoute: string }) {
+function DetailHeaderSkeleton({
+  originPath,
+  originStoreId,
+}: {
+  originPath: string;
+  originStoreId?: string | undefined;
+}) {
   return (
     <header className="sticky top-0 z-30 border-b border-[#173F35]/10 bg-[#F7F1E5]/95 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-12">
         <Link
-          to={originRoute}
+          to={originPath}
+          {...(originPath === "/explore" && originStoreId
+            ? { search: { store_id: originStoreId } }
+            : {})}
           className="inline-flex min-h-[44px] items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35] uppercase hover:text-[#F26A3D]"
         >
           <ArrowLeft size={15} aria-hidden="true" />
@@ -80,6 +89,8 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   const leftNarrativeRef = useRef<HTMLDivElement>(null);
   const rightPurchasingRef = useRef<HTMLDivElement>(null);
   const requestSeqRef = useRef(0);
+  const lastRevalidateAtRef = useRef(0);
+  const knownStoreIdRef = useRef<string | undefined>(undefined);
 
   const previewBag = useMemo<CheckoutBag | null>(() => {
     return transitionBridge.getSeedBag(bagId) ?? getPublicBagPreview(bagId);
@@ -93,6 +104,8 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     error?: boolean;
   }>();
 
+  knownStoreIdRef.current = live?.data?.storeId ?? previewBag?.storeId;
+
   useEffect(() => {
     const controller = new AbortController();
     const seq = ++requestSeqRef.current;
@@ -105,6 +118,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     })
       .then((data) => {
         if (!controller.signal.aborted && requestSeqRef.current === seq) {
+          lastRevalidateAtRef.current = Date.now();
           setLive({ id: bagId, data });
         }
       })
@@ -117,6 +131,55 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
 
     return () => controller.abort();
   }, [bagId, attempt, previewBag?.storeId]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    let activeController: AbortController | null = null;
+
+    const triggerRevalidate = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastRevalidateAtRef.current < 5000) return;
+      lastRevalidateAtRef.current = now;
+
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      const seq = ++requestSeqRef.current;
+
+      void fetchAuthoritativeBagDetail(bagId, {
+        knownStoreId: knownStoreIdRef.current,
+        signal: controller.signal,
+        preferPrefetched: false,
+      })
+        .then((data) => {
+          if (!controller.signal.aborted && requestSeqRef.current === seq) {
+            lastRevalidateAtRef.current = Date.now();
+            setLive({ id: bagId, data });
+          }
+        })
+        .catch((err) => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          if (!controller.signal.aborted && requestSeqRef.current === seq) {
+            setLive({ id: bagId, data: null, error: true });
+          }
+        });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        triggerRevalidate();
+      }
+    };
+
+    window.addEventListener("focus", triggerRevalidate);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("focus", triggerRevalidate);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      activeController?.abort();
+    };
+  }, [bagId]);
 
   const isAuthoritativeResolved = live?.id === bagId;
   const authoritativeDetails =
@@ -264,14 +327,18 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     };
   }, [bagId, hasHeroDestination]);
 
-  const searchFrom = (location.search as { from?: string })?.from;
-  const originatingRoute = searchFrom || transitionBridge.getOriginRoute() || "/";
+  const searchObj = (location.search as { from?: string; store_id?: string } | undefined) ?? {};
+  const rawOrigin = searchObj.from || transitionBridge.getOriginRoute() || "/";
+  const [rawOriginPath, rawOriginQuery = ""] = rawOrigin.split("?");
+  const originPath = rawOriginPath || "/";
+  const originStoreId =
+    searchObj.store_id || new URLSearchParams(rawOriginQuery).get("store_id") || undefined;
 
   // Not found OR direct cold error without preview data
   if (isNotFound || (isAuthoritativeError && !displayDetails && !activeBridgeImage)) {
     return (
       <div className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35]">
-        <DetailHeaderSkeleton originRoute={originatingRoute} />
+        <DetailHeaderSkeleton originPath={originPath} originStoreId={originStoreId} />
 
         <main className="mx-auto flex max-w-lg flex-col items-center px-6 py-20 text-center">
           <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-[#DED2BE] bg-[#FFFCF6] text-[#173F35]">
@@ -285,13 +352,13 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
           <h1 className="font-serif text-3xl font-normal text-[#173F35]">
             {isAuthoritativeError
               ? "Chưa thể tải thông tin phần ăn"
-              : "Không tìm thấy túi phần ăn này"}
+              : "Túi phần ăn này hiện không còn mở công khai"}
           </h1>
 
           <p className="mt-3 max-w-md text-sm leading-relaxed text-[#4E645B]">
             {isAuthoritativeError
               ? "Kết nối đến máy chủ tạm thời bị gián đoạn. Vui lòng thử tải lại trang hoặc xem các phần ăn khác."
-              : "Liên kết có thể không chính xác hoặc phần ăn chưa được công bố trên thực đơn hôm nay."}
+              : "Liên kết có thể không đúng, suất ăn đã đóng hoặc cửa hàng đối tác đang tạm ngừng hiển thị công khai."}
           </p>
 
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
@@ -307,6 +374,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             )}
             <Link
               to="/explore"
+              {...(originStoreId ? { search: { store_id: originStoreId } } : {})}
               className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
             >
               <span>Khám phá các túi hôm nay</span>
@@ -330,7 +398,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
         ref={containerRef}
         className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35] antialiased"
       >
-        <DetailHeaderSkeleton originRoute={originatingRoute} />
+        <DetailHeaderSkeleton originPath={originPath} originStoreId={originStoreId} />
 
         <main className="mx-auto max-w-7xl px-4 pt-8 pb-28 sm:px-6 lg:px-12 lg:pt-14 lg:pb-28">
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
@@ -408,28 +476,33 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     const heroEl = heroContainerRef.current ?? heroImageRef.current;
     if (heroEl && bag) {
       e.preventDefault();
-      const targetRoute = originatingRoute;
       transitionBridge.startReverse(
         bag.id,
         bag.imageUrl,
         heroEl,
         () => {
-          if (targetRoute === "/") {
+          if (originPath === "/") {
             void navigate({
-              to: targetRoute,
+              to: originPath,
               search: { bag: bag.id },
               hash: "dinner-edition",
               resetScroll: false,
             });
+          } else if (originPath === "/explore" && originStoreId) {
+            void navigate({
+              to: "/explore",
+              search: { bag: bag.id, store_id: originStoreId },
+              resetScroll: false,
+            });
           } else {
             void navigate({
-              to: targetRoute,
+              to: originPath,
               search: { bag: bag.id },
               resetScroll: false,
             });
           }
         },
-        { originRoute: targetRoute, seedBag: displayDetails }
+        { originRoute: rawOrigin, seedBag: displayDetails }
       );
     }
   };
@@ -470,9 +543,14 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
       <header className="sticky top-0 z-30 border-b border-[#173F35]/10 bg-[#F7F1E5]/92 backdrop-blur-md transition-colors">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-12">
           <Link
-            to={originatingRoute}
-            search={{ bag: bag.id }}
-            {...(originatingRoute === "/" ? { hash: "dinner-edition" } : {})}
+            to={originPath}
+            search={{
+              bag: bag.id,
+              ...(originPath === "/explore" && originStoreId
+                ? { store_id: originStoreId }
+                : {}),
+            }}
+            {...(originPath === "/" ? { hash: "dinner-edition" } : {})}
             resetScroll={false}
             onClick={handleBack}
             className="inline-flex min-h-[44px] items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35]/85 uppercase transition-colors hover:text-[#173F35]"

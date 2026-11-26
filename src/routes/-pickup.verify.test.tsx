@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { PickupVerifyComponent } from "@/components/marketplace-lite/pickup-verify";
 import * as pickupApi from "@/lib/marketplace/pickup-api";
 
@@ -61,6 +61,8 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
         quantity: 2,
         pickupStartsAt: "2026-11-25T18:00:00Z",
         pickupEndsAt: "2026-11-25T20:00:00Z",
+        reportingDeadline: "2026-11-25T22:00:00Z",
+        verifiedAt: "2026-11-25T18:01:00Z",
         reportedAt: null,
         reconciliationStatus: null,
         reportProof: "v1.proof.encrypted",
@@ -102,6 +104,8 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
         quantity: 3,
         pickupStartsAt: "2026-11-25T18:00:00Z",
         pickupEndsAt: "2026-11-25T20:00:00Z",
+        reportingDeadline: "2026-11-25T22:00:00Z",
+        verifiedAt: "2026-11-25T18:01:00Z",
         reportedAt: null,
         reconciliationStatus: null,
         reportProof: "v1.proof.encrypted",
@@ -211,7 +215,8 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
     return vi.spyOn(pickupApi, "verifyPickupTicket").mockResolvedValue({
       ok: true, data: {
         status: "eligible", quantity: 1, pickupStartsAt: "2026-11-25T18:00:00Z",
-        pickupEndsAt: "2026-11-25T20:00:00Z", reportedAt: null, reconciliationStatus: null,
+        pickupEndsAt: "2026-11-25T20:00:00Z", reportingDeadline: "2026-11-25T22:00:00Z",
+        verifiedAt: "2026-11-25T18:01:00Z", reportedAt: null, reconciliationStatus: null,
         reportProof: "v1.proof.encrypted", reportProofExpiresAt: new Date(expiresAt).toISOString(),
       },
     });
@@ -223,5 +228,122 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
     fireEvent.change(screen.getByLabelText(/Mã PIN cửa hàng/i), { target: { value: "012345" } });
     fireEvent.click(screen.getByRole("button", { name: /Mở khóa thông tin vé/i }));
   }
+
+  it("handles D3 verified_early with server countdown and forces fresh PIN once countdown hits zero", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const verifiedAt = new Date("2026-11-26T10:59:55Z");
+    const startsAt = new Date("2026-11-26T11:00:00Z");
+    vi.setSystemTime(verifiedAt);
+
+    vi.spyOn(pickupApi, "verifyPickupTicket").mockResolvedValue({
+      ok: true,
+      data: {
+        status: "verified_early",
+        quantity: 2,
+        pickupStartsAt: startsAt.toISOString(),
+        pickupEndsAt: "2026-11-26T13:00:00Z",
+        reportingDeadline: "2026-11-26T15:00:00Z",
+        verifiedAt: verifiedAt.toISOString(),
+        reportedAt: null,
+        reconciliationStatus: null,
+        reportProof: null,
+        reportProofExpiresAt: null,
+      },
+    });
+
+    openTicket();
+    expect(await screen.findByText(/Vé hợp lệ · Chưa tới giờ nhận món/i)).toBeInTheDocument();
+    expect(screen.getByText(/2\s*phần ăn/i)).toBeInTheDocument();
+    expect(screen.getByText("Còn 00:00:05")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Báo cáo đã giao món/i })).not.toBeInTheDocument();
+
+    // Advance clock past pickupStartsAt (5s) -> locks early banner with re-verify CTA, then opens PIN prompt on click
+    vi.advanceTimersByTime(6000);
+    expect(await screen.findByText("Đã đến giờ nhận")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Báo cáo đã giao món/i })).not.toBeInTheDocument();
+
+    const reverifyBtn = screen.getByRole("button", { name: /Nhập lại PIN để xác minh giao món/i });
+    fireEvent.click(reverifyBtn);
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Xác minh lại vé" })).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Đã đến giờ nhận món/i)).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("handles D3 supplemental warning and preserves active report step across retry", async () => {
+    vi.spyOn(pickupApi, "verifyPickupTicket").mockResolvedValue({
+      ok: true,
+      data: {
+        status: "supplemental",
+        quantity: 1,
+        pickupStartsAt: "2026-11-26T11:00:00Z",
+        pickupEndsAt: "2026-11-26T13:00:00Z",
+        verifiedAt: new Date().toISOString(),
+        reportingDeadline: new Date(Date.now() + 600_000).toISOString(),
+        reportedAt: null,
+        reconciliationStatus: null,
+        reportProof: "v1.supp.proof",
+        reportProofExpiresAt: new Date(Date.now() + 300_000).toISOString(),
+      },
+    });
+
+    const reportSpy = vi
+      .spyOn(pickupApi, "submitPickupReport")
+      .mockResolvedValueOnce({ ok: false, status: 500, code: "SERVER_ERROR", message: "Tạm gián đoạn" })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        data: { status: "reported", reportedAt: new Date().toISOString(), reconciliationStatus: "pending" },
+      });
+
+    openTicket();
+    expect(await screen.findByText(/Kỳ báo cáo bổ sung \(sau giờ nhận\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/thời gian bổ sung không gia hạn/i)).toBeInTheDocument();
+
+    const suppBtn = screen.getByRole("button", { name: /Báo cáo đã giao món \(bổ sung\)/i });
+    fireEvent.click(suppBtn);
+    expect(await screen.findByText("Tạm gián đoạn")).toBeInTheDocument();
+
+    // Retry keeps supplemental step and same idempotencyKey
+    const retryBtn = screen.getByRole("button", { name: /Báo cáo đã giao món \(bổ sung\)/i });
+    fireEvent.click(retryBtn);
+    await screen.findByText("Đã ghi nhận báo cáo giao món");
+    expect(reportSpy).toHaveBeenCalledTimes(2);
+    expect(reportSpy.mock.calls[1]).toEqual(reportSpy.mock.calls[0]);
+  });
+
+  it("renders D3 minimal already_reported and terminal reporting_expired cleanly", async () => {
+    vi.spyOn(pickupApi, "verifyPickupTicket")
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: "already_reported",
+          reportedAt: "2026-11-26T12:15:00Z",
+          reconciliationStatus: "pending",
+          reportProof: null,
+          reportProofExpiresAt: null,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: "reporting_expired",
+          verifiedAt: "2026-11-26T15:10:00Z",
+          reportingDeadline: "2026-11-26T15:00:00Z",
+          reportProof: null,
+          reportProofExpiresAt: null,
+        },
+      });
+
+    openTicket();
+    expect(await screen.findByText("Vé này đã được báo cáo trước đó")).toBeInTheDocument();
+    expect(screen.getByText("Chờ ADMIN đối soát")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Báo cáo/i })).not.toBeInTheDocument();
+
+    cleanup();
+    openTicket();
+    expect(await screen.findByText("Đã quá hạn báo cáo tại quầy")).toBeInTheDocument();
+  });
 
 });

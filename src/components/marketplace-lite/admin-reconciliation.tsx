@@ -728,7 +728,15 @@ export function AdminStoreCreateModal({ isOpen, onClose, onSuccess }: StoreCreat
       });
 
       if (res.ok) {
-        toast.success(`Đã tạo đối tác quán "${name}" thành công!`);
+        const createdName = name.trim();
+        setName("");
+        setSlug("");
+        setCategory("rice");
+        setAddress("");
+        setErrorBanner(null);
+        toast.success(
+          `Đã tạo đối tác "${createdName}" (DRAFT). Chưa hiển thị công khai cho tới khi chuyển sang ACTIVE.`,
+        );
         onSuccess();
         onClose();
       } else {
@@ -754,6 +762,12 @@ export function AdminStoreCreateModal({ isOpen, onClose, onSuccess }: StoreCreat
           <button type="button" onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1">
             <X size={18} />
           </button>
+        </div>
+
+        <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl text-stone-700 text-[11px] leading-relaxed">
+          Cửa hàng mới tạo sẽ mặc định ở trạng thái <strong>Nháp (DRAFT)</strong>: chỉ hiển thị
+          trong khu vực Admin và chưa mở đặt công khai cho tới khi chuyển sang{" "}
+          <strong>ACTIVE</strong> tại tab Cửa hàng đối tác.
         </div>
 
         {errorBanner && (

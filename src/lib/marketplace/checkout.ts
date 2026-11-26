@@ -30,10 +30,32 @@ export const browseBagSchema = bagSchema.extend({
   pickupStartsAt: stamp.default(null),
   pickupEndsAt: stamp.default(null),
 });
-export const storeSchema = z.object({ id: uuid, name: z.string().min(1), category: z.string(), address: z.string() });
+export const storeSchema = z.object({
+  id: uuid,
+  slug: z.string().min(1).optional(),
+  name: z.string().min(1),
+  category: z.string(),
+  address: z.string(),
+  publicEligible: z.boolean().optional(),
+});
 export type BrowseBagRecord = z.infer<typeof browseBagSchema>;
 export type StoreRecord = z.infer<typeof storeSchema>;
 export type BagAvailability = z.infer<typeof bagSchema>["availability"];
+
+export interface PublicPartnerStore {
+  id: string;
+  slug?: string;
+  name: string;
+  address: string;
+  rawCategory: string;
+  category: Category;
+  publicEligible: boolean;
+}
+
+export interface PublicCatalogSnapshot {
+  stores: PublicPartnerStore[];
+  listings: Listing[];
+}
 
 export const vietnamDateTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -145,6 +167,7 @@ export async function loadCheckoutBag(bagId: string, signal?: AbortSignal) {
   if (bag.id !== requestedId) throw new Error("BAG_ID_MISMATCH");
   const store = await catalogItem("stores", bag.store_id, storeSchema, signal);
   if (!store || store.id !== bag.store_id) throw new Error("STORE_UNAVAILABLE");
+  if (store.publicEligible === false) return null;
   return buildCheckoutBagRecord(bag, store);
 }
 
@@ -290,11 +313,21 @@ function imageFor(category: Category) {
   return dinner;
 }
 
-async function catalogPages<T>(path: "bags" | "stores", schema: z.ZodType<T, z.ZodTypeDef, unknown>, signal: AbortSignal) {
+async function catalogPages<T>(
+  path: "bags" | "stores",
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  signal: AbortSignal,
+  extraParams?: Record<string, string>,
+) {
   const result: T[] = [];
   const responseSchema = z.object({ items: z.array(schema).max(50) });
   for (let offset = 0; offset < 10000; offset += 50) {
-    const response = await fetch(`/api/v2/catalog/${path}?limit=50&offset=${offset}`, {
+    const search = new URLSearchParams({
+      limit: "50",
+      offset: String(offset),
+      ...(extraParams ?? {}),
+    });
+    const response = await fetch(`/api/v2/catalog/${path}?${search.toString()}`, {
       cache: "no-store",
       credentials: "same-origin",
       signal,
@@ -307,16 +340,44 @@ async function catalogPages<T>(path: "bags" | "stores", schema: z.ZodType<T, z.Z
   throw new Error("CATALOG_LIMIT");
 }
 
-export async function loadMarketplaceListings(signal: AbortSignal): Promise<Listing[]> {
-  const [bags, stores] = await Promise.all([
-    catalogPages("bags", browseBagSchema, signal),
+export async function loadPublicCatalogSnapshot(
+  signal: AbortSignal,
+  options?: { storeId?: string | undefined },
+): Promise<PublicCatalogSnapshot> {
+  const rawStoreId = options?.storeId?.trim();
+  const hasFilter = Boolean(rawStoreId);
+  const validStoreId = rawStoreId && uuid.safeParse(rawStoreId).success ? rawStoreId.toLowerCase() : null;
+
+  const [stores, bags] = await Promise.all([
     catalogPages("stores", storeSchema, signal),
+    hasFilter && !validStoreId
+      ? Promise.resolve<BrowseBagRecord[]>([])
+      : catalogPages(
+          "bags",
+          browseBagSchema,
+          signal,
+          validStoreId ? { store_id: validStoreId } : undefined,
+        ),
   ]);
-  const byId = new Map(stores.map((store) => [store.id, store]));
-  return bags.flatMap((bag) => {
+
+  const eligibleStores = stores.filter((store) => store.publicEligible !== false);
+  const byId = new Map(eligibleStores.map((store) => [store.id, store]));
+
+  const mappedStores: PublicPartnerStore[] = eligibleStores.map((store) => ({
+    id: store.id,
+    ...(store.slug ? { slug: store.slug } : {}),
+    name: store.name,
+    address: store.address,
+    rawCategory: store.category,
+    category: categoryFor(store.category, "", store.name),
+    publicEligible: store.publicEligible ?? true,
+  }));
+
+  const listings: Listing[] = bags.flatMap((bag) => {
     const store = byId.get(bag.store_id);
+    if (!store) return [];
     if (bag.availability === "not_scheduled") return [];
-    if (!store || !bag.pickupStartsAt || !bag.pickupEndsAt || !bag.reservationOpensAt || !bag.reservationClosesAt) {
+    if (!bag.pickupStartsAt || !bag.pickupEndsAt || !bag.reservationOpensAt || !bag.reservationClosesAt) {
       throw new Error("CATALOG_INCOMPLETE");
     }
     const resolvedCategory = categoryFor(store.category, bag.title, store.name);
@@ -348,4 +409,17 @@ export async function loadMarketplaceListings(signal: AbortSignal): Promise<List
       },
     ];
   });
+
+  return {
+    stores: mappedStores,
+    listings,
+  };
+}
+
+export async function loadMarketplaceListings(
+  signal: AbortSignal,
+  options?: { storeId?: string | undefined },
+): Promise<Listing[]> {
+  const snapshot = await loadPublicCatalogSnapshot(signal, options);
+  return snapshot.listings;
 }

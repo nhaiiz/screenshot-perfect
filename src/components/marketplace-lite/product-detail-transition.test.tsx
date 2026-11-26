@@ -219,4 +219,33 @@ describe("ProductDetail instant transition & authoritative reservation safety", 
     });
     expect(screen.getByRole("button", { name: /Thử lại/i })).toBeEnabled();
   });
+
+  it("locks and evicts open cached detail view when tab refocus revalidation discovers deactivated partner", async () => {
+    const t0 = new Date("2026-11-26T05:00:00Z").getTime(); // 12:00 ICT (open reservation window)
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(t0);
+
+    const fetchSpy = vi
+      .spyOn(cacheModule, "fetchAuthoritativeBagDetail")
+      .mockResolvedValueOnce(makeAuthoritativeBag(bag1, { stock: 3 }))
+      .mockResolvedValueOnce(null);
+
+    seedPublicBagPreview(bag1);
+    render(<ProductDetail bagId={bag1.id} />);
+
+    await waitFor(() => {
+      expect(document.querySelectorAll("a[href^='/reserve/']").length).toBe(2);
+    });
+
+    // Advance Date.now beyond 5s throttle and trigger focus -> server returns null (partner INACTIVE)
+    nowSpy.mockReturnValue(t0 + 6000);
+    fireEvent(window, new Event("focus"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Túi phần ăn này hiện không còn mở công khai/i }),
+      ).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("a[href^='/reserve/']")).toBeNull();
+  });
 });

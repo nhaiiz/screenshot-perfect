@@ -26,6 +26,9 @@ import {
   publishAdminBag,
   setAdminBagIntake,
   adjustAdminBagStock,
+  getAdminStores,
+  getAdminBags,
+  setAdminStorePublication,
   mapAdminErrorMessage,
 } from "./admin-api";
 import * as interestApi from "./interest-api";
@@ -75,6 +78,7 @@ describe("Admin Portal Lite API Client (PR05.4 Canonical)", () => {
           pendingPickupReports: 1,
           officialPickupQuantity: 0,
           cancelledReservations: 0,
+          expiredReservations: 2,
           reconciledCollectedVnd: 0,
         },
         pagination: { limit: 20, offset: 0 },
@@ -97,6 +101,7 @@ describe("Admin Portal Lite API Client (PR05.4 Canonical)", () => {
         expect(res.data.items.length).toBe(1);
         expect(res.data.summary.confirmedReservations).toBe(1);
         expect(res.data.summary.pendingPickupReports).toBe(1);
+        expect(res.data.summary.expiredReservations).toBe(2);
         expect(res.data.summary.reconciledCollectedVnd).toBe(0);
       }
 
@@ -580,6 +585,114 @@ describe("Admin Portal Lite API Client (PR05.4 Canonical)", () => {
       expect(mapAdminErrorMessage(403, "FORBIDDEN")).toContain("admin.operations");
       expect(mapAdminErrorMessage(401, "UNAUTHENTICATED")).toContain("đăng nhập");
       expect(mapAdminErrorMessage(502, "ADMIN_UNAVAILABLE")).toContain("tạm thời gián đoạn");
+      expect(mapAdminErrorMessage(409, "PARTNER_PUBLICATION_CONFLICT")).toContain(
+        "Trạng thái công bố của đối tác",
+      );
+    });
+  });
+
+  describe("9. V10.2 Partner Publication & Private Admin Catalog", () => {
+    it("reads private admin stores and bags with publicationState", async () => {
+      global.fetch = vi.fn(async (url: RequestInfo | URL) => {
+        const s = String(url);
+        if (s.includes("/api/v2/admin/stores")) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: "10000000-0000-4000-8000-000000000001",
+                  publicationState: "DRAFT",
+                  slug: "bep-nhap",
+                  name: "Bếp Nháp",
+                  address: "Quận 1",
+                  category: "rice",
+                },
+              ],
+              pagination: { limit: 20, offset: 0, returned: 1 },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: "20000000-0000-4000-8000-000000000001",
+                store_id: "10000000-0000-4000-8000-000000000001",
+                publicationState: "DRAFT",
+                title: "Túi Nháp",
+                min_value: 90000,
+                rescue_price: 45000,
+                stock: 5,
+                active_date: "2026-11-26",
+                availability: "not_scheduled",
+                reservationOpensAt: null,
+                reservationClosesAt: null,
+                pickupStartsAt: null,
+                pickupEndsAt: null,
+              },
+            ],
+            pagination: { limit: 20, offset: 0, returned: 1 },
+          }),
+          { status: 200 },
+        );
+      });
+
+      const storesRes = await getAdminStores({ storeId: "10000000-0000-4000-8000-000000000001" });
+      expect(storesRes.ok).toBe(true);
+      if (storesRes.ok) {
+        expect(storesRes.data.items[0]?.publicationState).toBe("DRAFT");
+      }
+
+      const bagsRes = await getAdminBags({ storeId: "10000000-0000-4000-8000-000000000001" });
+      expect(bagsRes.ok).toBe(true);
+      if (bagsRes.ok) {
+        expect(bagsRes.data.items[0]?.publicationState).toBe("DRAFT");
+        expect(bagsRes.data.items[0]?.rescue_price).toBe(45000);
+      }
+    });
+
+    it("submits PUT /api/v2/admin/stores/{id}/publication with expectedState/state/reason and handles 409 conflict", async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              id: "10000000-0000-4000-8000-000000000001",
+              publicationState: "ACTIVE",
+            }),
+            { status: 200 },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              error: { code: "PARTNER_PUBLICATION_CONFLICT", message: "Invalid transition" },
+            }),
+            { status: 409 },
+          ),
+        );
+
+      const okRes = await setAdminStorePublication("10000000-0000-4000-8000-000000000001", {
+        expectedState: "DRAFT",
+        state: "ACTIVE",
+        reason: "Đã hoàn tất đối soát quầy",
+      });
+      expect(okRes.ok).toBe(true);
+      if (okRes.ok) {
+        expect(okRes.data.publicationState).toBe("ACTIVE");
+      }
+
+      const conflictRes = await setAdminStorePublication("10000000-0000-4000-8000-000000000001", {
+        expectedState: "DRAFT",
+        state: "INACTIVE",
+        reason: "Thử chuyển sai trạng thái",
+      });
+      expect(conflictRes.ok).toBe(false);
+      if (!conflictRes.ok) {
+        expect(conflictRes.status).toBe(409);
+        expect(conflictRes.code).toBe("PARTNER_PUBLICATION_CONFLICT");
+      }
     });
   });
 });

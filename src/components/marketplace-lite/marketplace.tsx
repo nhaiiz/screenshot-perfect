@@ -2,7 +2,8 @@ import {
   evaluateListingStatus,
   formatVietnamDate,
   formatVietnamTimeRange,
-  loadMarketplaceListings,
+  loadPublicCatalogSnapshot,
+  type PublicPartnerStore,
 } from "@/lib/marketplace/checkout";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -42,13 +43,13 @@ import {
 } from "@/lib/marketplace/catalog";
 import {
   getCachedPublicListings,
+  getCachedPublicStores,
   isNetworkConstrainedForPrefetch,
-  loadPublicListingsCached,
+  loadPublicCatalogCached,
   prefetchPublicBagDetail,
   preloadAndDecodeImage,
   seedPublicBagPreview,
 } from "@/lib/marketplace/public-catalog-cache";
-import { mockMarketplace } from "@/lib/marketplace/mock-service";
 import { trackEvent } from "@/lib/marketplace/events";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import { CinematicStage } from "./cinematic-stage";
@@ -86,7 +87,8 @@ type OptionalRouter = ReturnType<typeof useRouter> | undefined;
 function triggerBagIntentPrefetch(
   router: OptionalRouter,
   listing: Listing,
-  originRoute: string = "/explore"
+  originRoute: string = "/explore",
+  activeStoreId?: string
 ) {
   seedPublicBagPreview(listing);
   preloadAndDecodeImage(listing.image);
@@ -96,7 +98,10 @@ function triggerBagIntentPrefetch(
       .preloadRoute({
         to: "/bags/$id",
         params: { id: listing.id },
-        search: { from: originRoute },
+        search: {
+          from: originRoute,
+          ...(activeStoreId ? { store_id: activeStoreId } : {}),
+        },
       })
       .catch(() => {});
   }
@@ -109,13 +114,22 @@ interface TableDishProps {
   onHover: (id: string | null) => void;
   nowMs: number;
   router: OptionalRouter;
+  activeStoreId?: string | undefined;
 }
 
 /**
  * Editorial Product Card (Single Navigation Region)
  * Entire card navigates cleanly to /bags/$id with immediate bidirectional shared-element support.
  */
-function TableDishPlatter({ listing, index, isSpotlight, onHover, nowMs, router }: TableDishProps) {
+function TableDishPlatter({
+  listing,
+  index,
+  isSpotlight,
+  onHover,
+  nowMs,
+  router,
+  activeStoreId,
+}: TableDishProps) {
   const navigate = useNavigate();
   const articleRef = useRef<HTMLElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -153,7 +167,7 @@ function TableDishPlatter({ listing, index, isSpotlight, onHover, nowMs, router 
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting) && !hasViewportPrefetchedRef.current) {
           hasViewportPrefetchedRef.current = true;
-          triggerBagIntentPrefetch(router, listing, "/explore");
+          triggerBagIntentPrefetch(router, listing, "/explore", activeStoreId);
           observer.disconnect();
         }
       },
@@ -161,10 +175,10 @@ function TableDishPlatter({ listing, index, isSpotlight, onHover, nowMs, router 
     );
     observer.observe(articleRef.current);
     return () => observer.disconnect();
-  }, [index, listing, router]);
+  }, [index, listing, router, activeStoreId]);
 
   const handleIntent = () => {
-    triggerBagIntentPrefetch(router, listing, "/explore");
+    triggerBagIntentPrefetch(router, listing, "/explore", activeStoreId);
   };
 
   const handleNavigate = (e: React.MouseEvent) => {
@@ -176,6 +190,9 @@ function TableDishPlatter({ listing, index, isSpotlight, onHover, nowMs, router 
       e.preventDefault();
       const currentOrigin =
         typeof window !== "undefined" ? window.location.pathname || "/explore" : "/explore";
+      const bridgeOrigin = activeStoreId
+        ? `${currentOrigin}?store_id=${encodeURIComponent(activeStoreId)}`
+        : currentOrigin;
       const currentScrollY = typeof window !== "undefined" ? window.scrollY : 0;
 
       transitionBridge.start(
@@ -186,10 +203,13 @@ function TableDishPlatter({ listing, index, isSpotlight, onHover, nowMs, router 
           void navigate({
             to: "/bags/$id",
             params: { id: listing.id },
-            search: { from: currentOrigin },
+            search: {
+              from: currentOrigin,
+              ...(activeStoreId ? { store_id: activeStoreId } : {}),
+            },
           });
         },
-        { originRoute: currentOrigin, originScrollY: currentScrollY, seedBag }
+        { originRoute: bridgeOrigin, originScrollY: currentScrollY, seedBag }
       );
     }
   };
@@ -210,7 +230,10 @@ function TableDishPlatter({ listing, index, isSpotlight, onHover, nowMs, router 
       <Link
         to="/bags/$id"
         params={{ id: listing.id }}
-        search={{ from: "/explore" }}
+        search={{
+          from: "/explore",
+          ...(activeStoreId ? { store_id: activeStoreId } : {}),
+        }}
         onPointerEnter={handleIntent}
         onFocus={handleIntent}
         onTouchStart={handleIntent}
@@ -306,11 +329,13 @@ function TableIndexRow({
   index,
   nowMs,
   router,
+  activeStoreId,
 }: {
   listing: Listing;
   index: number;
   nowMs: number;
   router: OptionalRouter;
+  activeStoreId?: string | undefined;
 }) {
   const navigate = useNavigate();
   const imgRef = useRef<HTMLImageElement>(null);
@@ -330,7 +355,7 @@ function TableIndexRow({
   }, [listing.id]);
 
   const handleIntent = () => {
-    triggerBagIntentPrefetch(router, listing, "/explore");
+    triggerBagIntentPrefetch(router, listing, "/explore", activeStoreId);
   };
 
   const handleNavigate = (e: React.MouseEvent) => {
@@ -342,6 +367,9 @@ function TableIndexRow({
       e.preventDefault();
       const currentOrigin =
         typeof window !== "undefined" ? window.location.pathname || "/explore" : "/explore";
+      const bridgeOrigin = activeStoreId
+        ? `${currentOrigin}?store_id=${encodeURIComponent(activeStoreId)}`
+        : currentOrigin;
       const currentScrollY = typeof window !== "undefined" ? window.scrollY : 0;
 
       transitionBridge.start(
@@ -352,10 +380,13 @@ function TableIndexRow({
           void navigate({
             to: "/bags/$id",
             params: { id: listing.id },
-            search: { from: currentOrigin },
+            search: {
+              from: currentOrigin,
+              ...(activeStoreId ? { store_id: activeStoreId } : {}),
+            },
           });
         },
-        { originRoute: currentOrigin, originScrollY: currentScrollY, seedBag }
+        { originRoute: bridgeOrigin, originScrollY: currentScrollY, seedBag }
       );
     }
   };
@@ -365,7 +396,10 @@ function TableIndexRow({
       <Link
         to="/bags/$id"
         params={{ id: listing.id }}
-        search={{ from: "/explore" }}
+        search={{
+          from: "/explore",
+          ...(activeStoreId ? { store_id: activeStoreId } : {}),
+        }}
         onPointerEnter={handleIntent}
         onFocus={handleIntent}
         onTouchStart={handleIntent}
@@ -423,13 +457,17 @@ function TableIndexRow({
 export interface MarketplaceProps {
   initialView?: "full" | "catalog";
   embeddedDinnerEdition?: boolean;
+  initialStoreId?: string | undefined;
 }
 
 export function Marketplace({
   initialView = "full",
   embeddedDinnerEdition = false,
+  initialStoreId,
 }: MarketplaceProps) {
   const router = useRouter({ warn: false });
+  const normalizedInitialStoreId = initialStoreId?.trim() || "";
+  const [selectedStoreId, setSelectedStoreId] = useState<string>(normalizedInitialStoreId);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "all">("all");
   const [sort, setSort] = useState<CatalogSort>("featured");
@@ -437,9 +475,21 @@ export function Marketplace({
   const [spotlightDishId, setSpotlightDishId] = useState<string | null>(null);
   const [roulettePick, setRoulettePick] = useState<Listing | null>(null);
 
-  const [liveCatalog, setLiveCatalog] = useState<Listing[]>(() => getCachedPublicListings() ?? []);
+  useEffect(() => {
+    setSelectedStoreId(normalizedInitialStoreId);
+  }, [normalizedInitialStoreId]);
+
+  const activeStoreFilter = selectedStoreId || undefined;
+  const [liveStores, setLiveStores] = useState<PublicPartnerStore[]>(
+    () => getCachedPublicStores() ?? []
+  );
+  const [liveCatalog, setLiveCatalog] = useState<Listing[]>(
+    () => getCachedPublicListings(undefined, activeStoreFilter) ?? []
+  );
   const [catalogStatus, setCatalogStatus] = useState<"loading" | "ready" | "error">(() =>
-    getCachedPublicListings() ? "ready" : "loading"
+    getCachedPublicListings(undefined, activeStoreFilter) && getCachedPublicStores()
+      ? "ready"
+      : "loading"
   );
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const nowMs = useLiveClock();
@@ -462,47 +512,90 @@ export function Marketplace({
       .preloadRoute({
         to: "/bags/$id",
         params: { id: liveCatalog[0]!.id },
-        search: { from: origin },
+        search: {
+          from: origin,
+          ...(activeStoreFilter ? { store_id: activeStoreFilter } : {}),
+        },
       })
       .catch(() => {});
-  }, [liveCatalog, router]);
+  }, [liveCatalog, router, activeStoreFilter]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const hasWarmCache = Boolean(getCachedPublicListings());
-    if (!hasWarmCache || catalogAttempt > 0) {
-      if (!hasWarmCache) setCatalogStatus("loading");
+    const warmListings = getCachedPublicListings(undefined, activeStoreFilter);
+    const warmStores = getCachedPublicStores();
+    const hasWarmCache = Boolean(warmListings && warmStores);
+    if (!hasWarmCache) {
+      setLiveCatalog([]);
+      setCatalogStatus("loading");
+    } else if (warmListings && warmStores) {
+      setLiveStores(warmStores);
+      setLiveCatalog(warmListings);
     }
-    void loadPublicListingsCached(loadMarketplaceListings, controller.signal, {
-      force: catalogAttempt > 0,
-    })
-      .then((items) => {
+
+    void loadPublicCatalogCached(
+      (signal) => loadPublicCatalogSnapshot(signal, { storeId: activeStoreFilter }),
+      controller.signal,
+      { force: catalogAttempt > 0, storeId: activeStoreFilter }
+    )
+      .then((snapshot) => {
         if (!controller.signal.aborted) {
-          setLiveCatalog(items);
+          setLiveStores(snapshot.stores);
+          setLiveCatalog(snapshot.listings);
           setCatalogStatus("ready");
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted && !getCachedPublicListings()) {
+        if (
+          !controller.signal.aborted &&
+          !(getCachedPublicListings(undefined, activeStoreFilter) && getCachedPublicStores())
+        ) {
           setCatalogStatus("error");
         }
       });
     return () => controller.abort();
-  }, [catalogAttempt]);
+  }, [catalogAttempt, activeStoreFilter]);
 
-  const listings = filterCatalog(query, category, sort, liveCatalog);
+  const matchedActiveStore = activeStoreFilter
+    ? liveStores.find((s) => s.id.toLowerCase() === activeStoreFilter.toLowerCase()) ?? null
+    : null;
+  const isStoreFilterUnavailable = Boolean(
+    activeStoreFilter && catalogStatus === "ready" && !matchedActiveStore
+  );
+  const storeScopedCatalog = activeStoreFilter
+    ? liveCatalog.filter((item) => item.storeId.toLowerCase() === activeStoreFilter.toLowerCase())
+    : liveCatalog;
+  const listings = filterCatalog(query, category, sort, storeScopedCatalog);
   const reservableListings = listings.filter((item) => evaluateListingStatus(item, nowMs).isReservable);
   const totalOpenPortions = reservableListings.reduce((sum, item) => sum + item.stock, 0);
   const hasActiveFilters =
-    Boolean(query.trim()) || category !== "all" || sort !== "featured";
+    Boolean(query.trim()) || category !== "all" || sort !== "featured" || Boolean(activeStoreFilter);
 
   const tableStageRef = useRef<HTMLElement>(null);
   const tableSurfaceRef = useRef<HTMLDivElement>(null);
+
+  function handleStoreChange(nextStoreId: string) {
+    const trimmed = nextStoreId.trim();
+    if (trimmed === selectedStoreId) return;
+    setSelectedStoreId(trimmed);
+    setSpotlightDishId(null);
+    setRoulettePick(null);
+    if (initialView === "catalog" && router && typeof router.navigate === "function") {
+      void router
+        .navigate({
+          to: "/explore",
+          search: trimmed ? { store_id: trimmed } : {},
+          replace: true,
+        })
+        .catch(() => {});
+    }
+  }
 
   function resetFilters() {
     setQuery("");
     setCategory("all");
     setSort("featured");
+    handleStoreChange("");
     setSpotlightDishId(null);
     setRoulettePick(null);
   }
@@ -571,9 +664,6 @@ export function Marketplace({
         refCode,
         url: window.location.href,
       });
-      if (utmCampaign) {
-        mockMarketplace.recordCampaignScan(utmCampaign);
-      }
     }
   }, []);
 
@@ -725,6 +815,7 @@ export function Marketplace({
           <DinnerEdition
             embedded
             originRoute="/"
+            stores={liveStores}
             listings={liveCatalog}
             catalogStatus={catalogStatus}
             onRetry={() => setCatalogAttempt((n) => n + 1)}
@@ -801,7 +892,10 @@ export function Marketplace({
                     <Link
                       to="/bags/$id"
                       params={{ id: roulettePick.id }}
-                      search={{ from: "/explore" }}
+                      search={{
+                        from: "/explore",
+                        ...(activeStoreFilter ? { store_id: activeStoreFilter } : {}),
+                      }}
                       className="table-roulette-banner-link"
                     >
                       Xem chi tiết →
@@ -886,6 +980,39 @@ export function Marketplace({
                   </div>
 
                   <div className="table-utilities-secondary-row">
+                    {/* Partner Store Filter */}
+                    <div className="marketplace-sort table-sort-box">
+                      <label htmlFor="marketplace-store-filter">Cửa hàng</label>
+                      <div className="table-sort-select-wrap">
+                        <select
+                          id="marketplace-store-filter"
+                          aria-label="Lọc theo cửa hàng"
+                          value={
+                            matchedActiveStore
+                              ? matchedActiveStore.id
+                              : activeStoreFilter
+                                ? "__unavailable__"
+                                : ""
+                          }
+                          onChange={(event) => handleStoreChange(event.target.value)}
+                          className="sm:max-w-[210px] truncate"
+                        >
+                          <option value="">Tất cả cửa hàng</option>
+                          {liveStores.map((store) => (
+                            <option key={store.id} value={store.id}>
+                              {store.name}
+                            </option>
+                          ))}
+                          {activeStoreFilter && !matchedActiveStore && (
+                            <option value="__unavailable__" disabled>
+                              Cửa hàng không khả dụng
+                            </option>
+                          )}
+                        </select>
+                        <ChevronDown size={14} aria-hidden="true" />
+                      </div>
+                    </div>
+
                     {/* Sort Selector with Clean Single Chevron */}
                     <div className="marketplace-sort table-sort-box">
                       <label htmlFor="marketplace-sort">Sắp xếp</label>
@@ -992,6 +1119,7 @@ export function Marketplace({
                           onHover={setSpotlightDishId}
                           nowMs={nowMs}
                           router={router}
+                          activeStoreId={activeStoreFilter}
                         />
                       ))}
                     </div>
@@ -1004,6 +1132,7 @@ export function Marketplace({
                           index={index}
                           nowMs={nowMs}
                           router={router}
+                          activeStoreId={activeStoreFilter}
                         />
                       ))}
                     </div>
@@ -1015,22 +1144,30 @@ export function Marketplace({
                     <UtensilsCrossed size={30} aria-hidden="true" />
                   </div>
                   <h2 className="table-empty-title">
-                    {liveCatalog.length
-                      ? "Chưa có phần ăn phù hợp bộ lọc hiện tại"
-                      : "Chưa có túi phần ăn nào được công bố lịch"}
+                    {isStoreFilterUnavailable
+                      ? "Cửa hàng này hiện không còn mở công khai hoặc không tồn tại"
+                      : matchedActiveStore && storeScopedCatalog.length === 0
+                        ? `Quán ${matchedActiveStore.name} hôm nay chưa có túi mở đặt`
+                        : storeScopedCatalog.length
+                          ? "Chưa có phần ăn phù hợp bộ lọc hiện tại"
+                          : "Chưa có túi phần ăn nào được công bố lịch"}
                   </h2>
                   <p className="table-empty-lead">
-                    {liveCatalog.length
-                      ? "Hãy thử từ khóa khác hoặc xóa bộ lọc để xem toàn bộ các phần ăn trên bàn tối nay."
-                      : "Các gian bếp đối tác sẽ cập nhật phần ăn mới trước khung giờ đóng quầy chiều tối."}
+                    {isStoreFilterUnavailable
+                      ? "Đối tác có thể đã tạm ngừng hiển thị hoặc liên kết cửa hàng không hợp lệ. Bạn có thể quay lại xem toàn bộ thực đơn từ các gian bếp đang mở."
+                      : matchedActiveStore && storeScopedCatalog.length === 0
+                        ? "Gian bếp đối tác này chưa công bố phần ăn khả dụng cho tối nay. Bạn có thể xem các cửa hàng khác."
+                        : storeScopedCatalog.length
+                          ? "Hãy thử từ khóa khác hoặc xóa bộ lọc để xem toàn bộ các phần ăn trên bàn tối nay."
+                          : "Các gian bếp đối tác sẽ cập nhật phần ăn mới trước khung giờ đóng quầy chiều tối."}
                   </p>
-                  {liveCatalog.length > 0 && (
+                  {(storeScopedCatalog.length > 0 || activeStoreFilter) && (
                     <button
                       type="button"
                       onClick={resetFilters}
                       className="table-empty-reset-btn"
                     >
-                      Xóa bộ lọc
+                      {activeStoreFilter ? "Xem tất cả cửa hàng" : "Xóa bộ lọc"}
                     </button>
                   )}
                 </div>

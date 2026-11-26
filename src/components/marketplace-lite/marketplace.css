@@ -2362,6 +2362,8 @@ html {
 
   .table-utilities-secondary-row {
     width: 100%;
+    flex-wrap: wrap;
+    gap: 10px;
     justify-content: space-between;
   }
 
@@ -2370,16 +2372,18 @@ html {
   }
 
   .table-sort-box {
-    flex: 1;
+    flex: 1 1 150px;
     min-width: 0;
   }
 
   .table-sort-select-wrap {
     flex: 1;
+    min-width: 0;
   }
 
   .table-sort-select-wrap select {
     width: 100%;
+    max-width: none;
   }
 
   .table-view-toggle {

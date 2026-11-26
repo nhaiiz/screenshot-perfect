@@ -4,13 +4,17 @@ import {
   clearPublicCatalogCache,
   fetchAuthoritativeBagDetail,
   getCachedPublicListings,
+  getCachedPublicStores,
   getPublicBagPreview,
+  loadPublicCatalogCached,
   loadPublicListingsCached,
   prefetchPublicBagDetail,
   preloadAndDecodeImage,
   primePublicListings,
+  primePublicStores,
   seedPublicBagPreview,
 } from "./public-catalog-cache";
+import type { PublicPartnerStore } from "./checkout";
 
 const bagId = "731dea10-0412-4481-a000-000000000001";
 const storeId = "3a732110-0412-4481-a000-000000000001";
@@ -133,29 +137,82 @@ describe("publicCatalogCache", () => {
     });
   });
 
-  it("consumes fresh hover-prefetched authoritative details once and bypasses prefetch on explicit retry", async () => {
-    const fetcher = vi.fn(async (url: string) =>
-      url.includes("/bags?") ? jsonRes(sampleBagRow) : jsonRes(sampleStoreRow)
-    );
+  it("warms preview on hover prefetch but always revalidates completed responses against the server", async () => {
+    let storeActive = true;
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes("/bags?")) {
+        return storeActive ? jsonRes(sampleBagRow) : new Response(JSON.stringify({ items: [] }));
+      }
+      return storeActive ? jsonRes(sampleStoreRow) : new Response(JSON.stringify({ items: [] }));
+    });
     vi.stubGlobal("fetch", fetcher);
 
     prefetchPublicBagDetail(bagId, storeId);
-    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => {
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      expect(getPublicBagPreview(bagId)?.stock).toBe(4);
+    });
 
-    // Clicking right after hover uses the prefetched authoritative response (0 extra network calls)
-    const fromPrefetch = await fetchAuthoritativeBagDetail(bagId, {
+    // Completed prefetch NEVER bypasses authoritative server revalidation (prevents stale INACTIVE access)
+    const freshCheck = await fetchAuthoritativeBagDetail(bagId, {
       knownStoreId: storeId,
       preferPrefetched: true,
     });
-    expect(fromPrefetch?.stock).toBe(4);
-    expect(fetcher).toHaveBeenCalledTimes(2);
-
-    // Retry bypasses prefetch & hits server fresh
-    await fetchAuthoritativeBagDetail(bagId, {
-      knownStoreId: storeId,
-      preferPrefetched: false,
-    });
+    expect(freshCheck?.stock).toBe(4);
     expect(fetcher).toHaveBeenCalledTimes(4);
+
+    // Partner switches ACTIVE -> INACTIVE -> next detail fetch returns null and evicts preview
+    storeActive = false;
+    const afterDeactivation = await fetchAuthoritativeBagDetail(bagId, {
+      knownStoreId: storeId,
+      preferPrefetched: true,
+    });
+    expect(afterDeactivation).toBeNull();
+    expect(getPublicBagPreview(bagId)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(6);
+  });
+
+  it("evicts deactivated partner stores and bags across store-keyed catalog caches", async () => {
+    const storeA: PublicPartnerStore = {
+      id: storeId,
+      name: "Bếp Mâm Nhỏ",
+      address: "Quận 1",
+      rawCategory: "rice",
+      category: "dinner",
+      publicEligible: true,
+    };
+    const storeB: PublicPartnerStore = {
+      id: altStoreId,
+      name: "Bếp Phụ",
+      address: "Quận 3",
+      rawCategory: "bakery",
+      category: "bakery",
+      publicEligible: true,
+    };
+
+    const listingA = { ...catalog[0]!, id: bagId, storeId };
+    const listingB = { ...catalog[1]!, storeId: altStoreId };
+
+    await loadPublicCatalogCached(
+      async () => ({ stores: [storeA, storeB], listings: [listingA, listingB] }),
+      new AbortController().signal,
+    );
+    await loadPublicCatalogCached(
+      async () => ({ stores: [storeA, storeB], listings: [listingA] }),
+      new AbortController().signal,
+      { storeId },
+    );
+
+    expect(getCachedPublicStores()).toHaveLength(2);
+    expect(getCachedPublicListings(undefined, storeId)).toHaveLength(1);
+    expect(getPublicBagPreview(bagId)).not.toBeNull();
+
+    // Admin deactivates storeA -> storeB remains public, storeA caches & previews evicted
+    primePublicStores([storeB]);
+    expect(getCachedPublicStores()).toHaveLength(1);
+    expect(getCachedPublicListings(undefined, storeId)).toBeNull();
+    expect(getPublicBagPreview(bagId)).toBeNull();
+    expect(getCachedPublicListings()).toEqual([listingB]);
   });
 
   it("updates preview cache via primePublicListings without throwing on invalid UUID detail lookups", async () => {

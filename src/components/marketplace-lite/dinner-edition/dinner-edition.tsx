@@ -2,11 +2,12 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Leaf, RefreshCw, UtensilsCrossed } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
-import { loadMarketplaceListings } from "@/lib/marketplace/checkout";
+import { loadPublicCatalogSnapshot, type PublicPartnerStore } from "@/lib/marketplace/checkout";
 import {
   getCachedPublicListings,
+  getCachedPublicStores,
   isNetworkConstrainedForPrefetch,
-  loadPublicListingsCached,
+  loadPublicCatalogCached,
   preloadAndDecodeImage,
 } from "@/lib/marketplace/public-catalog-cache";
 import { trackEvent } from "@/lib/marketplace/events";
@@ -26,14 +27,16 @@ type CatalogStatus = "loading" | "ready" | "error";
 
 export function DinnerEdition(
   props: DinnerEditionProps & {
+    stores?: readonly PublicPartnerStore[];
     listings?: readonly Listing[];
     catalogStatus?: CatalogStatus;
     onRetry?: () => void;
   } = {}
 ) {
-  return props.listings ? (
+  return props.listings !== undefined ? (
     <DinnerEditionContent
       {...props}
+      stores={props.stores ?? []}
       listings={props.listings}
       catalogStatus={props.catalogStatus ?? "ready"}
     />
@@ -43,28 +46,30 @@ export function DinnerEdition(
 }
 
 function StandaloneDinnerEdition(props: DinnerEditionProps) {
+  const [stores, setStores] = useState<PublicPartnerStore[]>(() => getCachedPublicStores() ?? []);
   const [listings, setListings] = useState<Listing[]>(() => getCachedPublicListings() ?? []);
   const [status, setStatus] = useState<CatalogStatus>(() =>
-    getCachedPublicListings() ? "ready" : "loading"
+    getCachedPublicListings() && getCachedPublicStores() ? "ready" : "loading"
   );
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    const hasWarmCache = Boolean(getCachedPublicListings());
+    const hasWarmCache = Boolean(getCachedPublicListings() && getCachedPublicStores());
     if (!hasWarmCache || attempt > 0) {
       if (!hasWarmCache) setStatus("loading");
     }
-    void loadPublicListingsCached(loadMarketplaceListings, controller.signal, {
+    void loadPublicCatalogCached(loadPublicCatalogSnapshot, controller.signal, {
       force: attempt > 0,
     })
-      .then((items) => {
+      .then((snapshot) => {
         if (controller.signal.aborted) return;
-        setListings(items);
+        setStores(snapshot.stores);
+        setListings(snapshot.listings);
         setStatus("ready");
       })
       .catch(() => {
-        if (!controller.signal.aborted && !getCachedPublicListings()) {
+        if (!controller.signal.aborted && !(getCachedPublicListings() && getCachedPublicStores())) {
           setStatus("error");
         }
       });
@@ -74,6 +79,7 @@ function StandaloneDinnerEdition(props: DinnerEditionProps) {
   return (
     <DinnerEditionContent
       {...props}
+      stores={stores}
       listings={listings}
       catalogStatus={status}
       onRetry={() => retry((n) => n + 1)}
@@ -84,10 +90,12 @@ function StandaloneDinnerEdition(props: DinnerEditionProps) {
 function DinnerEditionContent({
   embedded = false,
   originRoute,
+  stores,
   listings,
   catalogStatus,
   onRetry,
 }: DinnerEditionProps & {
+  stores: readonly PublicPartnerStore[];
   listings: readonly Listing[];
   catalogStatus: CatalogStatus;
   onRetry?: (() => void) | undefined;
@@ -310,7 +318,12 @@ function DinnerEditionContent({
       {!embedded ? (
         <main className="v6-unified-main">
           {gallery}
-          <BehindTheDinner />
+          <BehindTheDinner
+            stores={stores}
+            listings={listings}
+            catalogStatus={catalogStatus}
+            onRetry={onRetry}
+          />
         </main>
       ) : (
         /* HOMEPAGE EMBEDDED COMPOSITION (/):
@@ -322,7 +335,12 @@ function DinnerEditionContent({
           <DinnerFlipClock listings={listings} variant="forest" />
 
           <div className="v6-unified-main cbt-embedded-kitchen-wrap">
-            <BehindTheDinner />
+            <BehindTheDinner
+              stores={stores}
+              listings={listings}
+              catalogStatus={catalogStatus}
+              onRetry={onRetry}
+            />
           </div>
         </div>
       )}

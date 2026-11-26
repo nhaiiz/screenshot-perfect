@@ -1,46 +1,44 @@
-import type { PartnerStoreRoster } from "./types";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, RefreshCw } from "lucide-react";
+import type { Category, Listing } from "@/lib/marketplace/catalog";
+import { formatVietnamTimeRange, type PublicPartnerStore } from "@/lib/marketplace/checkout";
 
-const VERIFIED_KITCHENS: readonly PartnerStoreRoster[] = [
-  {
-    id: "str-01",
-    name: "Bếp Mâm Nhỏ",
-    district: "Quận 1",
-    category: "Cơm gia đình thuần Việt",
-    pickupWindow: "18:00 – 20:00",
-    signatureBag: "Túi cơm nhà kèm món mặn và canh rau theo ngày",
-    note: "Bếp cơm gia đình nấu theo thực đơn ngày, dọn quầy lúc 20:00.",
-  },
-  {
-    id: "str-02",
-    name: "Lò Bánh Bơ Vàng",
-    district: "Quận 3",
-    category: "Bánh mì & Pastry thủ công",
-    pickupWindow: "17:30 – 19:30",
-    signatureBag: "Túi bánh croissant, baguette và bánh bơ Pháp",
-    note: "Mẻ bánh nướng thơm lừng trong ngày, đóng gói trước giờ đóng cửa 19:30.",
-  },
-  {
-    id: "str-03",
-    name: "Bếp Mầm Xanh",
-    district: "Bình Thạnh",
-    category: "Thực đơn chay thanh tịnh",
-    pickupWindow: "18:00 – 19:30",
-    signatureBag: "Cơm chay dùng cùng rau củ kho nấm và đậu non",
-    note: "Nguyên liệu rau củ tươi hữu cơ theo mùa, phục vụ tới 19:30.",
-  },
-  {
-    id: "str-04",
-    name: "Quầy Cà Phê Nâu",
-    district: "Phú Nhuận",
-    category: "Cà phê mộc & Bánh chiều",
-    pickupWindow: "16:30 – 18:30",
-    signatureBag: "Cà phê ủ lạnh kết hợp bánh nướng ngọt nhẹ",
-    note: "Hạt rang mộc và mẻ bánh nướng nhỏ buổi xế chiều.",
-  },
-];
+export interface BehindTheDinnerProps {
+  stores?: readonly PublicPartnerStore[] | undefined;
+  listings?: readonly Listing[] | undefined;
+  catalogStatus?: "loading" | "ready" | "error" | undefined;
+  onRetry?: (() => void) | undefined;
+}
 
-export function BehindTheDinner() {
-  const totalKitchens = VERIFIED_KITCHENS.length;
+const KITCHEN_CATEGORY_COPY: Record<Category, { label: string; note: string }> = {
+  dinner: {
+    label: "Cơm & Món mặn buổi tối",
+    note: "Bữa tối chuẩn bị trong ngày tại bếp đối tác, đóng gói gọn gàng trước giờ đóng quầy.",
+  },
+  bakery: {
+    label: "Bánh mì & Pastry thủ công",
+    note: "Mẻ bánh nướng trong ngày tại tiệm đối tác, dành cho khung giờ chiều tối.",
+  },
+  vegetarian: {
+    label: "Thực đơn chay thanh đạm",
+    note: "Món chay chế biến tươi trong ngày từ gian bếp đối tác.",
+  },
+  cafe: {
+    label: "Cà phê & Bánh chiều",
+    note: "Thức uống và bánh dùng kèm chuẩn bị trong ngày tại quầy đối tác.",
+  },
+};
+
+export function BehindTheDinner({
+  stores = [],
+  listings = [],
+  catalogStatus = "ready",
+  onRetry,
+}: BehindTheDinnerProps = {}) {
+  const totalKitchens = stores.length;
+  const showLoadingState = catalogStatus === "loading" && stores.length === 0;
+  const showErrorState = catalogStatus === "error" && stores.length === 0;
+  const showEmptyState = catalogStatus === "ready" && stores.length === 0;
 
   return (
     <section
@@ -62,62 +60,137 @@ export function BehindTheDinner() {
             <div className="v6-kitchen-champagne-sep" aria-hidden="true" />
 
             <p className="v6-kitchen-narrative-lead">
-              Mỗi buổi chiều, các đầu bếp và thợ bánh tại TP.HCM cùng chung tay biến những phần ăn tươi ngon còn lại thành món quà ấm áp, không để bất kỳ mẻ ngon nào bị lãng phí.
+              Mỗi buổi chiều, các đầu bếp và thợ bánh tại TP.HCM cùng chung tay đưa những phần ăn tươi ngon còn lại trong ngày đến đúng người cần trước giờ đóng quầy.
             </p>
 
             <div className="v6-kitchen-roster-pill">
               <span className="v6-kitchen-roster-dot" aria-hidden="true" />
-              <span className="v6-kitchen-roster-count">{totalKitchens}</span>
-              <span className="v6-kitchen-roster-label">gian bếp đồng hành chiều nay</span>
+              {showLoadingState ? (
+                <span className="v6-kitchen-roster-label">Đang đồng bộ danh sách đối tác…</span>
+              ) : showErrorState ? (
+                <span className="v6-kitchen-roster-label">Chưa thể đồng bộ đối tác</span>
+              ) : (
+                <>
+                  <span className="v6-kitchen-roster-count">{totalKitchens}</span>
+                  <span className="v6-kitchen-roster-label">gian bếp đang mở công khai</span>
+                </>
+              )}
             </div>
           </div>
         </aside>
 
         {/* ===================================================================
-            RIGHT COLUMN (~65%): Editorial Kitchen Directory (2 columns, no heavy card boxes)
+            RIGHT COLUMN (~65%): Authoritative Partner Store Directory
             =================================================================== */}
-        <div className="v6-kitchen-editorial-directory" role="list">
-          {VERIFIED_KITCHENS.map((kitchen, idx) => {
-            const indexStr = String(idx + 1).padStart(2, "0");
-
-            return (
-              <article
-                key={kitchen.id}
-                className="v6-kitchen-entry"
-                role="listitem"
+        {showLoadingState ? (
+          <div className="v6-kitchen-status-panel" role="status">
+            <RefreshCw size={20} className="animate-spin text-[#173F35]" aria-hidden="true" />
+            <h4 className="v6-kitchen-status-title">Đang tải danh sách gian bếp đối tác…</h4>
+            <p className="v6-kitchen-status-desc">
+              Hệ thống đang lấy danh sách cửa hàng đối tác đang hoạt động công khai từ máy chủ.
+            </p>
+          </div>
+        ) : showErrorState ? (
+          <div className="v6-kitchen-status-panel" role="alert">
+            <h4 className="v6-kitchen-status-title">Chưa thể tải danh sách cửa hàng đối tác</h4>
+            <p className="v6-kitchen-status-desc">
+              Kết nối đến danh mục đối tác đang gián đoạn. Vui lòng thử lại sau ít phút.
+            </p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="v6-kitchen-retry-btn"
               >
-                {/* Entry Header: Number, District, Pickup Window */}
-                <div className="v6-kitchen-entry-meta">
-                  <div className="v6-kitchen-index-district">
-                    <span className="v6-kitchen-index">{indexStr}</span>
-                    <span className="v6-kitchen-meta-sep" aria-hidden="true">/</span>
-                    <span className="v6-kitchen-district">{kitchen.district}</span>
+                <RefreshCw size={14} aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            )}
+          </div>
+        ) : showEmptyState ? (
+          <div className="v6-kitchen-status-panel" role="status">
+            <h4 className="v6-kitchen-status-title">
+              Chưa có gian bếp đối tác nào đang mở công khai hôm nay.
+            </h4>
+            <p className="v6-kitchen-status-desc">
+              Các cửa hàng đối tác sẽ xuất hiện tại đây ngay khi chuyển sang trạng thái công khai.
+            </p>
+          </div>
+        ) : (
+          <div className="v6-kitchen-editorial-directory" role="list">
+            {stores.map((store, idx) => {
+              const indexStr = String(idx + 1).padStart(2, "0");
+              const categoryCopy = KITCHEN_CATEGORY_COPY[store.category];
+              const storeListings = listings.filter(
+                (item) => item.storeId.toLowerCase() === store.id.toLowerCase(),
+              );
+              const primaryBag = storeListings[0];
+              const totalStock = storeListings.reduce((sum, item) => sum + item.stock, 0);
+              const pickupWindowText = primaryBag
+                ? formatVietnamTimeRange(
+                    primaryBag.schedule?.pickupStartsAt,
+                    primaryBag.schedule?.pickupEndsAt,
+                  ) || primaryBag.pickup
+                : "Chưa có túi hôm nay";
+
+              const bagSummary = primaryBag
+                ? storeListings.length === 1
+                  ? `${primaryBag.title} · Còn ${totalStock} phần`
+                  : `${primaryBag.title} (+${storeListings.length - 1} túi khác) · ${totalStock} phần`
+                : "Hôm nay chưa có túi mở đặt";
+
+              return (
+                <article
+                  key={store.id}
+                  className="v6-kitchen-entry"
+                  role="listitem"
+                  data-partner-store-id={store.id}
+                >
+                  {/* Entry Header: Number, Address, Pickup Window */}
+                  <div className="v6-kitchen-entry-meta">
+                    <div className="v6-kitchen-index-district">
+                      <span className="v6-kitchen-index">{indexStr}</span>
+                      <span className="v6-kitchen-meta-sep" aria-hidden="true">/</span>
+                      <span className="v6-kitchen-district">{store.address}</span>
+                    </div>
+
+                    <span className="v6-kitchen-pickup-badge">
+                      <span className="v6-kitchen-clock-icon" aria-hidden="true">⏱</span>
+                      {pickupWindowText}
+                    </span>
                   </div>
 
-                  <span className="v6-kitchen-pickup-badge">
-                    <span className="v6-kitchen-clock-icon" aria-hidden="true">⏱</span>
-                    {kitchen.pickupWindow}
-                  </span>
-                </div>
+                  {/* Partner Name & Culinary Category */}
+                  <div className="v6-kitchen-name-group">
+                    <h4 className="v6-kitchen-store-name">{store.name}</h4>
+                    <span className="v6-kitchen-category">{categoryCopy.label}</span>
+                  </div>
 
-                {/* Partner Name & Culinary Category */}
-                <div className="v6-kitchen-name-group">
-                  <h4 className="v6-kitchen-store-name">{kitchen.name}</h4>
-                  <span className="v6-kitchen-category">{kitchen.category}</span>
-                </div>
+                  {/* Store Category Guidance */}
+                  <p className="v6-kitchen-note">{categoryCopy.note}</p>
 
-                {/* Kitchen Story Note */}
-                <p className="v6-kitchen-note">{kitchen.note}</p>
+                  {/* Authoritative Current Menu State */}
+                  <div className="v6-kitchen-signature-box">
+                    <span className="v6-kitchen-signature-label">
+                      {primaryBag ? "Phần ăn đang niêm yết" : "Trạng thái thực đơn"}
+                    </span>
+                    <p className="v6-kitchen-signature-text">{bagSummary}</p>
+                  </div>
 
-                {/* Signature Bag Summary */}
-                <div className="v6-kitchen-signature-box">
-                  <span className="v6-kitchen-signature-label">Túi đặc trưng</span>
-                  <p className="v6-kitchen-signature-text">{kitchen.signatureBag}</p>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                  <Link
+                    to="/explore"
+                    search={{ store_id: store.id }}
+                    className="v6-kitchen-cta-link"
+                    aria-label={`Xem túi của ${store.name}`}
+                  >
+                    <span>Xem túi của quán</span>
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );

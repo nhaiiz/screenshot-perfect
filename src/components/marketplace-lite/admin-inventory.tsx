@@ -5,11 +5,13 @@ import {
   CalendarClock,
   CheckCircle2,
   Edit3,
+  History,
   Key,
   Minus,
   PauseCircle,
   PlayCircle,
   Plus,
+  Power,
   RefreshCw,
   ShieldOff,
   Store as StoreIcon,
@@ -19,31 +21,22 @@ import {
   adjustAdminBagStock,
   createAdminBag,
   editAdminStore,
+  listAllAdminBags,
+  listAllAdminStores,
   publishAdminBag,
   setAdminBagIntake,
+  setAdminStorePublication,
+  type AdminPrivateBag,
+  type AdminPrivateStore,
+  type PartnerPublicationState,
 } from "@/lib/marketplace/admin-api";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import { formatVietnamDate, vietnamDateTime } from "@/lib/marketplace/checkout";
+import { clearPublicCatalogCache } from "@/lib/marketplace/public-catalog-cache";
 
 const storeCategory = z.enum(["rice", "bakery", "fresh"]);
-const storeSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string(),
-  address: z.string(),
-  category: z.string(),
-});
-const bagSchema = z.object({
-  id: z.string().uuid(),
-  store_id: z.string().uuid(),
-  title: z.string(),
-  stock: z.number().int().nonnegative(),
-  rescue_price: z.number().int().nonnegative(),
-  active_date: z.string(),
-  availability: z.string().optional(),
-  pickupStartsAt: z.string().nullable().optional(),
-});
-type Store = z.infer<typeof storeSchema>;
-type Bag = z.infer<typeof bagSchema>;
+type Store = AdminPrivateStore;
+type Bag = AdminPrivateBag;
 type StockIntent = { delta: number; reason: string; idempotencyKey: string };
 
 interface StockDraftState {
@@ -53,6 +46,22 @@ interface StockDraftState {
   error: string | null;
 }
 
+interface PublicationDraftState {
+  store: Store;
+  targetState: "ACTIVE" | "INACTIVE";
+  reason: string;
+  error: string | null;
+}
+
+interface SessionPublicationAuditEntry {
+  storeId: string;
+  storeName: string;
+  previousState: PartnerPublicationState;
+  state: PartnerPublicationState;
+  reason: string;
+  recordedAtIso: string;
+}
+
 const inputClass =
   "h-10 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-[#173F35] focus:ring-2 focus:ring-[#173F35]/15 focus:outline-hidden";
 const secondaryBtnClass =
@@ -60,28 +69,34 @@ const secondaryBtnClass =
 const primaryBtnClass =
   "inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#173F35] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#123129] disabled:cursor-not-allowed disabled:opacity-50";
 
-async function catalog<T>(kind: "bags" | "stores", schema: z.ZodType<T>, signal: AbortSignal) {
-  const data: T[] = [];
-  const pageSchema = z.object({ items: z.array(schema).max(50) });
-  for (let offset = 0; offset < 10000; offset += 50) {
-    const response = await fetch(`/api/v2/catalog/${kind}?limit=50&offset=${offset}`, {
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    });
-    if (!response.ok) throw new Error("CATALOG_FAILED");
-    const page = pageSchema.parse(await response.json()).items;
-    data.push(...page);
-    if (page.length < 50) return data;
-  }
-  throw new Error("CATALOG_LIMIT");
-}
-
 function categoryLabel(cat: string): string {
   if (cat === "rice") return "Bữa tối";
   if (cat === "bakery") return "Tiệm bánh";
   if (cat === "fresh") return "Món chay & Thực phẩm tươi";
+  if (cat === "cafe") return "Cà phê & Bánh nhẹ";
   return cat;
+}
+
+function publicationBadge(state: PartnerPublicationState) {
+  if (state === "ACTIVE") {
+    return {
+      label: "Đang công bố (ACTIVE)",
+      shortLabel: "Đối tác ACTIVE",
+      className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    };
+  }
+  if (state === "INACTIVE") {
+    return {
+      label: "Ngừng công bố (INACTIVE)",
+      shortLabel: "Đối tác INACTIVE",
+      className: "border-red-200 bg-red-50 text-red-800",
+    };
+  }
+  return {
+    label: "Bản nháp (DRAFT)",
+    shortLabel: "Đối tác DRAFT",
+    className: "border-amber-300 bg-amber-50 text-amber-900",
+  };
 }
 
 function bagAvailabilityBadge(availability: string | undefined, stock: number) {
@@ -123,10 +138,16 @@ function bagAvailabilityBadge(availability: string | undefined, stock: number) {
 
 export function AdminInventory({
   section,
+  refreshKey = 0,
+  onOpenCreateStore,
+  onCatalogUpdated,
   onRotate,
   onRevoke,
 }: {
   section: "bags" | "stores";
+  refreshKey?: number;
+  onOpenCreateStore?: () => void;
+  onCatalogUpdated?: () => void;
   onRotate: (store: Store) => void;
   onRevoke: (store: Store) => void;
 }) {
@@ -137,8 +158,13 @@ export function AdminInventory({
   const [message, setMessage] = useState("");
   const [isErrorMessage, setIsErrorMessage] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [storeStateFilter, setStoreStateFilter] = useState<"ALL" | PartnerPublicationState>("ALL");
   const [pending, setPending] = useState<Record<string, StockIntent>>({});
   const [stockDraft, setStockDraft] = useState<StockDraftState | null>(null);
+  const [publicationDraft, setPublicationDraft] = useState<PublicationDraftState | null>(null);
+  const [sessionPublicationAudit, setSessionPublicationAudit] = useState<
+    SessionPublicationAuditEntry[]
+  >([]);
   const [closeConfirmBagId, setCloseConfirmBagId] = useState<string | null>(null);
   const [publishId, setPublishId] = useState<string>();
   const [editStoreId, setEditStoreId] = useState<string>();
@@ -152,22 +178,38 @@ export function AdminInventory({
     setLoading(true);
     setError("");
     void Promise.all([
-      catalog("stores", storeSchema, controller.signal),
-      catalog("bags", bagSchema, controller.signal),
+      listAllAdminStores(controller.signal),
+      listAllAdminBags(controller.signal),
     ])
-      .then(([nextStores, nextBags]) => {
+      .then(([storesRes, bagsRes]) => {
         if (controller.signal.aborted) return;
-        setStores(nextStores);
-        setBags(nextBags);
+        if (!storesRes.ok) {
+          setError(
+            storesRes.status === 404
+              ? "Danh mục quản trị riêng hiện chưa được kích hoạt."
+              : storesRes.message
+          );
+          return;
+        }
+        if (!bagsRes.ok) {
+          setError(
+            bagsRes.status === 404
+              ? "Danh mục túi quản trị hiện chưa được kích hoạt."
+              : bagsRes.message
+          );
+          return;
+        }
+        setStores(storesRes.data);
+        setBags(bagsRes.data);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError("Không tải được danh mục vận hành.");
+        if (!controller.signal.aborted) setError("Không tải được danh mục vận hành riêng.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [reload]);
+  }, [reload, refreshKey]);
 
   async function operation(run: () => Promise<void>) {
     if (locked.current) return;
@@ -184,6 +226,83 @@ export function AdminInventory({
       locked.current = false;
       setBusy(false);
     }
+  }
+
+  function openPublicationTransition(store: Store, targetState: "ACTIVE" | "INACTIVE") {
+    setEditStoreId(undefined);
+    setPublicationDraft({
+      store,
+      targetState,
+      reason: "",
+      error: null,
+    });
+  }
+
+  function submitPublicationTransition(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!publicationDraft) return;
+    const cleanReason = publicationDraft.reason.trim();
+    if (!cleanReason) {
+      setPublicationDraft({
+        ...publicationDraft,
+        error: "Vui lòng nhập lý do chuyển trạng thái (bắt buộc cho nhật ký kiểm toán).",
+      });
+      return;
+    }
+    if (cleanReason.length > 240) {
+      setPublicationDraft({
+        ...publicationDraft,
+        error: "Lý do không được vượt quá 240 ký tự.",
+      });
+      return;
+    }
+    if (/[\u0000-\u001F\u007F]/.test(cleanReason)) {
+      setPublicationDraft({
+        ...publicationDraft,
+        error: "Lý do không được chứa ký tự điều khiển hoặc ngắt dòng.",
+      });
+      return;
+    }
+
+    const { store, targetState } = publicationDraft;
+    void operation(async () => {
+      const result = await setAdminStorePublication(store.id, {
+        expectedState: store.publicationState,
+        state: targetState,
+        reason: cleanReason,
+      });
+
+      if (result.ok) {
+        clearPublicCatalogCache();
+        setSessionPublicationAudit((prev) => [
+          {
+            storeId: store.id,
+            storeName: store.name,
+            previousState: store.publicationState,
+            state: result.data.publicationState,
+            reason: cleanReason,
+            recordedAtIso: new Date().toISOString(),
+          },
+          ...prev,
+        ]);
+        setPublicationDraft(null);
+        setIsErrorMessage(false);
+        setMessage(
+          result.data.publicationState === "ACTIVE"
+            ? `Đã công bố đối tác "${store.name}" sang ACTIVE trên danh mục công khai.`
+            : `Đã chuyển đối tác "${store.name}" sang INACTIVE (khóa đặt mới, giữ nguyên vé đã xác nhận).`
+        );
+        refresh();
+        onCatalogUpdated?.();
+      } else {
+        setIsErrorMessage(true);
+        setMessage(result.message);
+        if (result.status === 409) {
+          setPublicationDraft(null);
+          refresh();
+        }
+      }
+    });
   }
 
   function openStockAdjustment(bag: Bag, initialDelta: number) {
@@ -222,6 +341,7 @@ export function AdminInventory({
           : "Đã ghi nhận điều chỉnh. Đang tải lại tồn kho."
       );
       refresh();
+      onCatalogUpdated?.();
     } else {
       setIsErrorMessage(true);
       setMessage(
@@ -277,10 +397,12 @@ export function AdminInventory({
         );
         return;
       }
+      clearPublicCatalogCache();
       setEditStoreId(undefined);
       setIsErrorMessage(false);
       setMessage("Đã lưu thông tin cửa hàng.");
       refresh();
+      onCatalogUpdated?.();
     });
   }
 
@@ -303,8 +425,9 @@ export function AdminInventory({
         draftId.current = undefined;
         formEl.reset();
         setIsErrorMessage(false);
-        setMessage("Đã tạo túi nháp.");
+        setMessage("Đã tạo túi nháp trong danh mục quản trị.");
         refresh();
+        onCatalogUpdated?.();
       } else {
         setIsErrorMessage(true);
         setMessage(result.message);
@@ -328,10 +451,12 @@ export function AdminInventory({
         pickupEndsAt: end.toISOString(),
       });
       if (result.ok) {
+        clearPublicCatalogCache();
         setPublishId(undefined);
         setIsErrorMessage(false);
         setMessage("Đã công bố lịch nhận.");
         refresh();
+        onCatalogUpdated?.();
       } else {
         setIsErrorMessage(true);
         setMessage(result.message);
@@ -344,15 +469,28 @@ export function AdminInventory({
       const result = await setAdminBagIntake(bagId, state);
       setCloseConfirmBagId(null);
       if (result.ok) {
+        clearPublicCatalogCache();
         setIsErrorMessage(false);
         setMessage("Đã cập nhật nhận đặt.");
         refresh();
+        onCatalogUpdated?.();
       } else {
         setIsErrorMessage(true);
         setMessage(result.message);
       }
     });
   }
+
+  const filteredStores =
+    storeStateFilter === "ALL"
+      ? stores
+      : stores.filter((s) => s.publicationState === storeStateFilter);
+  const storeCounts = {
+    ALL: stores.length,
+    DRAFT: stores.filter((s) => s.publicationState === "DRAFT").length,
+    ACTIVE: stores.filter((s) => s.publicationState === "ACTIVE").length,
+    INACTIVE: stores.filter((s) => s.publicationState === "INACTIVE").length,
+  };
 
   return (
     <section className="space-y-5">
@@ -363,19 +501,32 @@ export function AdminInventory({
           </h1>
           <p className="mt-1 text-xs text-stone-600">
             {section === "bags"
-              ? "Điều chỉnh tồn kho có kiểm toán, công bố lịch nhận và điều tiết trạng thái nhận đặt."
-              : "Cập nhật thông tin cửa hàng và quản lý mã PIN xác minh tại quầy thu ngân."}
+              ? "Hiển thị toàn bộ túi nháp, đang mở và đã đóng thuộc danh mục quản trị riêng; điều chỉnh tồn kho và lịch nhận."
+              : "Quản lý vòng đời công bố đối tác (DRAFT / ACTIVE / INACTIVE), cập nhật thông tin quán và mã PIN quầy."}
           </p>
         </div>
-        <button
-          type="button"
-          className={secondaryBtnClass}
-          disabled={busy || loading}
-          onClick={refresh}
-        >
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" />
-          <span>Làm mới</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {section === "stores" && onOpenCreateStore && (
+            <button
+              type="button"
+              className={primaryBtnClass}
+              disabled={busy}
+              onClick={onOpenCreateStore}
+            >
+              <Plus size={14} aria-hidden="true" />
+              <span>Thêm đối tác mới (Nháp)</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={secondaryBtnClass}
+            disabled={busy || loading}
+            onClick={refresh}
+          >
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" />
+            <span>Làm mới</span>
+          </button>
+        </div>
       </div>
 
       {loading && (
@@ -391,10 +542,15 @@ export function AdminInventory({
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
         >
-          <AlertCircle size={16} className="shrink-0 text-red-600" aria-hidden="true" />
-          <span>{error}</span>
+          <div className="flex items-center gap-2.5">
+            <AlertCircle size={16} className="shrink-0 text-red-600" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+          <button type="button" onClick={refresh} className={secondaryBtnClass}>
+            Thử lại
+          </button>
         </div>
       )}
 
@@ -417,122 +573,301 @@ export function AdminInventory({
       )}
 
       {/* =====================================================================
-          STORES MANAGEMENT SECTION
+          STORES MANAGEMENT SECTION (PRIVATE CATALOG + PUBLICATION LIFECYCLE)
           ===================================================================== */}
       {!loading && !error && section === "stores" && (
-        <div className="space-y-3.5">
-          {stores.length === 0 ? (
+        <div className="space-y-4">
+          {/* Publication State Filters */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc trạng thái công bố đối tác">
+              {(
+                [
+                  { id: "ALL", label: "Tất cả" },
+                  { id: "DRAFT", label: "Nháp (DRAFT)" },
+                  { id: "ACTIVE", label: "Đang công bố (ACTIVE)" },
+                  { id: "INACTIVE", label: "Ngừng công bố (INACTIVE)" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={storeStateFilter === tab.id}
+                  onClick={() => setStoreStateFilter(tab.id)}
+                  className={`cursor-pointer rounded-xl px-3 py-1.5 font-semibold transition-colors ${
+                    storeStateFilter === tab.id
+                      ? "bg-[#173F35] text-white"
+                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                  }`}
+                >
+                  {tab.label} ({storeCounts[tab.id]})
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-stone-500">
+              Đối tác mới mặc định là <strong>DRAFT</strong> và chỉ hiển thị công khai khi ở trạng thái <strong>ACTIVE</strong>.
+            </p>
+          </div>
+
+          {filteredStores.length === 0 ? (
             <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
-              Chưa có cửa hàng đối tác nào trong danh mục.
+              {stores.length === 0
+                ? "Chưa có cửa hàng đối tác nào trong danh mục."
+                : "Không có đối tác nào thuộc trạng thái đang lọc."}
             </div>
           ) : (
-            stores.map((store) => (
-              <article
-                key={store.id}
-                className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs"
-              >
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <StoreIcon size={16} className="text-[#173F35]" aria-hidden="true" />
-                      <h2 className="font-serif text-lg font-bold text-[#173F35]">{store.name}</h2>
-                      <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
-                        {categoryLabel(store.category)}
-                      </span>
+            filteredStores.map((store) => {
+              const pubBadge = publicationBadge(store.publicationState);
+              const isDraftingPublication = publicationDraft?.store.id === store.id;
+
+              return (
+                <article
+                  key={store.id}
+                  className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs"
+                >
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StoreIcon size={16} className="text-[#173F35]" aria-hidden="true" />
+                        <h2 className="font-serif text-lg font-bold text-[#173F35]">{store.name}</h2>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${pubBadge.className}`}
+                        >
+                          {pubBadge.label}
+                        </span>
+                        <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700">
+                          {categoryLabel(store.category)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-stone-600">{store.address}</p>
                     </div>
-                    <p className="text-xs text-stone-600">{store.address}</p>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      className={secondaryBtnClass}
-                      disabled={busy}
-                      onClick={() =>
-                        setEditStoreId(editStoreId === store.id ? undefined : store.id)
-                      }
-                    >
-                      <Edit3 size={13} aria-hidden="true" />
-                      <span>Sửa thông tin</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={primaryBtnClass}
-                      disabled={busy}
-                      onClick={() => onRotate(store)}
-                    >
-                      <Key size={13} aria-hidden="true" />
-                      <span>Phát hành PIN</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
-                      disabled={busy}
-                      onClick={() => onRevoke(store)}
-                    >
-                      <ShieldOff size={13} aria-hidden="true" />
-                      <span>Thu hồi PIN</span>
-                    </button>
-                  </div>
-                </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {store.publicationState === "DRAFT" && (
+                        <button
+                          type="button"
+                          className={primaryBtnClass}
+                          disabled={busy}
+                          onClick={() => openPublicationTransition(store, "ACTIVE")}
+                        >
+                          <Power size={13} aria-hidden="true" />
+                          <span>Công bố đối tác (ACTIVE)</span>
+                        </button>
+                      )}
+                      {store.publicationState === "ACTIVE" && (
+                        <button
+                          type="button"
+                          className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:opacity-50"
+                          disabled={busy}
+                          onClick={() => openPublicationTransition(store, "INACTIVE")}
+                        >
+                          <PauseCircle size={13} aria-hidden="true" />
+                          <span>Ngừng công bố (INACTIVE)</span>
+                        </button>
+                      )}
+                      {store.publicationState === "INACTIVE" && (
+                        <button
+                          type="button"
+                          className={primaryBtnClass}
+                          disabled={busy}
+                          onClick={() => openPublicationTransition(store, "ACTIVE")}
+                        >
+                          <PlayCircle size={13} aria-hidden="true" />
+                          <span>Kích hoạt lại (ACTIVE)</span>
+                        </button>
+                      )}
 
-                {editStoreId === store.id && (
-                  <form
-                    onSubmit={(event) => updateStore(event, store)}
-                    className="grid gap-3 rounded-xl border border-stone-200 bg-stone-50 p-4 text-xs sm:grid-cols-3"
-                  >
-                    <label className="space-y-1 font-semibold text-stone-700">
-                      <span>Tên cửa hàng</span>
-                      <input
-                        className={inputClass}
-                        name="name"
-                        required
-                        defaultValue={store.name}
-                      />
-                    </label>
-                    <label className="space-y-1 font-semibold text-stone-700">
-                      <span>Địa chỉ</span>
-                      <input
-                        className={inputClass}
-                        name="address"
-                        required
-                        defaultValue={store.address}
-                      />
-                    </label>
-                    <label className="space-y-1 font-semibold text-stone-700">
-                      <span>Danh mục</span>
-                      <select
-                        className={inputClass}
-                        name="category"
-                        required
-                        defaultValue={
-                          storeCategory.safeParse(store.category).success ? store.category : ""
-                        }
+                      <button
+                        type="button"
+                        className={secondaryBtnClass}
+                        disabled={busy}
+                        onClick={() => {
+                          setPublicationDraft(null);
+                          setEditStoreId(editStoreId === store.id ? undefined : store.id);
+                        }}
                       >
-                        <option value="">Chọn danh mục</option>
-                        <option value="rice">Bữa tối</option>
-                        <option value="bakery">Bánh</option>
-                        <option value="fresh">Món chay</option>
-                      </select>
-                    </label>
-                    <div className="flex items-center gap-2 sm:col-span-3">
-                      <button type="submit" className={primaryBtnClass} disabled={busy}>
-                        Lưu cửa hàng
+                        <Edit3 size={13} aria-hidden="true" />
+                        <span>Sửa thông tin</span>
                       </button>
                       <button
                         type="button"
                         className={secondaryBtnClass}
                         disabled={busy}
-                        onClick={() => setEditStoreId(undefined)}
+                        onClick={() => onRotate(store)}
                       >
-                        Hủy
+                        <Key size={13} aria-hidden="true" />
+                        <span>Phát hành PIN</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                        disabled={busy}
+                        onClick={() => onRevoke(store)}
+                      >
+                        <ShieldOff size={13} aria-hidden="true" />
+                        <span>Thu hồi PIN</span>
                       </button>
                     </div>
-                  </form>
-                )}
-              </article>
-            ))
+                  </div>
+
+                  {/* Inline Publication Transition Confirmation Panel */}
+                  {isDraftingPublication && publicationDraft && (
+                    <form
+                      onSubmit={submitPublicationTransition}
+                      className="space-y-3 rounded-xl border border-[#173F35]/20 bg-[#F7F1E5]/70 p-4 text-xs"
+                    >
+                      <div className="space-y-1">
+                        <p className="font-bold text-[#173F35]">
+                          {publicationDraft.targetState === "ACTIVE"
+                            ? `Xác nhận chuyển "${store.name}" từ ${store.publicationState} sang ACTIVE?`
+                            : `Xác nhận ngừng công bố "${store.name}" (ACTIVE → INACTIVE)?`}
+                        </p>
+                        <p className="text-stone-700 leading-relaxed">
+                          {publicationDraft.targetState === "INACTIVE"
+                            ? "Đối tác và các túi liên quan sẽ bị ẩn khỏi danh mục công khai và chặn đặt giữ túi mới. Các vé đã xác nhận từ trước, hủy vé, nhận món tại quầy, đối soát và phát lại đơn đã ghi nhận vẫn tiếp tục hoạt động bình thường."
+                            : "Đối tác sẽ đủ điều kiện hiển thị trên danh mục công khai khi có túi đã công bố lịch nhận hợp lệ."}
+                        </p>
+                      </div>
+
+                      <label className="block space-y-1 font-semibold text-stone-700">
+                        <span>Lý do kiểm toán (bắt buộc, 1–240 ký tự) *</span>
+                        <input
+                          type="text"
+                          required
+                          maxLength={240}
+                          value={publicationDraft.reason}
+                          onChange={(e) =>
+                            setPublicationDraft({
+                              ...publicationDraft,
+                              reason: e.target.value,
+                              error: null,
+                            })
+                          }
+                          placeholder={
+                            publicationDraft.targetState === "ACTIVE"
+                              ? "Ví dụ: Đã hoàn tất xác minh đối tác"
+                              : "Ví dụ: Quán tạm nghỉ đột xuất hôm nay"
+                          }
+                          className={inputClass}
+                        />
+                      </label>
+
+                      {publicationDraft.error && (
+                        <p className="font-semibold text-red-700" role="alert">
+                          {publicationDraft.error}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          className={secondaryBtnClass}
+                          disabled={busy}
+                          onClick={() => setPublicationDraft(null)}
+                        >
+                          Hủy
+                        </button>
+                        <button type="submit" className={primaryBtnClass} disabled={busy}>
+                          {busy ? "Đang cập nhật…" : "Xác nhận chuyển trạng thái"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {editStoreId === store.id && (
+                    <form
+                      onSubmit={(event) => updateStore(event, store)}
+                      className="grid gap-3 rounded-xl border border-stone-200 bg-stone-50 p-4 text-xs sm:grid-cols-3"
+                    >
+                      <label className="space-y-1 font-semibold text-stone-700">
+                        <span>Tên cửa hàng</span>
+                        <input
+                          className={inputClass}
+                          name="name"
+                          required
+                          defaultValue={store.name}
+                        />
+                      </label>
+                      <label className="space-y-1 font-semibold text-stone-700">
+                        <span>Địa chỉ</span>
+                        <input
+                          className={inputClass}
+                          name="address"
+                          required
+                          defaultValue={store.address}
+                        />
+                      </label>
+                      <label className="space-y-1 font-semibold text-stone-700">
+                        <span>Danh mục</span>
+                        <select
+                          className={inputClass}
+                          name="category"
+                          required
+                          defaultValue={
+                            storeCategory.safeParse(store.category).success ? store.category : ""
+                          }
+                        >
+                          <option value="">Chọn danh mục</option>
+                          <option value="rice">Bữa tối</option>
+                          <option value="bakery">Bánh</option>
+                          <option value="fresh">Món chay</option>
+                        </select>
+                      </label>
+                      <div className="flex items-center gap-2 sm:col-span-3">
+                        <button type="submit" className={primaryBtnClass} disabled={busy}>
+                          Lưu cửa hàng
+                        </button>
+                        <button
+                          type="button"
+                          className={secondaryBtnClass}
+                          disabled={busy}
+                          onClick={() => setEditStoreId(undefined)}
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </article>
+              );
+            })
           )}
+
+          {/* Honest Immutable Publication Audit Panel */}
+          <div className="rounded-2xl border border-stone-200 bg-white p-5 text-xs space-y-3">
+            <div className="flex items-center gap-2 font-bold text-[#173F35]">
+              <History size={15} aria-hidden="true" />
+              <span>Nhật ký công bố đối tác (ghi vào CSDL bất biến)</span>
+            </div>
+            <p className="text-stone-600 leading-relaxed">
+              Mỗi lần chuyển trạng thái công bố đều ghi nguyên tử vào bảng kiểm toán{" "}
+              <code className="font-mono">cbt_admin_lite.partner_publication_history</code> cùng mã
+              quản trị viên, lý do và dấu thời gian. Hợp đồng BFF V10.2 hiện chưa mở endpoint đọc lại
+              lịch sử từ các phiên trước nên mục này chỉ hiển thị các thao tác vừa được CSDL xác
+              nhận trong phiên hiện tại.
+            </p>
+            {sessionPublicationAudit.length === 0 ? (
+              <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-stone-500">
+                Chưa có thao tác chuyển trạng thái công bố nào trong phiên làm việc hiện tại.
+              </div>
+            ) : (
+              <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-stone-50">
+                {sessionPublicationAudit.map((entry, idx) => (
+                  <li key={`${entry.storeId}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                    <div>
+                      <span className="font-semibold text-[#173F35]">{entry.storeName}</span>{" "}
+                      <span className="font-mono text-[11px] text-stone-600">
+                        ({entry.previousState} → {entry.state})
+                      </span>
+                      <p className="mt-0.5 text-stone-700">Lý do: {entry.reason}</p>
+                    </div>
+                    <span className="font-mono text-[11px] text-stone-500">
+                      {vietnamDateTime.format(new Date(entry.recordedAtIso))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       )}
 
@@ -561,7 +896,7 @@ export function AdminInventory({
                   <option value="">Chọn cửa hàng</option>
                   {stores.map((store) => (
                     <option key={store.id} value={store.id}>
-                      {store.name}
+                      {store.name} ({store.publicationState})
                     </option>
                   ))}
                 </select>
@@ -633,6 +968,7 @@ export function AdminInventory({
                   stores.find((store) => store.id === bag.store_id)?.name ??
                   "Cửa hàng không còn trong danh mục";
                 const badge = bagAvailabilityBadge(bag.availability, bag.stock);
+                const partnerBadge = publicationBadge(bag.publicationState);
                 const pendingRetry = pending[bag.id];
                 const isAdjustingThisBag = stockDraft?.bagId === bag.id;
                 const projectedStock = isAdjustingThisBag
@@ -656,12 +992,20 @@ export function AdminInventory({
                           >
                             {badge.label}
                           </span>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${partnerBadge.className}`}
+                          >
+                            {partnerBadge.shortLabel}
+                          </span>
                         </div>
                         <p className="text-xs text-stone-600">
                           <span className="font-semibold text-stone-800">{storeName}</span> · Ngày{" "}
                           {formatVietnamDate(bag.active_date) || bag.active_date}
                           {bag.pickupStartsAt
                             ? ` · Mở nhận: ${vietnamDateTime.format(new Date(bag.pickupStartsAt))}`
+                            : ""}
+                          {bag.publicationState !== "ACTIVE"
+                            ? " · Ẩn khỏi khách do đối tác chưa công bố (ACTIVE)"
                             : ""}
                         </p>
                       </div>

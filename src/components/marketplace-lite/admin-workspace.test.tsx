@@ -71,6 +71,7 @@ const mockBoardResponse: adminApi.AdminBoardResponse = {
     pendingPickupReports: 3,
     officialPickupQuantity: 20,
     cancelledReservations: 2,
+    expiredReservations: 4,
     reconciledCollectedVnd: 980000,
   },
   pagination: {
@@ -88,12 +89,60 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     vi.restoreAllMocks();
     vi.spyOn(window, "prompt").mockReturnValue("Kiểm thử điều chỉnh");
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify({
-      items: url.includes("/catalog/stores") ?
-        [{ id: "10000000-0000-4000-8000-000000000001", name: "Bếp thử", address: "Quận 1", category: "rice" }] :
-        [{ id: "20000000-0000-4000-8000-000000000001", store_id: "10000000-0000-4000-8000-000000000001",
-          title: "Túi thử", stock: 4, rescue_price: 30000, active_date: "2026-11-25", availability: "open" }],
-    }))));
+    vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL) => {
+      const s = String(url);
+      if (s.includes("/api/v2/admin/stores")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: "10000000-0000-4000-8000-000000000001",
+                publicationState: "ACTIVE",
+                slug: "bep-thu",
+                name: "Bếp thử",
+                address: "Quận 1",
+                category: "rice",
+              },
+              {
+                id: "10000000-0000-4000-8000-000000000002",
+                publicationState: "DRAFT",
+                slug: "bep-nhap",
+                name: "Bếp Nháp Chờ Duyệt",
+                address: "Quận 3",
+                category: "bakery",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (s.includes("/api/v2/admin/bags")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: "20000000-0000-4000-8000-000000000001",
+                store_id: "10000000-0000-4000-8000-000000000001",
+                publicationState: "ACTIVE",
+                title: "Túi thử",
+                min_value: 60000,
+                rescue_price: 30000,
+                stock: 4,
+                active_date: "2026-11-25",
+                availability: "open",
+                reservationOpensAt: "2026-11-25T10:00:00Z",
+                reservationClosesAt: "2026-11-25T17:45:00Z",
+                pickupStartsAt: "2026-11-25T18:00:00Z",
+                pickupEndsAt: "2026-11-25T20:00:00Z",
+              },
+            ],
+            pagination: { limit: 50, offset: 0, returned: 1 },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }));
 
     getBoardSpy = vi.spyOn(adminApi, "getAdminReservationsBoard").mockResolvedValue({
       ok: true,
@@ -131,19 +180,20 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     // Top Operational Banner
     expect(screen.getByText(/Cổng Quản trị Vận hành Thực tế/i)).toBeDefined();
 
-    // Verify 6 real operational KPIs from backend summary
+    // Verify 7 real operational KPIs from backend summary (including expiredReservations)
     await waitFor(() => {
       expect(screen.getByText("15 đơn")).toBeDefined();
       expect(screen.getByText("28 phần")).toBeDefined();
       expect(screen.getByText("3 đơn")).toBeDefined();
       expect(screen.getByText("20 phần")).toBeDefined();
       expect(screen.getByText("2 đơn")).toBeDefined();
+      expect(screen.getByText("4 đơn")).toBeDefined();
       expect(screen.getByText("980.000 ₫")).toBeDefined();
     });
 
     // Check non-revenue disclaimer
     expect(
-      screen.getByText(/Tiền cửa hàng thực thu · Không tính vào doanh thu nền tảng/i),
+      screen.getByText(/Tiền cửa hàng thực thu đã đối soát · Không tính vào doanh thu nền tảng/i),
     ).toBeDefined();
   });
 
@@ -195,8 +245,8 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     render(<AdminWorkspace />);
     fireEvent.click(screen.getByRole("button", { name: /^Cửa hàng đối tác$/i }));
     expect(await screen.findByText("Bếp thử")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Phát hành PIN" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Thu hồi PIN" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Phát hành PIN" }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole("button", { name: "Thu hồi PIN" }).length).toBeGreaterThanOrEqual(1);
   });
 
   it("disables stock button during adjustment to prevent double clicks", async () => {
@@ -299,7 +349,8 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     });
     render(<AdminWorkspace />);
     fireEvent.click(screen.getByRole("button", { name: /^Cửa hàng đối tác$/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Sửa thông tin" }));
+    const editBtns = await screen.findAllByRole("button", { name: "Sửa thông tin" });
+    fireEvent.click(editBtns[0]!);
     fireEvent.change(screen.getByLabelText("Tên cửa hàng"), { target: { value: "Bếp đã cập nhật" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu cửa hàng" }));
     expect(edit).toHaveBeenCalledWith("10000000-0000-4000-8000-000000000001", {
@@ -333,5 +384,70 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     expect(screen.queryByRole("button", { name: /Khách hàng & Khảo sát/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Chiến dịch & Poster QR/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Xuất dữ liệu 10 Sheets/i })).not.toBeInTheDocument();
+  });
+
+  it("never fabricates 0 metrics when overview summary is loading or errored", async () => {
+    getBoardSpy.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      code: "ADMIN_UNAVAILABLE",
+      message: "Cổng vận hành đang gián đoạn",
+    });
+
+    render(<AdminWorkspace />);
+    await waitFor(() => {
+      expect(screen.getByText("Cổng vận hành đang gián đoạn")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("0 đơn")).not.toBeInTheDocument();
+    expect(screen.queryByText("0 phần")).not.toBeInTheDocument();
+  });
+
+  it("manages partner publication DRAFT -> ACTIVE and ACTIVE -> INACTIVE via private admin endpoints", async () => {
+    const pubSpy = vi
+      .spyOn(adminApi, "setAdminStorePublication")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        data: {
+          id: "10000000-0000-4000-8000-000000000002",
+          publicationState: "ACTIVE",
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        code: "PARTNER_PUBLICATION_CONFLICT",
+        message: "Trạng thái xung đột trên server",
+      });
+
+    render(<AdminWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: /^Cửa hàng đối tác$/i }));
+
+    expect(await screen.findByText("Bếp Nháp Chờ Duyệt")).toBeInTheDocument();
+    const fetchedUrls = vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
+    expect(fetchedUrls.some((u) => u.includes("/api/v2/catalog/"))).toBe(false);
+    expect(fetchedUrls.some((u) => u.includes("/api/v2/admin/stores"))).toBe(true);
+
+    // Publish DRAFT -> ACTIVE
+    fireEvent.click(screen.getByRole("button", { name: "Công bố đối tác (ACTIVE)" }));
+    const reasonInput = await screen.findByPlaceholderText(/Ví dụ:/i);
+    fireEvent.change(reasonInput, { target: { value: "Đã duyệt đầy đủ menu" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển trạng thái" }));
+
+    await waitFor(() => {
+      expect(pubSpy).toHaveBeenCalledWith("10000000-0000-4000-8000-000000000002", {
+        expectedState: "DRAFT",
+        state: "ACTIVE",
+        reason: "Đã duyệt đầy đủ menu",
+      });
+    });
+
+    // Deactivate ACTIVE -> INACTIVE triggers 409 error feedback & reload
+    fireEvent.click(screen.getByRole("button", { name: "Ngừng công bố (INACTIVE)" }));
+    const deactInput = await screen.findByPlaceholderText(/Ví dụ:/i);
+    fireEvent.change(deactInput, { target: { value: "Tạm đóng bảo trì bếp" } });
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển trạng thái" }));
+
+    expect(await screen.findByText("Trạng thái xung đột trên server")).toBeInTheDocument();
   });
 });

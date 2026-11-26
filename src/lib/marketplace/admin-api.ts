@@ -61,6 +61,7 @@ export interface AdminBoardSummary {
   pendingPickupReports: number;
   officialPickupQuantity: number;
   cancelledReservations: number;
+  expiredReservations: number;
   reconciledCollectedVnd: number;
 }
 
@@ -153,6 +154,76 @@ export interface AdminStockAdjustmentResult {
   replayed: boolean;
 }
 
+export type PartnerPublicationState = "DRAFT" | "ACTIVE" | "INACTIVE";
+
+export interface AdminPrivateStore {
+  id: string;
+  slug: string;
+  name: string;
+  address: string;
+  category: string;
+  publicationState: PartnerPublicationState;
+}
+
+export interface AdminPrivateBag {
+  id: string;
+  store_id: string;
+  title: string;
+  min_value: number;
+  rescue_price: number;
+  stock: number;
+  active_date: string;
+  publicationState: PartnerPublicationState;
+  availability: "not_scheduled" | "opens_later" | "open" | "paused" | "closed" | "sold_out";
+  pickupStartsAt: string | null;
+  pickupEndsAt: string | null;
+  reservationOpensAt: string | null;
+  reservationClosesAt: string | null;
+}
+
+export interface AdminCatalogPagination {
+  limit: number;
+  offset: number;
+  returned: number;
+}
+
+export interface AdminStoresListResponse {
+  items: AdminPrivateStore[];
+  pagination: AdminCatalogPagination;
+}
+
+export interface AdminBagsListResponse {
+  items: AdminPrivateBag[];
+  pagination: AdminCatalogPagination;
+}
+
+export interface AdminPartnerPublicationInput {
+  expectedState: PartnerPublicationState;
+  state: "ACTIVE" | "INACTIVE";
+  reason: string;
+}
+
+export interface AdminPartnerPublicationResult {
+  id: string;
+  publicationState: PartnerPublicationState;
+}
+
+/**
+ * Returns today's business date (YYYY-MM-DD) in Asia/Ho_Chi_Minh timezone.
+ */
+export function getVietnamTodayDate(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === "year")?.value ?? "1970";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  const day = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${year}-${month}-${day}`;
+}
+
 // ============================================================================
 // Typed Result Envelopes
 // ============================================================================
@@ -181,6 +252,8 @@ export function mapAdminErrorMessage(status: number, code: string, fallback?: st
       return "Đường dẫn định danh quán (slug) đã tồn tại trong hệ thống.";
     case "BAG_ALREADY_PUBLISHED":
       return "Túi đồ ăn này đã được công bố mở bán trước đó với lịch nhận khác.";
+    case "PARTNER_PUBLICATION_CONFLICT":
+      return "Trạng thái công bố của đối tác đã thay đổi trước đó. Hệ thống đang tải lại trạng thái mới nhất.";
     case "STOCK_UNAVAILABLE":
       return "Không thể giảm tồn kho: Số lượng khả dụng hiện tại không đủ.";
     case "INTAKE_UNAVAILABLE":
@@ -221,6 +294,7 @@ async function fetchAdminApi<T>(
     idempotencyKey?: string;
     needsCsrf?: boolean;
     timeoutMs?: number;
+    signal?: AbortSignal;
   } = {},
 ): Promise<AdminApiResult<T>> {
   const method = options.method ?? "GET";
@@ -263,6 +337,18 @@ async function fetchAdminApi<T>(
   }
 
   const controller = new AbortController();
+  const signal =
+    options.signal && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([options.signal, controller.signal])
+      : options.signal ?? controller.signal;
+  const onExternalAbort = options.signal ? () => controller.abort() : null;
+  if (onExternalAbort && options.signal) {
+    if (options.signal.aborted) {
+      controller.abort();
+    } else {
+      options.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
   const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs ?? 10_000);
 
   try {
@@ -270,7 +356,7 @@ async function fetchAdminApi<T>(
       method,
       headers,
       credentials: "same-origin",
-      signal: controller.signal,
+      signal,
     };
     if (options.body !== undefined) {
       init.body = JSON.stringify(options.body);
@@ -278,6 +364,9 @@ async function fetchAdminApi<T>(
     const res = await fetch(url, init);
 
     clearTimeout(timeoutId);
+    if (onExternalAbort && options.signal) {
+      options.signal.removeEventListener("abort", onExternalAbort);
+    }
 
     // CSRF Retry logic
     if (res.status === 403) {
@@ -305,11 +394,14 @@ async function fetchAdminApi<T>(
     return parseAdminResponse<T>(res);
   } catch (error: unknown) {
     clearTimeout(timeoutId);
+    if (onExternalAbort && options.signal) {
+      options.signal.removeEventListener("abort", onExternalAbort);
+    }
     if (error instanceof Error && error.name === "AbortError") {
       return {
         ok: false,
-        status: 408,
-        code: "REQUEST_TIMEOUT",
+        status: options.signal?.aborted ? 499 : 408,
+        code: options.signal?.aborted ? "REQUEST_ABORTED" : "REQUEST_TIMEOUT",
         message: "Yêu cầu mạng quá thời gian chờ (10s). Vui lòng thử lại.",
       };
     }
@@ -647,4 +739,112 @@ export async function adjustAdminBagStock(
   }
 
   return res;
+}
+
+/**
+ * 12. Fetch Private Admin Partner Stores Catalog (DRAFT / ACTIVE / INACTIVE)
+ * GET /api/v2/admin/stores
+ */
+export async function getAdminStores(options: {
+  storeId?: string | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+  signal?: AbortSignal | undefined;
+} = {}): Promise<AdminApiResult<AdminStoresListResponse>> {
+  return fetchAdminApi<AdminStoresListResponse>("/api/v2/admin/stores", {
+    method: "GET",
+    params: {
+      store_id: options.storeId,
+      limit: options.limit ?? 20,
+      offset: options.offset ?? 0,
+    },
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
+/**
+ * 13. Fetch Private Admin Bags Catalog (includes unscheduled drafts and inactive partner bags)
+ * GET /api/v2/admin/bags
+ */
+export async function getAdminBags(options: {
+  storeId?: string | undefined;
+  limit?: number | undefined;
+  offset?: number | undefined;
+  signal?: AbortSignal | undefined;
+} = {}): Promise<AdminApiResult<AdminBagsListResponse>> {
+  return fetchAdminApi<AdminBagsListResponse>("/api/v2/admin/bags", {
+    method: "GET",
+    params: {
+      store_id: options.storeId,
+      limit: options.limit ?? 20,
+      offset: options.offset ?? 0,
+    },
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
+async function listAllAdminPages<T>(
+  fetchPage: (offset: number, signal?: AbortSignal) => Promise<AdminApiResult<{ items: T[] }>>,
+  signal?: AbortSignal,
+): Promise<AdminApiResult<T[]>> {
+  const all: T[] = [];
+  for (let offset = 0; offset <= 5000; offset += 50) {
+    const res = await fetchPage(offset, signal);
+    if (!res.ok) return res;
+    all.push(...res.data.items);
+    if (res.data.items.length < 50) {
+      return { ok: true, status: res.status, data: all };
+    }
+  }
+  return { ok: true, status: 200, data: all };
+}
+
+export async function listAllAdminStores(
+  signal?: AbortSignal,
+): Promise<AdminApiResult<AdminPrivateStore[]>> {
+  return listAllAdminPages(
+    (offset, s) => getAdminStores({ limit: 50, offset, signal: s }),
+    signal,
+  );
+}
+
+export async function listAllAdminBags(
+  signal?: AbortSignal,
+): Promise<AdminApiResult<AdminPrivateBag[]>> {
+  return listAllAdminPages(
+    (offset, s) => getAdminBags({ limit: 50, offset, signal: s }),
+    signal,
+  );
+}
+
+const CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
+
+/**
+ * 14. Transition Partner Publication State (DRAFT -> ACTIVE <-> INACTIVE)
+ * PUT /api/v2/admin/stores/:id/publication
+ */
+export async function setAdminStorePublication(
+  storeId: string,
+  input: AdminPartnerPublicationInput,
+): Promise<AdminApiResult<AdminPartnerPublicationResult>> {
+  const cleanReason = input.reason.trim();
+  if (!cleanReason || cleanReason.length > 240 || CONTROL_CHAR_REGEX.test(cleanReason)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "BAD_REQUEST",
+      message: "Lý do thay đổi trạng thái phải từ 1 đến 240 ký tự và không chứa ký tự điều khiển.",
+    };
+  }
+  return fetchAdminApi<AdminPartnerPublicationResult>(
+    `/api/v2/admin/stores/${encodeURIComponent(storeId)}/publication`,
+    {
+      method: "PUT",
+      body: {
+        expectedState: input.expectedState,
+        state: input.state,
+        reason: cleanReason,
+      },
+    },
+  );
 }
