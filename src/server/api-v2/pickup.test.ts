@@ -17,6 +17,8 @@ const key = "10000000-0000-4000-8000-000000000006";
 const csrf = "a".repeat(43);
 const now = 1_800_000_000;
 const expiry = new Date((now + 300) * 1000).toISOString();
+const verifiedAt = new Date(now * 1000).toISOString();
+const reportingDeadline = new Date((now + 2100) * 1000).toISOString();
 const emptyPostBody = Symbol("zero-byte POST body");
 const previousKey = Buffer.alloc(32, 4).toString("base64url");
 const config = {
@@ -45,10 +47,17 @@ const verifyPath = "/api/v2/pickup/verify";
 const reportPath = "/api/v2/pickup/reports";
 const pinPath = "/api/v2/admin/stores/" + store + "/pickup-pin/";
 
-function runtime(options: { admin?: boolean; previous?: boolean; limited?: boolean } = {}) {
+function runtime(options: {
+  admin?: boolean;
+  previous?: boolean;
+  limited?: boolean;
+  phase?: "verified_early" | "supplemental" | "reporting_expired";
+  unexpectedProof?: boolean;
+  existingReport?: boolean;
+} = {}) {
   let clock = now;
   let stored: { salt: string; verifier: string } | undefined;
-  let reportCount = 0;
+  let reportCount = options.existingReport ? 1 : 0;
   const rpcCalls: string[] = [];
   const transport: Transport = async (url, request) => {
     if (url.endsWith("/auth/v1/user")) return Response.json({ id: admin, is_anonymous: false });
@@ -84,19 +93,30 @@ function runtime(options: { admin?: boolean; previous?: boolean; limited?: boole
     }
     expect(headers.get("apikey")).toBe(env.BFF_PICKUP_SUPABASE_SECRET_KEY);
     expect(headers.has("authorization")).toBe(false);
-    if (name === "pickup_verification_v1") {
+    if (name === "pickup_verification_v2") {
       if (options.limited) return Response.json({ status: "rate_limited" });
       if (!stored || input.p_nonce !== nonce) return Response.json({ status: "invalid" });
+      const beforeStart = options.phase === "verified_early";
+      const phase = beforeStart && clock >= now + 60 ? "eligible" : options.phase;
+      const status = reportCount ? "already_reported" : phase ?? "eligible";
+      const start = beforeStart ? now + 60
+        : options.phase === "supplemental" || options.phase === "reporting_expired" ? now - 3600 : now - 10;
+      const end = options.phase === "supplemental" ? now - 60
+        : options.phase === "reporting_expired" ? now - 1800 : now + 300;
       return Response.json({
-        status: reportCount ? "already_reported" : "eligible",
+        status,
         ...stored,
         reservationId: reservation,
         storeId: store,
         pinVersion: version,
-        expiresAt: expiry,
+        pinExpiresAt: expiry,
+        proofExpiresAt: status === "eligible" || status === "supplemental" || options.unexpectedProof
+          ? expiry : null,
         quantity: 2,
-        pickupStartsAt: new Date((now - 10) * 1000).toISOString(),
-        pickupEndsAt: expiry,
+        pickupStartsAt: new Date(start * 1000).toISOString(),
+        pickupEndsAt: new Date(end * 1000).toISOString(),
+        reportingDeadline: new Date((end + 1800) * 1000).toISOString(),
+        verifiedAt: new Date(clock * 1000).toISOString(),
         reportedAt: reportCount ? expiry : null,
       });
     }
@@ -191,6 +211,8 @@ describe("PR05.3 BFF pickup", () => {
       quantity: 2,
       pickupStartsAt: new Date((now - 10) * 1000).toISOString(),
       pickupEndsAt: expiry,
+      reportingDeadline,
+      verifiedAt,
       reportedAt: null,
       reconciliationStatus: null,
       reportProof: expect.any(String),
@@ -212,9 +234,11 @@ describe("PR05.3 BFF pickup", () => {
       });
     }
     const repeated = await (await mock.run(verifyPath, { qrToken, pin })).json();
-    expect(repeated).toMatchObject({
+    expect(repeated).toEqual({
       status: "already_reported",
       reportProof: null,
+      reportProofExpiresAt: null,
+      reconciliationStatus: "pending",
       reportedAt: expiry,
     });
     expect((await mock.run(pinPath + "revoke", undefined, await adminCookie())).status).toBe(200);
@@ -235,6 +259,70 @@ describe("PR05.3 BFF pickup", () => {
     const csrfRejected = await mock.run(verifyPath, {}, "", { "X-CSRF-Token": "invalid" });
     expect(await csrfRejected.json()).toEqual({ error: { code: "CSRF_REJECTED" } });
     expect(mock.rpcCalls).toEqual([]);
+  });
+
+  it("requires fresh verification when the early ticket reaches pickup start", async () => {
+    const mock = runtime({ phase: "verified_early" });
+    const pin = await seedPin(mock);
+    const qrToken = new URL(await ticketUrl(config, nonce)).hash.slice(1);
+    const early = await mock.run(verifyPath, { qrToken, pin });
+    expect(early.status).toBe(200);
+    expect(await early.json()).toEqual({
+      status: "verified_early", quantity: 2, verifiedAt,
+      pickupStartsAt: new Date((now + 60) * 1000).toISOString(),
+      pickupEndsAt: expiry, reportingDeadline, reportedAt: null, reconciliationStatus: null,
+      reportProof: null, reportProofExpiresAt: null,
+    });
+    mock.advance(60);
+    expect((await mock.run(reportPath, { reportProof: qrToken }, "", { "Idempotency-Key": key })).status).toBe(403);
+    expect(mock.rpcCalls).not.toContain("report_store_pickup_v1");
+    const fresh = await mock.run(verifyPath, { qrToken, pin });
+    expect(fresh.status).toBe(200);
+    expect(await fresh.json()).toMatchObject({ status: "eligible", reportProof: expect.any(String) });
+  });
+
+  it.each(["verified_early", "reporting_expired"] as const)(
+    "preserves generic denial for an incorrect PIN during %s",
+    async (phase) => {
+      const mock = runtime({ phase });
+      const pin = await seedPin(mock);
+      const qrToken = new URL(await ticketUrl(config, nonce)).hash.slice(1);
+      const wrongPin = pin === "000000" ? "000001" : "000000";
+      const denied = await mock.run(verifyPath, { qrToken, pin: wrongPin });
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toEqual({ error: { code: "PICKUP_VERIFICATION_FAILED" } });
+      const valid = await mock.run(verifyPath, { qrToken, pin });
+      expect(valid.status).toBe(200);
+      const body = await valid.json();
+      if (phase === "reporting_expired") {
+        expect(body).toEqual({ status: phase, verifiedAt, reportingDeadline: verifiedAt, reportProof: null, reportProofExpiresAt: null });
+      } else {
+        expect(body).toMatchObject({ status: phase, reportProof: null, reportProofExpiresAt: null });
+      }
+    },
+  );
+
+  it("returns only the existing receipt after D2 when a report already exists", async () => {
+    const mock = runtime({ phase: "reporting_expired", existingReport: true });
+    const qrToken = new URL(await ticketUrl(config, nonce)).hash.slice(1);
+    const result = await mock.run(verifyPath, { qrToken, pin: await seedPin(mock) });
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({
+      status: "already_reported", reportedAt: expiry, reconciliationStatus: "pending",
+      reportProof: null, reportProofExpiresAt: null,
+    });
+  });
+
+  it("returns a proof during supplemental reporting and rejects a proof in early context", async () => {
+    const qrToken = new URL(await ticketUrl(config, nonce)).hash.slice(1);
+    const supplemental = runtime({ phase: "supplemental" });
+    const valid = await supplemental.run(verifyPath, { qrToken, pin: await seedPin(supplemental) });
+    expect(valid.status).toBe(200);
+    expect(await valid.json()).toMatchObject({ status: "supplemental", reportProof: expect.any(String) });
+    const malformed = runtime({ phase: "verified_early", unexpectedProof: true });
+    const denied = await malformed.run(verifyPath, { qrToken, pin: await seedPin(malformed) });
+    expect(denied.status).toBe(502);
+    expect(await denied.json()).toEqual({ error: { code: "PICKUP_UNAVAILABLE" } });
   });
 
   it("accepts a zero-byte ADMIN revoke stream and rejects JSON or invalid CSRF before revoking", async () => {
@@ -266,6 +354,6 @@ describe("PR05.3 BFF pickup", () => {
     const response = await rotated.run(verifyPath, { qrToken: oldQr, pin: "000000" });
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("300");
-    expect(rotated.rpcCalls).toEqual(["pickup_verification_v1"]);
+    expect(rotated.rpcCalls).toEqual(["pickup_verification_v2"]);
   });
 });
