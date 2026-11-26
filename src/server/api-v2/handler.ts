@@ -133,7 +133,7 @@ export async function handleApiRequest(
 ): Promise<Response> {
   try {
     const url = new URL(request.url);
-    const adminRoute = matchAdminLite(url.pathname);
+    const adminRoute = matchAdminLite(url.pathname, request.method);
     const reservationDetail = /^\/api\/v2\/me\/reservations\/([^/]+)(\/cancel)?$/.exec(
       url.pathname,
     );

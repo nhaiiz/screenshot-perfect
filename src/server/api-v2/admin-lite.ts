@@ -100,6 +100,7 @@ const board = z.object({
     pendingPickupReports: total,
     officialPickupQuantity: total,
     cancelledReservations: total,
+    expiredReservations: total,
     reconciledCollectedVnd: total,
   }),
 });
@@ -176,19 +177,46 @@ const scheduleResult = z
     state: result.intake_state,
   }));
 
+const publicationState = z.enum(["DRAFT", "ACTIVE", "INACTIVE"]);
+const publicationInput = z.object({
+  expectedState: publicationState,
+  state: z.enum(["ACTIVE", "INACTIVE"]),
+  reason: z.string().trim().min(1).max(240),
+}).strict();
+const publicationResult = z.object({ id: uuid, publicationState });
+const catalogQuery = z.object({
+  store_id: uuid.optional(),
+  limit: pagination.refine((n) => n >= 1 && n <= 50).default("20"),
+  offset: pagination.refine((n) => n <= 5000).default("0"),
+}).strict();
+const privateStore = publicationResult.extend({
+  slug: z.string(), name: z.string(), address: z.string(), category: z.string(),
+});
+const privateBag = publicationResult.extend({
+  store_id: uuid, title: z.string(), min_value: vnd, rescue_price: vnd, stock: total,
+  active_date: date,
+  availability: z.enum(["not_scheduled", "opens_later", "open", "paused", "closed", "sold_out"]),
+  pickupStartsAt: time.nullable(), pickupEndsAt: time.nullable(),
+  reservationOpensAt: time.nullable(), reservationClosesAt: time.nullable(),
+});
+const privateStores = z.array(privateStore).max(50);
+const privateBags = z.array(privateBag).max(50);
+
 type Route =
-  | { action: "board" | "search" | "create-store" | "create-bag"; method: "GET" | "POST" }
+  | { action: "board" | "search" | "create-store" | "create-bag" | "list-stores" | "list-bags"; method: "GET" | "POST" }
   | {
-      action: "detail" | "pickup" | "payment" | "edit-store" | "publish" | "intake" | "stock";
+      action: "detail" | "pickup" | "payment" | "edit-store" | "publication" | "publish" | "intake" | "stock";
       method: "GET" | "PUT" | "POST";
       id: string;
     };
 
-export function matchAdminLite(path: string): Route | undefined {
+export function matchAdminLite(path: string, method: string): Route | undefined {
   if (path === "/api/v2/admin/reservations") return { action: "board", method: "GET" };
   if (path === "/api/v2/admin/reservations/search") return { action: "search", method: "POST" };
-  if (path === "/api/v2/admin/stores") return { action: "create-store", method: "POST" };
-  if (path === "/api/v2/admin/bags") return { action: "create-bag", method: "POST" };
+  if (path === "/api/v2/admin/stores") return method === "GET"
+    ? { action: "list-stores", method: "GET" } : { action: "create-store", method: "POST" };
+  if (path === "/api/v2/admin/bags") return method === "GET"
+    ? { action: "list-bags", method: "GET" } : { action: "create-bag", method: "POST" };
   const reservation = /^\/api\/v2\/admin\/reservations\/([^/]+)(?:\/(pickup|payment))?$/.exec(path);
   if (reservation?.[1]) {
     const suffix = reservation[2];
@@ -196,6 +224,8 @@ export function matchAdminLite(path: string): Route | undefined {
       return { action: suffix, method: "POST", id: reservation[1] };
     return { action: "detail", method: "GET", id: reservation[1] };
   }
+  const publication = /^\/api\/v2\/admin\/stores\/([^/]+)\/publication$/.exec(path);
+  if (publication?.[1]) return { action: "publication", method: "PUT", id: publication[1] };
   const store = /^\/api\/v2\/admin\/stores\/([^/]+)$/.exec(path);
   if (store?.[1]) return { action: "edit-store", method: "PUT", id: store[1] };
   const bag = /^\/api\/v2\/admin\/bags\/([^/]+)\/(publish|intake|stock)$/.exec(path);
@@ -222,6 +252,7 @@ function queryInput(url: URL) {
 }
 
 const conflicts: ReadonlyMap<string, ErrorCode> = new Map([
+  ["PARTNER_PUBLICATION_CONFLICT", "PARTNER_PUBLICATION_CONFLICT"],
   ["RECONCILIATION_CONFLICT", "RECONCILIATION_CONFLICT"],
   ["RECONCILIATION_UNAVAILABLE", "RECONCILIATION_UNAVAILABLE"],
   ["RECONCILIATION_UNCHANGED", "RECONCILIATION_UNCHANGED"],
@@ -284,10 +315,27 @@ export async function adminLite(
       },
     );
   switch (route.action) {
+    case "list-stores":
+    case "list-bags": {
+      const input = parse(catalogQuery, queryInput(url));
+      const stores = route.action === "list-stores";
+      const args = { p_kind: stores ? "stores" : "bags", p_store: input.store_id ?? null, p_limit: input.limit, p_offset: input.offset };
+      const items = stores
+        ? await call("admin_list_partner_catalog_v1", args, privateStores)
+        : await call("admin_list_partner_catalog_v1", args, privateBags);
+      return jsonResponse({ items, pagination: { limit: input.limit, offset: input.offset, returned: items.length } });
+    }
+    case "publication": {
+      const input = await readBody(request, publicationInput);
+      const item = await call("admin_set_partner_publication_v1", {
+        p_store: parse(uuid, route.id), p_expected: input.expectedState, p_state: input.state, p_reason: input.reason,
+      }, publicationResult);
+      return jsonResponse(item);
+    }
     case "board": {
       const input = parse(boardQuery, queryInput(url));
       const result = await call(
-        "admin_reservation_board_v1",
+        "admin_reservation_board_v2",
         {
           p_day: input.pickupDate ?? null,
           p_store: input.storeId ?? null,
@@ -305,7 +353,7 @@ export async function adminLite(
     case "search": {
       const input = await readBody(request, search);
       const result = await call(
-        "admin_reservation_board_v1",
+        "admin_reservation_board_v2",
         {
           p_day: null,
           p_store: null,

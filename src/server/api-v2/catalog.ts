@@ -127,7 +127,7 @@ export async function getCatalog(
           ? z.array(store).max(parsed.data.limit).parse(data)
           : z.array(bagSchema).max(parsed.data.limit).parse(data);
       return {
-        items,
+        items: kind === "stores" ? items.map((item) => ({ ...item, publicEligible: true })) : items,
         pagination: {
           limit: parsed.data.limit,
           offset: parsed.data.offset,

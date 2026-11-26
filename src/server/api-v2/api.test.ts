@@ -1018,9 +1018,10 @@ describe("catalog projections and query constraints", () => {
       );
       expect(response.status).toBe(200);
       const payload = await response.json();
-      expect(Object.keys(payload.items[0])).toEqual(approvedFields[kind]);
+      const publicFixture = kind === "stores" ? { ...fixture, publicEligible: true } : fixture;
+      expect(Object.keys(payload.items[0])).toEqual(Object.keys(publicFixture));
       expect(payload).toEqual({
-        items: [fixture],
+        items: [publicFixture],
         pagination: { limit: 2, offset: 0, returned: 1 },
       });
       const call = transport.mock.calls[0];

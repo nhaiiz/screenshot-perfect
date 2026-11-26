@@ -26,6 +26,7 @@ const summary = {
   pendingPickupReports: 1,
   officialPickupQuantity: 0,
   cancelledReservations: 0,
+  expiredReservations: 2,
   reconciledCollectedVnd: 0,
 };
 const item = {
@@ -80,13 +81,25 @@ function runtime(access: "admin" | "seller" | "revoked" = "admin") {
       replayed = true;
       return response;
     }
-    if (name === "admin_reservation_board_v1") {
+    if (name === "admin_reservation_board_v2") {
       expect(params).toMatchObject({
         p_day: params.p_code ? null : "2027-01-15",
         p_pending_reports: !params.p_code,
         p_code: params.p_code ? "CBT-0123456789AB" : null,
       });
       return Response.json({ items: [item], summary });
+    }
+    if (name === "admin_list_partner_catalog_v1") {
+      expect(params).toEqual({ p_kind: "stores", p_store: id, p_limit: 20, p_offset: 0 });
+      return Response.json([{ id, slug: "synthetic", name: "Synthetic", address: "Synthetic",
+        category: "rice", publicationState: "DRAFT", staff_pin: "must not pass through" }]);
+    }
+    if (name === "admin_set_partner_publication_v1") {
+      expect(params.p_store).toBe(id);
+      if (params.p_expected === "INACTIVE") return Response.json({ code: "P0001",
+        message: "PARTNER_PUBLICATION_CONFLICT" }, { status: 400 });
+      expect(params).toEqual({ p_store: id, p_expected: "DRAFT", p_state: "ACTIVE", p_reason: "Verified" });
+      return Response.json({ id, publicationState: "ACTIVE" });
     }
     if (name === "admin_reservation_detail_v1") {
       expect(params).toMatchObject({ p_id: id, p_history_offset: 50 });
@@ -183,6 +196,34 @@ async function sessionCookie() {
 }
 
 describe("ADMIN Lite API", () => {
+  it("separates the private Admin catalog from public reads and strips credentials", async () => {
+    const app = runtime();
+    const url = "/api/v2/admin/stores?store_id=" + id;
+    expect((await app.run(url, "GET")).status).toBe(401);
+    expect((await runtime("seller").run(url, "GET", await sessionCookie())).status).toBe(403);
+    const result = await app.run(url, "GET", await sessionCookie());
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({
+      items: [{ id, slug: "synthetic", name: "Synthetic", address: "Synthetic", category: "rice", publicationState: "DRAFT" }],
+      pagination: { limit: 20, offset: 0, returned: 1 },
+    });
+  });
+
+  it("requires CSRF and maps stale partner transitions to a conflict", async () => {
+    const app = runtime();
+    const session = await sessionCookie();
+    const url = "/api/v2/admin/stores/" + id + "/publication";
+    const body = { expectedState: "DRAFT", state: "ACTIVE", reason: "Verified" };
+    expect((await app.run(url, "PUT", session, body, { "X-CSRF-Token": "invalid" })).status).toBe(403);
+    expect((await app.run(url, "PUT", session, { ...body, reason: " " })).status).toBe(400);
+    const result = await app.run(url, "PUT", session, body);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual({ id, publicationState: "ACTIVE" });
+    const stale = await app.run(url, "PUT", session, { ...body, expectedState: "INACTIVE" });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ error: { code: "PARTNER_PUBLICATION_CONFLICT" } });
+  });
+
   it("requires and forwards a stable stock adjustment key and returns the stored receipt", async () => {
     const app = runtime();
     const session = await sessionCookie();
