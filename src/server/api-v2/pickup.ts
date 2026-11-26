@@ -26,16 +26,37 @@ const reportingScope = z
   })
   .strict();
 const contextSchema = reportingScope
+  .omit({ expiresAt: true })
   .extend({
-    status: z.enum(["eligible", "already_reported"]),
+    status: z.enum(["verified_early", "eligible", "supplemental", "already_reported", "reporting_expired"]),
     salt: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
     verifier: immutableSecret,
     quantity: z.number().int().min(1).max(3),
     pickupStartsAt: time,
     pickupEndsAt: time,
+    reportingDeadline: time,
+    verifiedAt: time,
     reportedAt: time.nullable(),
+    pinExpiresAt: time,
+    proofExpiresAt: time.nullable(),
   })
-  .refine((context) => (context.status === "already_reported") === (context.reportedAt !== null));
+  .refine((context) => {
+    const canReport = context.status === "eligible" || context.status === "supplemental";
+    if ((context.status === "already_reported") !== (context.reportedAt !== null)) return false;
+    const startsAt = Date.parse(context.pickupStartsAt);
+    const endsAt = Date.parse(context.pickupEndsAt);
+    const deadline = Date.parse(context.reportingDeadline);
+    const verifiedAt = Date.parse(context.verifiedAt);
+    if (!(startsAt < endsAt && endsAt < deadline)) return false;
+    const phase = verifiedAt < startsAt ? "verified_early"
+      : verifiedAt < endsAt ? "eligible"
+        : verifiedAt < deadline ? "supplemental" : "reporting_expired";
+    if (context.status !== "already_reported" && context.status !== phase) return false;
+    if (context.proofExpiresAt === null) return !canReport;
+    const proofExpiry = Date.parse(context.proofExpiresAt);
+    return canReport && proofExpiry > verifiedAt &&
+      proofExpiry <= Math.min(verifiedAt + 300_000, Date.parse(context.pinExpiresAt), deadline);
+  });
 
 const encoder = new TextEncoder();
 const denied = () => new ApiError(403, "PICKUP_VERIFICATION_FAILED");
@@ -177,7 +198,7 @@ async function readProof(root: Uint8Array<ArrayBuffer>, project: string, proof: 
 async function callPickupRpc(
   deps: PickupDependencies,
   name:
-    | "pickup_verification_v1"
+    | "pickup_verification_v2"
     | "report_store_pickup_v1"
     | "rotate_store_pickup_pin_v1"
     | "revoke_store_pickup_pin_v1",
@@ -222,7 +243,7 @@ export async function verifyPickup(
   const { apiKey, root, previousKey } = pickupSecrets(deps);
   const nonce = await verifyTicketToken(deps.config, body.qrToken, previousKey);
   if (!nonce) throw denied();
-  const raw = await callPickupRpc(deps, "pickup_verification_v1", { p_nonce: nonce }, apiKey);
+  const raw = await callPickupRpc(deps, "pickup_verification_v2", { p_nonce: nonce }, apiKey);
   const rejection = z.object({ status: z.enum(["invalid", "rate_limited"]) }).safeParse(raw);
   if (rejection.success) {
     if (rejection.data.status === "invalid") throw denied();
@@ -238,36 +259,48 @@ export async function verifyPickup(
     quantity,
     pickupStartsAt,
     pickupEndsAt,
+    reportingDeadline,
+    verifiedAt,
     reportedAt,
     status,
     reservationId,
     storeId,
     pinVersion,
-    expiresAt,
+    pinExpiresAt,
+    proofExpiresAt,
   } = context.data;
+  const now = deps.now() * 1000;
   if (
     !equalVerifier(await pinVerifier(body.pin, salt, root, deps.config.supabaseUrl), verifier) ||
-    Date.parse(expiresAt) <= deps.now() * 1000
+    Date.parse(pinExpiresAt) <= now
   )
     throw denied();
-  const proof =
-    status === "eligible"
-      ? await createProof(root, deps.config.supabaseUrl, {
-          reservationId,
-          storeId,
-          pinVersion,
-          expiresAt,
-        })
-      : null;
+  if (status === "reporting_expired") {
+    return jsonResponse({ status, verifiedAt, reportingDeadline, reportProof: null, reportProofExpiresAt: null });
+  }
+  if (status === "already_reported") {
+    return jsonResponse({ status, reportedAt, reconciliationStatus: "pending", reportProof: null, reportProofExpiresAt: null });
+  }
+  if (proofExpiresAt && Date.parse(proofExpiresAt) <= now) throw denied();
+  const proof = proofExpiresAt
+    ? await createProof(root, deps.config.supabaseUrl, {
+        reservationId,
+        storeId,
+        pinVersion,
+        expiresAt: proofExpiresAt,
+      })
+    : null;
   return jsonResponse({
     status,
     quantity,
     pickupStartsAt,
     pickupEndsAt,
-    reportedAt,
-    reconciliationStatus: reportedAt === null ? null : "pending",
+    reportingDeadline,
+    verifiedAt,
+    reportedAt: null,
+    reconciliationStatus: null,
     reportProof: proof,
-    reportProofExpiresAt: proof ? expiresAt : null,
+    reportProofExpiresAt: proofExpiresAt,
   });
 }
 
