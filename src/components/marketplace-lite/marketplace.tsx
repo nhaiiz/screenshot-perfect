@@ -5,8 +5,8 @@ import {
   loadMarketplaceListings,
 } from "@/lib/marketplace/checkout";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowRight,
   ChevronDown,
@@ -40,6 +40,14 @@ import {
   type Category,
   type Listing,
 } from "@/lib/marketplace/catalog";
+import {
+  getCachedPublicListings,
+  isNetworkConstrainedForPrefetch,
+  loadPublicListingsCached,
+  prefetchPublicBagDetail,
+  preloadAndDecodeImage,
+  seedPublicBagPreview,
+} from "@/lib/marketplace/public-catalog-cache";
 import { mockMarketplace } from "@/lib/marketplace/mock-service";
 import { trackEvent } from "@/lib/marketplace/events";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
@@ -70,20 +78,48 @@ const categoryChipImages: Record<Category | "all", string> = {
   cafe: cafeImage,
 };
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+type OptionalRouter = ReturnType<typeof useRouter> | undefined;
+
+function triggerBagIntentPrefetch(
+  router: OptionalRouter,
+  listing: Listing,
+  originRoute: string = "/explore"
+) {
+  seedPublicBagPreview(listing);
+  preloadAndDecodeImage(listing.image);
+  prefetchPublicBagDetail(listing.id, listing.storeId);
+  if (router && typeof router.preloadRoute === "function") {
+    void router
+      .preloadRoute({
+        to: "/bags/$id",
+        params: { id: listing.id },
+        search: { from: originRoute },
+      })
+      .catch(() => {});
+  }
+}
+
 interface TableDishProps {
   listing: Listing;
+  index: number;
   isSpotlight: boolean;
   onHover: (id: string | null) => void;
   nowMs: number;
+  router: OptionalRouter;
 }
 
 /**
  * Editorial Product Card (Single Navigation Region)
- * Entire card navigates cleanly to /bags/$id with bidirectional shared-element support.
+ * Entire card navigates cleanly to /bags/$id with immediate bidirectional shared-element support.
  */
-function TableDishPlatter({ listing, isSpotlight, onHover, nowMs }: TableDishProps) {
+function TableDishPlatter({ listing, index, isSpotlight, onHover, nowMs, router }: TableDishProps) {
   const navigate = useNavigate();
+  const articleRef = useRef<HTMLElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const hasViewportPrefetchedRef = useRef(false);
   const savings = Math.max(0, listing.originalPrice - listing.price);
   const statusInfo = evaluateListingStatus(listing, nowMs);
   const cleanPickup =
@@ -93,16 +129,49 @@ function TableDishPlatter({ listing, isSpotlight, onHover, nowMs }: TableDishPro
     ) || listing.pickup;
   const cleanDate = formatVietnamDate(listing.schedule?.serviceDate);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (imgRef.current && transitionBridge.isReverseActive(listing.id)) {
       transitionBridge.registerReverseDestination(listing.id, imgRef.current);
     }
   }, [listing.id]);
 
+  // Bounded viewport-based prefetch for the first 3 mobile cards entering view
+  useEffect(() => {
+    if (
+      index >= 3 ||
+      typeof window === "undefined" ||
+      typeof IntersectionObserver === "undefined" ||
+      !articleRef.current ||
+      isNetworkConstrainedForPrefetch()
+    ) {
+      return;
+    }
+    const isTouchPrimary = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    if (!isTouchPrimary) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting) && !hasViewportPrefetchedRef.current) {
+          hasViewportPrefetchedRef.current = true;
+          triggerBagIntentPrefetch(router, listing, "/explore");
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "120px 0px" }
+    );
+    observer.observe(articleRef.current);
+    return () => observer.disconnect();
+  }, [index, listing, router]);
+
+  const handleIntent = () => {
+    triggerBagIntentPrefetch(router, listing, "/explore");
+  };
+
   const handleNavigate = (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
+    const seedBag = seedPublicBagPreview(listing);
     if (imgRef.current) {
       e.preventDefault();
       const currentOrigin =
@@ -120,24 +189,31 @@ function TableDishPlatter({ listing, isSpotlight, onHover, nowMs }: TableDishPro
             search: { from: currentOrigin },
           });
         },
-        { originRoute: currentOrigin, originScrollY: currentScrollY }
+        { originRoute: currentOrigin, originScrollY: currentScrollY, seedBag }
       );
     }
   };
 
   return (
     <article
+      ref={articleRef}
       data-dish-id={listing.id}
       className={`table-dish-article group ${isSpotlight ? "is-spotlight" : ""} ${
         !statusInfo.isReservable ? "is-unavailable-card" : ""
       }`}
-      onMouseEnter={() => onHover(listing.id)}
+      onMouseEnter={() => {
+        onHover(listing.id);
+        handleIntent();
+      }}
       onMouseLeave={() => onHover(null)}
     >
       <Link
         to="/bags/$id"
         params={{ id: listing.id }}
         search={{ from: "/explore" }}
+        onPointerEnter={handleIntent}
+        onFocus={handleIntent}
+        onTouchStart={handleIntent}
         onClick={handleNavigate}
         className="table-dish-card-link"
         aria-label={`${listing.title} tại ${listing.store}, giá ${formatPrice(listing.price)}, ${statusInfo.label}`}
@@ -151,7 +227,8 @@ function TableDishPlatter({ listing, isSpotlight, onHover, nowMs }: TableDishPro
               width={1024}
               height={768}
               alt={listing.title}
-              loading="lazy"
+              loading={index < 4 ? "eager" : "lazy"}
+              decoding={index < 4 ? "sync" : "async"}
               className="dish-platter-img"
             />
             <div className="dish-platter-lighting" aria-hidden="true" />
@@ -224,7 +301,19 @@ function TableDishPlatter({ listing, isSpotlight, onHover, nowMs }: TableDishPro
 /**
  * Editorial Index Row (Chế độ Mục lục — Single Navigation Link)
  */
-function TableIndexRow({ listing, index, nowMs }: { listing: Listing; index: number; nowMs: number }) {
+function TableIndexRow({
+  listing,
+  index,
+  nowMs,
+  router,
+}: {
+  listing: Listing;
+  index: number;
+  nowMs: number;
+  router: OptionalRouter;
+}) {
+  const navigate = useNavigate();
+  const imgRef = useRef<HTMLImageElement>(null);
   const savings = Math.max(0, listing.originalPrice - listing.price);
   const statusInfo = evaluateListingStatus(listing, nowMs);
   const cleanPickup =
@@ -234,12 +323,53 @@ function TableIndexRow({ listing, index, nowMs }: { listing: Listing; index: num
     ) || listing.pickup;
   const rowIndex = String(index + 1).padStart(2, "0");
 
+  useIsomorphicLayoutEffect(() => {
+    if (imgRef.current && transitionBridge.isReverseActive(listing.id)) {
+      transitionBridge.registerReverseDestination(listing.id, imgRef.current);
+    }
+  }, [listing.id]);
+
+  const handleIntent = () => {
+    triggerBagIntentPrefetch(router, listing, "/explore");
+  };
+
+  const handleNavigate = (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    const seedBag = seedPublicBagPreview(listing);
+    if (imgRef.current) {
+      e.preventDefault();
+      const currentOrigin =
+        typeof window !== "undefined" ? window.location.pathname || "/explore" : "/explore";
+      const currentScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+
+      transitionBridge.start(
+        listing.id,
+        listing.image,
+        imgRef.current,
+        () => {
+          void navigate({
+            to: "/bags/$id",
+            params: { id: listing.id },
+            search: { from: currentOrigin },
+          });
+        },
+        { originRoute: currentOrigin, originScrollY: currentScrollY, seedBag }
+      );
+    }
+  };
+
   return (
     <article className="table-index-article">
       <Link
         to="/bags/$id"
         params={{ id: listing.id }}
         search={{ from: "/explore" }}
+        onPointerEnter={handleIntent}
+        onFocus={handleIntent}
+        onTouchStart={handleIntent}
+        onClick={handleNavigate}
         className="table-index-row group"
         aria-label={`${listing.title} tại ${listing.store}, giá ${formatPrice(listing.price)}`}
       >
@@ -248,7 +378,13 @@ function TableIndexRow({ listing, index, nowMs }: { listing: Listing; index: num
         </span>
 
         <div className="index-thumb-wrap">
-          <img src={listing.image} alt="" aria-hidden="true" className="index-thumb-img" />
+          <img
+            ref={imgRef}
+            src={listing.image}
+            alt=""
+            aria-hidden="true"
+            className="index-thumb-img"
+          />
         </div>
 
         <div className="index-info-col">
@@ -293,6 +429,7 @@ export function Marketplace({
   initialView = "full",
   embeddedDinnerEdition = false,
 }: MarketplaceProps) {
+  const router = useRouter({ warn: false });
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "all">("all");
   const [sort, setSort] = useState<CatalogSort>("featured");
@@ -300,15 +437,45 @@ export function Marketplace({
   const [spotlightDishId, setSpotlightDishId] = useState<string | null>(null);
   const [roulettePick, setRoulettePick] = useState<Listing | null>(null);
 
-  const [liveCatalog, setLiveCatalog] = useState<Listing[]>([]);
-  const [catalogStatus, setCatalogStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [liveCatalog, setLiveCatalog] = useState<Listing[]>(() => getCachedPublicListings() ?? []);
+  const [catalogStatus, setCatalogStatus] = useState<"loading" | "ready" | "error">(() =>
+    getCachedPublicListings() ? "ready" : "loading"
+  );
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const nowMs = useLiveClock();
+  const hasPreloadedBagRouteRef = useRef(false);
+
+  useEffect(() => {
+    if (
+      hasPreloadedBagRouteRef.current ||
+      liveCatalog.length === 0 ||
+      isNetworkConstrainedForPrefetch() ||
+      !router ||
+      typeof router.preloadRoute !== "function"
+    ) {
+      return;
+    }
+    hasPreloadedBagRouteRef.current = true;
+    const origin =
+      typeof window !== "undefined" ? window.location.pathname || "/explore" : "/explore";
+    void router
+      .preloadRoute({
+        to: "/bags/$id",
+        params: { id: liveCatalog[0]!.id },
+        search: { from: origin },
+      })
+      .catch(() => {});
+  }, [liveCatalog, router]);
 
   useEffect(() => {
     const controller = new AbortController();
-    setCatalogStatus("loading");
-    void loadMarketplaceListings(controller.signal)
+    const hasWarmCache = Boolean(getCachedPublicListings());
+    if (!hasWarmCache || catalogAttempt > 0) {
+      if (!hasWarmCache) setCatalogStatus("loading");
+    }
+    void loadPublicListingsCached(loadMarketplaceListings, controller.signal, {
+      force: catalogAttempt > 0,
+    })
       .then((items) => {
         if (!controller.signal.aborted) {
           setLiveCatalog(items);
@@ -316,7 +483,9 @@ export function Marketplace({
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setCatalogStatus("error");
+        if (!controller.signal.aborted && !getCachedPublicListings()) {
+          setCatalogStatus("error");
+        }
       });
     return () => controller.abort();
   }, [catalogAttempt]);
@@ -434,10 +603,17 @@ export function Marketplace({
     };
   }, [showStorytelling, embeddedDinnerEdition]);
 
-  // GSAP animation for tabletop dish entrance
+  // GSAP animation for tabletop dish entrance (skipped during reverse shared-element handoff so destination geometry never shifts)
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion || !tableStageRef.current || !tableSurfaceRef.current) return;
+    if (
+      prefersReducedMotion ||
+      transitionBridge.getState() !== "IDLE" ||
+      !tableStageRef.current ||
+      !tableSurfaceRef.current
+    ) {
+      return;
+    }
 
     const ctx = gsap.context(() => {
       const dishes = tableSurfaceRef.current?.querySelectorAll(".table-dish-article");
@@ -807,20 +983,28 @@ export function Marketplace({
                 <div ref={tableSurfaceRef} className="table-canvas-surface">
                   {viewMode === "table" ? (
                     <div className="table-banquet-spread">
-                      {listings.map((listing) => (
+                      {listings.map((listing, index) => (
                         <TableDishPlatter
                           key={listing.id}
                           listing={listing}
+                          index={index}
                           isSpotlight={spotlightDishId === listing.id}
                           onHover={setSpotlightDishId}
                           nowMs={nowMs}
+                          router={router}
                         />
                       ))}
                     </div>
                   ) : (
                     <div className="table-index-spread">
                       {listings.map((listing, index) => (
-                        <TableIndexRow key={listing.id} listing={listing} index={index} nowMs={nowMs} />
+                        <TableIndexRow
+                          key={listing.id}
+                          listing={listing}
+                          index={index}
+                          nowMs={nowMs}
+                          router={router}
+                        />
                       ))}
                     </div>
                   )}

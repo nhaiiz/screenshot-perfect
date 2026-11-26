@@ -1,4 +1,5 @@
 import gsap from "gsap";
+import type { CheckoutBag } from "./checkout";
 
 export type TransitionState =
   | "IDLE"
@@ -12,8 +13,10 @@ export type TransitionState =
 export type TransitionDirection = "forward" | "reverse";
 
 export interface TransitionOptions {
-  originRoute?: string;
-  originScrollY?: number;
+  originRoute?: string | undefined;
+  originScrollY?: number | undefined;
+  seedBag?: CheckoutBag | undefined;
+  sourceBorderRadius?: string | undefined;
 }
 
 export interface TransitionPayload {
@@ -22,7 +25,9 @@ export interface TransitionPayload {
   imageUrl: string;
   direction: TransitionDirection;
   originRoute: string;
-  originScrollY?: number;
+  originScrollY?: number | undefined;
+  seedBag?: CheckoutBag | undefined;
+  sourceBorderRadius: string;
   sourceEl: HTMLElement | null;
   destEl: HTMLElement | null;
   sourceRect: DOMRect;
@@ -30,10 +35,35 @@ export interface TransitionPayload {
   timestamp: number;
 }
 
+const WAIT_SAFETY_TIMEOUT_MS = 1500;
+const FORWARD_DURATION_S = 0.54;
+const REVERSE_DURATION_S = 0.46;
+const ANIMATING_SAFETY_TIMEOUT_MS = 1600;
+// Fast-launch deceleration curve moves immediately on frame 1 while decelerating smoothly into the slot
+const TWEEN_EASE = "power3.out";
+
+function resolveVisualBorderRadius(el: HTMLElement, explicit?: string): string {
+  if (explicit && explicit !== "0px") return explicit;
+  if (typeof window !== "undefined") {
+    const own = window.getComputedStyle(el).borderRadius;
+    if (own && own !== "0px") return own;
+    const parent = el.parentElement;
+    if (parent) {
+      const parentStyle = window.getComputedStyle(parent);
+      if (parentStyle.borderRadius && parentStyle.borderRadius !== "0px") {
+        return parentStyle.borderRadius;
+      }
+    }
+    return window.innerWidth < 640 ? "56px 56px 20px 20px" : "84px 84px 28px 28px";
+  }
+  return "84px 84px 28px 28px";
+}
+
 class TransitionBridgeManager {
   private state: TransitionState = "IDLE";
   private payload: TransitionPayload | null = null;
   private timeoutId: number | null = null;
+  private rafId: number | null = null;
   private activeTween: gsap.core.Tween | null = null;
   private transitionCounter = 0;
   private lastOriginRoute: string = "/";
@@ -55,6 +85,18 @@ class TransitionBridgeManager {
     return this.payload?.originScrollY ?? this.lastOriginScrollY ?? 0;
   }
 
+  public getSeedBag(bagId?: string): CheckoutBag | undefined {
+    if (!this.payload) return undefined;
+    if (bagId && this.payload.bagId.toLowerCase() !== bagId.toLowerCase()) return undefined;
+    return this.payload.seedBag;
+  }
+
+  public getActiveImageUrl(bagId?: string): string | undefined {
+    if (!this.payload) return undefined;
+    if (bagId && this.payload.bagId.toLowerCase() !== bagId.toLowerCase()) return undefined;
+    return this.payload.imageUrl;
+  }
+
   public getOverlayCount(): number {
     if (typeof document === "undefined") return 0;
     return document.querySelectorAll("#cbt-shared-element-overlay").length;
@@ -65,9 +107,8 @@ class TransitionBridgeManager {
    */
   public isActive(bagId?: string): boolean {
     if (this.state === "IDLE" || !this.payload) return false;
-    if (bagId && this.payload.bagId !== bagId) return false;
-    // Check if expired (older than 1500ms)
-    if (Date.now() - this.payload.timestamp > 1500) {
+    if (bagId && this.payload.bagId.toLowerCase() !== bagId.toLowerCase()) return false;
+    if (this.state !== "ANIMATING" && Date.now() - this.payload.timestamp > WAIT_SAFETY_TIMEOUT_MS) {
       this.cleanup();
       return false;
     }
@@ -82,8 +123,64 @@ class TransitionBridgeManager {
     return this.payload?.direction === "reverse";
   }
 
+  private setState(next: TransitionState) {
+    this.state = next;
+    if (this.payload?.overlayElement) {
+      this.payload.overlayElement.setAttribute("data-transition-state", next);
+    }
+  }
+
+  private scheduleSafetyTimeout(delayMs: number) {
+    if (this.timeoutId) {
+      clearTimeout(this.timeoutId);
+      this.timeoutId = null;
+    }
+    if (typeof window !== "undefined") {
+      this.timeoutId = window.setTimeout(() => {
+        this.cleanup();
+      }, delayMs);
+    }
+  }
+
+  private createOverlay(
+    transitionId: string,
+    imageUrl: string,
+    rect: DOMRect,
+    borderRadius: string
+  ): HTMLDivElement {
+    const overlay = document.createElement("div");
+    overlay.id = "cbt-shared-element-overlay";
+    overlay.setAttribute("data-transition-id", transitionId);
+    overlay.setAttribute("data-transition-state", "CAPTURING_SOURCE");
+    overlay.style.position = "fixed";
+    overlay.style.top = `${rect.top}px`;
+    overlay.style.left = `${rect.left}px`;
+    overlay.style.width = `${rect.width}px`;
+    overlay.style.height = `${rect.height}px`;
+    overlay.style.borderRadius = borderRadius;
+    overlay.style.overflow = "hidden";
+    overlay.style.zIndex = "99999";
+    overlay.style.pointerEvents = "none";
+    overlay.style.boxShadow = "0 28px 56px -16px rgba(23,63,53,0.22)";
+    overlay.style.willChange = "top, left, width, height, border-radius";
+
+    const img = document.createElement("img");
+    img.src = imageUrl;
+    img.alt = "";
+    img.decoding = "sync";
+    img.loading = "eager";
+    img.style.width = "100%";
+    img.style.height = "100%";
+    img.style.objectFit = "cover";
+    img.style.display = "block";
+
+    overlay.appendChild(img);
+    document.body.appendChild(overlay);
+    return overlay;
+  }
+
   /**
-   * Starts a forward shared-element transition from discovery origin (V10 standalone or homepage) to Product Detail V6
+   * Starts a forward shared-element transition immediately from source element to Product Detail.
    */
   public start(
     bagId: string,
@@ -97,19 +194,16 @@ class TransitionBridgeManager {
       return false;
     }
 
-    // Ignore rapid repeated clicks while a transition is already animating or navigating
     if (this.state !== "IDLE") {
       return false;
     }
 
-    // Respect user's motion preference
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (prefersReducedMotion) {
       onNavigate();
       return true;
     }
 
-    // Clear any previous dangling DOM overlay
     this.cleanup();
 
     const rect = sourceEl.getBoundingClientRect();
@@ -120,35 +214,10 @@ class TransitionBridgeManager {
 
     this.state = "CAPTURING_SOURCE";
     const transitionId = `cbt-trans-${++this.transitionCounter}-${Date.now()}`;
+    const sourceBorderRadius = resolveVisualBorderRadius(sourceEl, options?.sourceBorderRadius);
+    const overlay = this.createOverlay(transitionId, imageUrl, rect, sourceBorderRadius);
 
-    // Create transient overlay clone in document.body
-    const overlay = document.createElement("div");
-    overlay.id = "cbt-shared-element-overlay";
-    overlay.setAttribute("data-transition-id", transitionId);
-    overlay.style.position = "fixed";
-    overlay.style.top = `${rect.top}px`;
-    overlay.style.left = `${rect.left}px`;
-    overlay.style.width = `${rect.width}px`;
-    overlay.style.height = `${rect.height}px`;
-    overlay.style.borderRadius = window.innerWidth < 640 ? "56px 56px 20px 20px" : "84px 84px 28px 28px";
-    overlay.style.overflow = "hidden";
-    overlay.style.zIndex = "99999";
-    overlay.style.pointerEvents = "none";
-    overlay.style.boxShadow = "0 28px 56px -16px rgba(23,63,53,0.22)";
-    overlay.style.willChange = "top, left, width, height, border-radius, transform";
-
-    const img = document.createElement("img");
-    img.src = imageUrl;
-    img.alt = "";
-    img.style.width = "100%";
-    img.style.height = "100%";
-    img.style.objectFit = "cover";
-    img.style.display = "block";
-
-    overlay.appendChild(img);
-    document.body.appendChild(overlay);
-
-    // Visual ownership invariant: hide source element immediately without affecting layout
+    // Visual ownership invariant: hide source element immediately without shifting layout
     sourceEl.style.visibility = "hidden";
 
     const originRoute =
@@ -168,6 +237,8 @@ class TransitionBridgeManager {
       direction: "forward",
       originRoute,
       originScrollY,
+      seedBag: options?.seedBag,
+      sourceBorderRadius,
       sourceEl,
       destEl: null,
       sourceRect: rect,
@@ -175,30 +246,94 @@ class TransitionBridgeManager {
       timestamp: Date.now(),
     };
 
-    this.state = "NAVIGATING";
+    this.setState("NAVIGATING");
+    this.scheduleSafetyTimeout(WAIT_SAFETY_TIMEOUT_MS);
 
-    // Fallback safety timeout: clean up after 1500ms if destination never claims
-    this.timeoutId = window.setTimeout(() => {
-      this.cleanup();
-    }, 1500);
-
-    // Perform route navigation
     onNavigate();
 
-    this.state = "WAITING_FOR_DESTINATION";
+    if (this.payload) {
+      this.setState("WAITING_FOR_DESTINATION");
+    }
     return true;
   }
 
   /**
-   * Called by destination (Product Detail V6) when mounting
+   * Called by ProductDetail on mount / layout effect (using preview geometry immediately without waiting for network API).
    */
+  /**
+   * Synchronously measures destination geometry inside pre-paint layout effects and starts
+   * the tween without wasting an extra idle rAF frame (falling back to rAF only if 0x0).
+   */
+  private launchTweenToTarget(
+    bagId: string,
+    destEl: HTMLElement,
+    durationS: number,
+    onBeforeMeasure?: () => void,
+    onCompleteCallback?: () => void
+  ) {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+
+    const startTween = () => {
+      if (!this.payload || this.payload.bagId.toLowerCase() !== bagId.toLowerCase()) {
+        this.cleanup();
+        return false;
+      }
+
+      if (onBeforeMeasure) {
+        onBeforeMeasure();
+      }
+
+      const targetEl =
+        (destEl.tagName === "IMG" ? destEl : destEl.querySelector("img")) || destEl;
+      const destRect = targetEl.getBoundingClientRect();
+      if (!destRect.width || !destRect.height) {
+        return false;
+      }
+
+      const overlay = this.payload.overlayElement;
+      const targetRadius = resolveVisualBorderRadius(targetEl as HTMLElement);
+
+      if (this.activeTween) {
+        this.activeTween.kill();
+        this.activeTween = null;
+      }
+
+      this.activeTween = gsap.to(overlay, {
+        top: destRect.top,
+        left: destRect.left,
+        width: destRect.width,
+        height: destRect.height,
+        borderRadius: targetRadius,
+        duration: durationS,
+        ease: TWEEN_EASE,
+        onComplete: () => {
+          this.handoff(destEl, onCompleteCallback);
+        },
+      });
+      return true;
+    };
+
+    if (startTween()) {
+      return;
+    }
+
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = null;
+      if (!startTween()) {
+        this.cleanup();
+      }
+    });
+  }
+
   public registerDestination(
     bagId: string,
     destEl: HTMLElement,
     onCompleteCallback?: () => void
   ): boolean {
-    if (!this.payload || this.payload.bagId !== bagId || this.state === "IDLE") {
-      // Ensure destination is visible if no transition active
+    if (!this.payload || this.payload.bagId.toLowerCase() !== bagId.toLowerCase() || this.state === "IDLE") {
       destEl.style.visibility = "visible";
       destEl.style.opacity = "1";
       return false;
@@ -208,84 +343,42 @@ class TransitionBridgeManager {
       return false;
     }
 
-    // Scroll destination page to top immediately before calculating target geometry
-    // This fixes the upward jumping defect when navigating from homepage (scrollY ~ 2600px)
-    if (typeof window !== "undefined" && window.scrollY !== 0) {
-      window.scrollTo({
-        top: 0,
-        behavior: "instant" as ScrollBehavior,
-      });
+    // Avoid duplicate registration if already animating to this destination element
+    if (this.state === "ANIMATING" && this.payload.destEl === destEl) {
+      return true;
     }
 
-    this.payload.destEl = destEl;
-
-    // Visual ownership invariant: hide destination element while overlay animates
-    destEl.style.visibility = "hidden";
-    destEl.style.opacity = "0";
-
-    this.state = "ANIMATING";
-
-    // Use double requestAnimationFrame to ensure browser layout and scroll have stabilized
-    requestAnimationFrame(() => {
+    const ensureTopScroll = () => {
       if (typeof window !== "undefined" && window.scrollY !== 0) {
         window.scrollTo({
           top: 0,
           behavior: "instant" as ScrollBehavior,
         });
       }
-      requestAnimationFrame(() => {
-        if (!this.payload || this.payload.bagId !== bagId) {
-          this.cleanup();
-          return;
-        }
+    };
 
-        if (typeof window !== "undefined" && window.scrollY !== 0) {
-          window.scrollTo({
-            top: 0,
-            behavior: "instant" as ScrollBehavior,
-          });
-        }
+    ensureTopScroll();
 
-        const targetEl =
-          (destEl.tagName === "IMG" ? destEl : destEl.querySelector("img")) ||
-          destEl;
-        const destRect = targetEl.getBoundingClientRect();
-        if (!destRect.width || !destRect.height) {
-          // If layout is not measurable, clean up and reveal destination
-          this.cleanup();
-          return;
-        }
+    this.payload.destEl = destEl;
+    destEl.style.visibility = "hidden";
+    destEl.style.opacity = "0";
 
-        const overlay = this.payload.overlayElement;
-        const targetRadius = window.innerWidth < 640 ? "56px 56px 20px 20px" : "84px 84px 32px 32px";
+    this.setState("ANIMATING");
+    this.scheduleSafetyTimeout(ANIMATING_SAFETY_TIMEOUT_MS);
 
-        // Kill any previous tween on this overlay
-        if (this.activeTween) {
-          this.activeTween.kill();
-          this.activeTween = null;
-        }
-
-        // Animate independent GSAP tween (survives any component re-render)
-        this.activeTween = gsap.to(overlay, {
-          top: destRect.top,
-          left: destRect.left,
-          width: destRect.width,
-          height: destRect.height,
-          borderRadius: targetRadius,
-          duration: 0.72,
-          ease: "power3.inOut",
-          onComplete: () => {
-            this.handoff(destEl, onCompleteCallback);
-          },
-        });
-      });
-    });
+    this.launchTweenToTarget(
+      bagId,
+      destEl,
+      FORWARD_DURATION_S,
+      ensureTopScroll,
+      onCompleteCallback
+    );
 
     return true;
   }
 
   /**
-   * Starts a reverse shared-element transition from Product Detail V6 back to originating route (standalone /v10 or homepage /)
+   * Starts a reverse shared-element transition from ProductDetail back to originating route.
    */
   public startReverse(
     bagId: string,
@@ -319,32 +412,14 @@ class TransitionBridgeManager {
 
     this.state = "CAPTURING_SOURCE";
     const transitionId = `cbt-trans-rev-${++this.transitionCounter}-${Date.now()}`;
-
-    const overlay = document.createElement("div");
-    overlay.id = "cbt-shared-element-overlay";
-    overlay.setAttribute("data-transition-id", transitionId);
-    overlay.style.position = "fixed";
-    overlay.style.top = `${rect.top}px`;
-    overlay.style.left = `${rect.left}px`;
-    overlay.style.width = `${rect.width}px`;
-    overlay.style.height = `${rect.height}px`;
-    overlay.style.borderRadius = window.innerWidth < 640 ? "56px 56px 20px 20px" : "84px 84px 32px 32px";
-    overlay.style.overflow = "hidden";
-    overlay.style.zIndex = "99999";
-    overlay.style.pointerEvents = "none";
-    overlay.style.boxShadow = "0 28px 56px -16px rgba(23,63,53,0.22)";
-    overlay.style.willChange = "top, left, width, height, border-radius, transform";
-
-    const img = document.createElement("img");
-    img.src = imageUrl;
-    img.alt = "";
-    img.style.width = "100%";
-    img.style.height = "100%";
-    img.style.objectFit = "cover";
-    img.style.display = "block";
-
-    overlay.appendChild(img);
-    document.body.appendChild(overlay);
+    const targetHeroImg =
+      (currentHeroEl.tagName === "IMG" ? currentHeroEl : currentHeroEl.querySelector("img")) ||
+      currentHeroEl;
+    const sourceBorderRadius = resolveVisualBorderRadius(
+      targetHeroImg as HTMLElement,
+      options?.sourceBorderRadius
+    );
+    const overlay = this.createOverlay(transitionId, imageUrl, rect, sourceBorderRadius);
 
     currentHeroEl.style.visibility = "hidden";
 
@@ -358,6 +433,8 @@ class TransitionBridgeManager {
       direction: "reverse",
       originRoute,
       originScrollY,
+      seedBag: options?.seedBag,
+      sourceBorderRadius,
       sourceEl: currentHeroEl,
       destEl: null,
       sourceRect: rect,
@@ -365,27 +442,30 @@ class TransitionBridgeManager {
       timestamp: Date.now(),
     };
 
-    this.state = "NAVIGATING";
-
-    this.timeoutId = window.setTimeout(() => {
-      this.cleanup();
-    }, 1500);
+    this.setState("NAVIGATING");
+    this.scheduleSafetyTimeout(WAIT_SAFETY_TIMEOUT_MS);
 
     onNavigate();
 
-    this.state = "WAITING_FOR_DESTINATION";
+    if (this.payload) {
+      this.setState("WAITING_FOR_DESTINATION");
+    }
     return true;
   }
 
   /**
-   * Called by Dinner Gallery (standalone or embedded) when mounting after reverse navigation
+   * Called by Explore / DinnerGallery when mounting after reverse navigation.
    */
   public registerReverseDestination(
     bagId: string,
     sourceGalleryEl: HTMLElement,
     onCompleteCallback?: () => void
   ): boolean {
-    if (!this.payload || this.payload.bagId !== bagId || this.payload.direction !== "reverse") {
+    if (
+      !this.payload ||
+      this.payload.bagId.toLowerCase() !== bagId.toLowerCase() ||
+      this.payload.direction !== "reverse"
+    ) {
       sourceGalleryEl.style.visibility = "visible";
       sourceGalleryEl.style.opacity = "1";
       if (this.payload) {
@@ -394,7 +474,10 @@ class TransitionBridgeManager {
       return false;
     }
 
-    // Scroll restoration for originating page before rAF layout calculation
+    if (this.state === "ANIMATING" && this.payload.destEl === sourceGalleryEl) {
+      return true;
+    }
+
     if (typeof window !== "undefined") {
       if (typeof this.payload.originScrollY === "number" && this.payload.originScrollY > 0) {
         window.scrollTo({
@@ -416,56 +499,27 @@ class TransitionBridgeManager {
     sourceGalleryEl.style.visibility = "hidden";
     sourceGalleryEl.style.opacity = "0";
 
-    this.state = "ANIMATING";
+    this.setState("ANIMATING");
+    this.scheduleSafetyTimeout(ANIMATING_SAFETY_TIMEOUT_MS);
 
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!this.payload || this.payload.bagId !== bagId) {
-          this.cleanup();
-          return;
-        }
-
-        const targetEl =
-          (sourceGalleryEl.tagName === "IMG"
-            ? sourceGalleryEl
-            : sourceGalleryEl.querySelector("img")) || sourceGalleryEl;
-        const destRect = targetEl.getBoundingClientRect();
-        if (!destRect.width || !destRect.height) {
-          this.cleanup();
-          return;
-        }
-
-        const overlay = this.payload.overlayElement;
-        const targetRadius = window.innerWidth < 640 ? "56px 56px 20px 20px" : "84px 84px 28px 28px";
-
-        if (this.activeTween) {
-          this.activeTween.kill();
-          this.activeTween = null;
-        }
-
-        this.activeTween = gsap.to(overlay, {
-          top: destRect.top,
-          left: destRect.left,
-          width: destRect.width,
-          height: destRect.height,
-          borderRadius: targetRadius,
-          duration: 0.65,
-          ease: "power3.inOut",
-          onComplete: () => {
-            this.handoff(sourceGalleryEl, onCompleteCallback);
-          },
-        });
-      });
-    });
+    this.launchTweenToTarget(
+      bagId,
+      sourceGalleryEl,
+      REVERSE_DURATION_S,
+      undefined,
+      onCompleteCallback
+    );
 
     return true;
   }
 
-  /**
-   * Executes handoff from overlay to real destination element
-   */
   private handoff(destEl: HTMLElement, onCompleteCallback?: () => void) {
-    this.state = "HANDOFF";
+    this.setState("HANDOFF");
+
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
 
     if (this.activeTween) {
       this.activeTween.kill();
@@ -477,37 +531,38 @@ class TransitionBridgeManager {
       this.timeoutId = null;
     }
 
-    // Reveal destination element
     destEl.style.visibility = "visible";
     destEl.style.opacity = "1";
 
-    // Remove overlay element from DOM
     if (this.payload && this.payload.overlayElement) {
       this.payload.overlayElement.remove();
     }
 
-    // Call optional completion callback
     if (onCompleteCallback) {
       try {
         onCompleteCallback();
       } catch {
-        // ignore
+        // ignore callback errors during handoff cleanup
       }
     }
 
-    // Reset state to IDLE
     this.state = "CLEANUP";
     this.payload = null;
     this.state = "IDLE";
   }
 
   /**
-   * Reliable, idempotent cleanup of all transient states and overlays
+   * Reliable, idempotent cleanup of all transient states, pending rAFs, and overlays.
    */
   public cleanup() {
     if (this.timeoutId) {
       clearTimeout(this.timeoutId);
       this.timeoutId = null;
+    }
+
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
     }
 
     if (this.activeTween) {
@@ -529,7 +584,6 @@ class TransitionBridgeManager {
       this.payload = null;
     }
 
-    // Sweep any orphaned overlays that might exist in document.body
     if (typeof document !== "undefined") {
       const overlays = document.querySelectorAll("#cbt-shared-element-overlay");
       overlays.forEach((el) => el.remove());

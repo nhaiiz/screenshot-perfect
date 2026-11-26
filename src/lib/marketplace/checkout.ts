@@ -23,14 +23,16 @@ const bagSchema = z.object({
   pickupStartsAt: stamp,
   pickupEndsAt: stamp,
 });
-const browseBagSchema = bagSchema.extend({
+export const browseBagSchema = bagSchema.extend({
   availability: bagSchema.shape.availability.default("not_scheduled"),
   reservationOpensAt: stamp.default(null),
   reservationClosesAt: stamp.default(null),
   pickupStartsAt: stamp.default(null),
   pickupEndsAt: stamp.default(null),
 });
-const storeSchema = z.object({ id: uuid, name: z.string().min(1), category: z.string(), address: z.string() });
+export const storeSchema = z.object({ id: uuid, name: z.string().min(1), category: z.string(), address: z.string() });
+export type BrowseBagRecord = z.infer<typeof browseBagSchema>;
+export type StoreRecord = z.infer<typeof storeSchema>;
 export type BagAvailability = z.infer<typeof bagSchema>["availability"];
 
 export const vietnamDateTime = new Intl.DateTimeFormat("vi-VN", {
@@ -92,7 +94,7 @@ export function editorialDescriptionForCategory(category: Category): string {
   }
 }
 
-async function catalogItem<T>(path: "bags" | "stores", id: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, signal?: AbortSignal) {
+export async function catalogItem<T>(path: "bags" | "stores", id: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, signal?: AbortSignal) {
   const response = await fetch(`/api/v2/catalog/${path}?id=${encodeURIComponent(id)}&limit=1`, {
     credentials: "same-origin",
     cache: "no-store",
@@ -102,14 +104,7 @@ async function catalogItem<T>(path: "bags" | "stores", id: string, schema: z.Zod
   return z.object({ items: z.array(schema).max(1) }).parse(await response.json()).items[0];
 }
 
-export async function loadCheckoutBag(bagId: string, signal?: AbortSignal) {
-  if (!uuid.safeParse(bagId).success) return null;
-  const requestedId = bagId.toLowerCase();
-  const bag = await catalogItem("bags", requestedId, browseBagSchema, signal);
-  if (!bag) return null;
-  if (bag.id !== requestedId) throw new Error("BAG_ID_MISMATCH");
-  const store = await catalogItem("stores", bag.store_id, storeSchema, signal);
-  if (!store || store.id !== bag.store_id) throw new Error("STORE_UNAVAILABLE");
+export function buildCheckoutBagRecord(bag: BrowseBagRecord, store: StoreRecord) {
   if (
     bag.availability !== "not_scheduled" &&
     (!bag.pickupStartsAt || !bag.pickupEndsAt || !bag.reservationOpensAt || !bag.reservationClosesAt)
@@ -140,6 +135,17 @@ export async function loadCheckoutBag(bagId: string, signal?: AbortSignal) {
         : "Chưa có lịch nhận",
     imageUrl: imageFor(resolvedCategory),
   };
+}
+
+export async function loadCheckoutBag(bagId: string, signal?: AbortSignal) {
+  if (!uuid.safeParse(bagId).success) return null;
+  const requestedId = bagId.toLowerCase();
+  const bag = await catalogItem("bags", requestedId, browseBagSchema, signal);
+  if (!bag) return null;
+  if (bag.id !== requestedId) throw new Error("BAG_ID_MISMATCH");
+  const store = await catalogItem("stores", bag.store_id, storeSchema, signal);
+  if (!store || store.id !== bag.store_id) throw new Error("STORE_UNAVAILABLE");
+  return buildCheckoutBagRecord(bag, store);
 }
 
 export type CheckoutBag = NonNullable<Awaited<ReturnType<typeof loadCheckoutBag>>>;

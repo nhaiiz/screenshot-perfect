@@ -1,4 +1,10 @@
 import "@testing-library/jest-dom/vitest";
+import { afterEach } from "vitest";
+import { clearPublicCatalogCache } from "@/lib/marketplace/public-catalog-cache";
+
+afterEach(() => {
+  clearPublicCatalogCache();
+});
 
 Object.defineProperty(window, "scrollTo", {
   writable: true,

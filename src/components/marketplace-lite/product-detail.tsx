@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -25,14 +25,46 @@ import {
   formatVietnamDate,
   formatVietnamTimeRange,
   isBagReservable,
-  loadCheckoutBag,
   resolveBagEffectiveAvailability,
   type CheckoutBag,
 } from "@/lib/marketplace/checkout";
+import {
+  fetchAuthoritativeBagDetail,
+  getPublicBagPreview,
+} from "@/lib/marketplace/public-catalog-cache";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 interface ProductDetailProps {
   bagId: string;
+}
+
+function DetailHeaderSkeleton({ originRoute }: { originRoute: string }) {
+  return (
+    <header className="sticky top-0 z-30 border-b border-[#173F35]/10 bg-[#F7F1E5]/95 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-12">
+        <Link
+          to={originRoute}
+          className="inline-flex min-h-[44px] items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35] uppercase hover:text-[#F26A3D]"
+        >
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>Khám phá túi</span>
+        </Link>
+        <Link to="/" className="font-serif text-lg font-semibold text-[#173F35]">
+          Vừa Ngon Vừa Hời
+        </Link>
+        <Link
+          to="/my-reservations"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#173F35] hover:text-[#F26A3D]"
+        >
+          <Ticket size={14} aria-hidden="true" />
+          <span>Vé của tôi</span>
+        </Link>
+      </div>
+    </header>
+  );
 }
 
 export function ProductDetail({ bagId }: ProductDetailProps) {
@@ -43,71 +75,105 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   const [attempt, setAttempt] = useState(0);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const heroImageRef = useRef<HTMLDivElement>(null);
+  const heroImageRef = useRef<HTMLImageElement | null>(null);
+  const heroContainerRef = useRef<HTMLDivElement>(null);
   const leftNarrativeRef = useRef<HTMLDivElement>(null);
   const rightPurchasingRef = useRef<HTMLDivElement>(null);
+  const requestSeqRef = useRef(0);
 
-  const [live, setLive] = useState<{ id: string; data: CheckoutBag | null; error?: boolean }>();
+  const previewBag = useMemo<CheckoutBag | null>(() => {
+    return transitionBridge.getSeedBag(bagId) ?? getPublicBagPreview(bagId);
+  }, [bagId]);
+
+  const activeBridgeImage = transitionBridge.getActiveImageUrl(bagId);
+
+  const [live, setLive] = useState<{
+    id: string;
+    data: CheckoutBag | null;
+    error?: boolean;
+  }>();
+
   useEffect(() => {
     const controller = new AbortController();
+    const seq = ++requestSeqRef.current;
     setLive(undefined);
-    void loadCheckoutBag(bagId, controller.signal)
+
+    void fetchAuthoritativeBagDetail(bagId, {
+      knownStoreId: previewBag?.storeId,
+      signal: controller.signal,
+      preferPrefetched: attempt === 0,
+    })
       .then((data) => {
-        if (!controller.signal.aborted) setLive({ id: bagId, data });
+        if (!controller.signal.aborted && requestSeqRef.current === seq) {
+          setLive({ id: bagId, data });
+        }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setLive({ id: bagId, data: null, error: true });
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (!controller.signal.aborted && requestSeqRef.current === seq) {
+          setLive({ id: bagId, data: null, error: true });
+        }
       });
+
     return () => controller.abort();
-  }, [bagId, attempt]);
+  }, [bagId, attempt, previewBag?.storeId]);
 
-  const details = live?.id === bagId ? live.data : null;
-  const bag = useMemo<DailyRescueBagItem | undefined>(
-    () =>
-      details
-        ? {
-            ...details,
-            description: details.description,
-            storeDistrict: details.storeAddress,
-            initialStock: details.stock,
-            status: details.stock === 0 ? "sold_out" : "published",
-            allergens: ["Thông tin thành phần chi tiết được xác nhận trực tiếp tại cửa hàng"],
-          }
-        : undefined,
-    [details]
-  );
-  const isValidBagId = Boolean(bag);
+  const isAuthoritativeResolved = live?.id === bagId;
+  const authoritativeDetails =
+    isAuthoritativeResolved && !live.error ? live.data : null;
+  const isNotFound = isAuthoritativeResolved && !live.error && live.data === null;
+  const isAuthoritativeError = isAuthoritativeResolved && Boolean(live.error);
+
+  // Authoritative server details replace display-only preview as soon as resolved.
+  // While loading or errored on a preview-seeded visit, preserve layout stability without allowing reservations.
+  const displayDetails = authoritativeDetails ?? (isNotFound ? null : previewBag);
+
+  const bag = useMemo<DailyRescueBagItem | undefined>(() => {
+    if (!displayDetails) return undefined;
+    return {
+      ...displayDetails,
+      description: displayDetails.description,
+      storeDistrict: displayDetails.storeAddress,
+      initialStock: displayDetails.stock,
+      status: displayDetails.stock === 0 ? "sold_out" : "published",
+      allergens: ["Thông tin thành phần chi tiết được xác nhận trực tiếp tại cửa hàng"],
+    };
+  }, [displayDetails]);
+
+  const hasHeroDestination = Boolean(bag || activeBridgeImage);
   const nowMs = useLiveClock();
-  const canReserve = Boolean(details && isBagReservable(details, nowMs));
 
-  // Deduplicated PostHog bag_view tracking (strictly only valid backend bags)
+  // INVARIANT (Mục #5): Only authoritative server responses unlock reservation actions.
+  const canReserve = Boolean(
+    authoritativeDetails && isBagReservable(authoritativeDetails, nowMs)
+  );
+
+  // Deduplicated PostHog & internal tracking strictly after authoritative resolution
   const hasTrackedBagViewRef = useRef<string | null>(null);
   useEffect(() => {
-    if (isValidBagId && bag && hasTrackedBagViewRef.current !== bag.id) {
-      hasTrackedBagViewRef.current = bag.id;
+    if (
+      authoritativeDetails &&
+      hasTrackedBagViewRef.current !== authoritativeDetails.id
+    ) {
+      hasTrackedBagViewRef.current = authoritativeDetails.id;
       trackAnalyticsEvent("bag_view", {
-        bag_id: bag.id,
-        store_id: bag.storeId,
-        category: bag.category,
-        availability: bag.stock > 0 ? "in_stock" : "sold_out",
+        bag_id: authoritativeDetails.id,
+        store_id: authoritativeDetails.storeId,
+        category: authoritativeDetails.category,
+        availability: authoritativeDetails.stock > 0 ? "in_stock" : "sold_out",
       });
-    }
-  }, [isValidBagId, bag]);
-
-  useEffect(() => {
-    if (bag) {
       trackEvent("view_item", {
-        bagId: bag.id,
-        bagTitle: bag.title,
-        price: bag.rescuePrice,
-        storeId: bag.storeId,
+        bagId: authoritativeDetails.id,
+        bagTitle: authoritativeDetails.title,
+        price: authoritativeDetails.rescuePrice,
+        storeId: authoritativeDetails.storeId,
       });
     }
-  }, [bag]);
+  }, [authoritativeDetails]);
 
   const lastReserveClickTimeRef = useRef<number>(0);
   const handleReserveClick = (placement: "detail_primary" | "detail_sticky") => {
-    if (!bag || !canReserve) return;
+    if (!authoritativeDetails || !canReserve) return;
     const now = Date.now();
     if (now - lastReserveClickTimeRef.current < 600) {
       return;
@@ -115,104 +181,101 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     lastReserveClickTimeRef.current = now;
 
     trackAnalyticsEvent("reserve_click", {
-      bag_id: bag.id,
-      store_id: bag.storeId,
+      bag_id: authoritativeDetails.id,
+      store_id: authoritativeDetails.storeId,
       placement,
-      category: bag.category,
+      category: authoritativeDetails.category,
     });
   };
 
-  // Restrained GSAP entrance motion + Bidirectional Transition Bridge handoff
-  useEffect(() => {
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion || !containerRef.current) return;
+  // Synchronous pre-paint transition registration using immediately mounted hero destination geometry
+  useIsomorphicLayoutEffect(() => {
+    if (typeof window === "undefined") return;
 
-    const isTransitionActive = bag?.id ? transitionBridge.isActive(bag.id) : false;
-
-    if (heroImageRef.current && bag?.id && isTransitionActive) {
-      transitionBridge.registerDestination(bag.id, heroImageRef.current, () => {
-        if (leftNarrativeRef.current) {
-          gsap.fromTo(
-            leftNarrativeRef.current.children,
-            { opacity: 0, y: 12 },
-            { opacity: 1, y: 0, duration: 0.5, stagger: 0.06, ease: "power2.out" }
-          );
-        }
-        if (rightPurchasingRef.current) {
-          gsap.fromTo(
-            rightPurchasingRef.current.children,
-            { opacity: 0, y: 12 },
-            { opacity: 1, y: 0, duration: 0.5, stagger: 0.06, ease: "power2.out" }
-          );
-        }
-      });
+    const activeBagId = transitionBridge.getActiveBagId();
+    if (activeBagId && activeBagId.toLowerCase() !== bagId.toLowerCase()) {
+      transitionBridge.cleanup();
     }
 
+    const destEl = heroContainerRef.current ?? heroImageRef.current;
+    if (!destEl || !hasHeroDestination) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (prefersReducedMotion) {
+      if (transitionBridge.isActive(bagId)) {
+        transitionBridge.cleanup();
+      }
+      destEl.style.visibility = "visible";
+      destEl.style.opacity = "1";
+      return;
+    }
+
+    if (transitionBridge.isActive(bagId)) {
+      transitionBridge.registerDestination(bagId, destEl);
+    }
+  }, [bagId, hasHeroDestination]);
+
+  // Clean up dangling overlay if detail lookup proves 404/error before any preview mounted
+  useEffect(() => {
+    if ((isNotFound || (isAuthoritativeError && !hasHeroDestination)) && transitionBridge.isActive(bagId)) {
+      transitionBridge.cleanup();
+    }
+  }, [bagId, isNotFound, isAuthoritativeError, hasHeroDestination]);
+
+  // Subtle non-blocking entrance choreography for left/right context columns (never delays photo transition)
+  useEffect(() => {
+    if (typeof window === "undefined" || !containerRef.current || !hasHeroDestination) {
+      return;
+    }
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (prefersReducedMotion) return;
+
+    const isSharedActive = transitionBridge.isActive(bagId);
     const ctx = gsap.context(() => {
-      if (!isTransitionActive) {
-        if (heroImageRef.current) {
-          gsap.fromTo(
-            heroImageRef.current,
-            { opacity: 0, scale: 0.97, y: 16 },
-            { opacity: 1, scale: 1, y: 0, duration: 0.8, ease: "power2.out", delay: 0.08 }
-          );
-        }
-        if (leftNarrativeRef.current) {
-          gsap.fromTo(
-            leftNarrativeRef.current.children,
-            { opacity: 0, y: 12 },
-            { opacity: 1, y: 0, duration: 0.55, stagger: 0.07, ease: "power2.out", delay: 0.16 }
-          );
-        }
-        if (rightPurchasingRef.current) {
-          gsap.fromTo(
-            rightPurchasingRef.current.children,
-            { opacity: 0, y: 12 },
-            { opacity: 1, y: 0, duration: 0.55, stagger: 0.07, ease: "power2.out", delay: 0.2 }
-          );
-        }
+      if (!isSharedActive && heroContainerRef.current) {
+        gsap.fromTo(
+          heroContainerRef.current,
+          { opacity: 0.72, scale: 0.98 },
+          { opacity: 1, scale: 1, duration: 0.36, ease: "power2.out" }
+        );
+      }
+      if (leftNarrativeRef.current) {
+        gsap.fromTo(
+          leftNarrativeRef.current.children,
+          { opacity: 0.65, y: 10 },
+          { opacity: 1, y: 0, duration: 0.34, stagger: 0.04, ease: "power2.out" }
+        );
+      }
+      if (rightPurchasingRef.current) {
+        gsap.fromTo(
+          rightPurchasingRef.current.children,
+          { opacity: 0.65, y: 10 },
+          { opacity: 1, y: 0, duration: 0.34, stagger: 0.04, ease: "power2.out" }
+        );
       }
     }, containerRef);
 
     return () => {
       ctx.revert();
     };
-  }, [bag?.id]);
+  }, [bagId, hasHeroDestination]);
 
-  // Editorial Loading / Network Error / Product Not Found State
-  if (!bag || !details) {
-    const isLoading = live?.id !== bagId;
-    const isNetworkError = live?.id === bagId && Boolean(live.error);
+  const searchFrom = (location.search as { from?: string })?.from;
+  const originatingRoute = searchFrom || transitionBridge.getOriginRoute() || "/";
 
+  // Not found OR direct cold error without preview data
+  if (isNotFound || (isAuthoritativeError && !displayDetails && !activeBridgeImage)) {
     return (
       <div className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35]">
-        <header className="border-b border-[#173F35]/10 bg-[#F7F1E5]/95 backdrop-blur-md">
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-12">
-            <Link
-              to="/explore"
-              className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35] uppercase hover:text-[#F26A3D]"
-            >
-              <ArrowLeft size={15} aria-hidden="true" />
-              <span>Khám phá túi</span>
-            </Link>
-            <Link to="/" className="font-serif text-lg font-semibold text-[#173F35]">
-              Vừa Ngon Vừa Hời
-            </Link>
-            <Link
-              to="/my-reservations"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#173F35] hover:text-[#F26A3D]"
-            >
-              <Ticket size={14} aria-hidden="true" />
-              <span>Vé của tôi</span>
-            </Link>
-          </div>
-        </header>
+        <DetailHeaderSkeleton originRoute={originatingRoute} />
 
         <main className="mx-auto flex max-w-lg flex-col items-center px-6 py-20 text-center">
           <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-[#DED2BE] bg-[#FFFCF6] text-[#173F35]">
-            {isLoading ? (
-              <RefreshCw size={22} className="animate-spin" aria-hidden="true" />
-            ) : isNetworkError ? (
+            {isAuthoritativeError ? (
               <Leaf size={22} aria-hidden="true" />
             ) : (
               <UtensilsCrossed size={22} aria-hidden="true" />
@@ -220,87 +283,153 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
           </div>
 
           <h1 className="font-serif text-3xl font-normal text-[#173F35]">
-            {isLoading
-              ? "Đang tải thông tin phần ăn…"
-              : isNetworkError
-                ? "Chưa thể tải thông tin phần ăn"
-                : "Không tìm thấy túi phần ăn này"}
+            {isAuthoritativeError
+              ? "Chưa thể tải thông tin phần ăn"
+              : "Không tìm thấy túi phần ăn này"}
           </h1>
 
           <p className="mt-3 max-w-md text-sm leading-relaxed text-[#4E645B]">
-            {isLoading
-              ? "Đang đồng bộ khung giờ nhận và số lượng khả dụng từ cửa hàng đối tác."
-              : isNetworkError
-                ? "Kết nối đến máy chủ tạm thời bị gián đoạn. Vui lòng thử tải lại trang hoặc xem các phần ăn khác."
-                : "Liên kết có thể không chính xác hoặc phần ăn chưa được công bố trên thực đơn hôm nay."}
+            {isAuthoritativeError
+              ? "Kết nối đến máy chủ tạm thời bị gián đoạn. Vui lòng thử tải lại trang hoặc xem các phần ăn khác."
+              : "Liên kết có thể không chính xác hoặc phần ăn chưa được công bố trên thực đơn hôm nay."}
           </p>
 
-          {!isLoading && (
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-              {isNetworkError && (
-                <button
-                  type="button"
-                  onClick={() => setAttempt((n) => n + 1)}
-                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
-                >
-                  <RefreshCw size={15} aria-hidden="true" />
-                  <span>Thử lại</span>
-                </button>
-              )}
-              <Link
-                to="/explore"
-                className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            {isAuthoritativeError && (
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
               >
-                <span>Khám phá các túi hôm nay</span>
-              </Link>
-              <Link
-                to="/"
-                className="inline-flex min-h-[46px] items-center rounded-full border border-[#173F35]/25 bg-[#FFFCF6] px-5 py-2.5 text-sm font-semibold text-[#173F35] hover:bg-white"
-              >
-                Về trang chủ
-              </Link>
+                <RefreshCw size={15} aria-hidden="true" />
+                <span>Thử lại</span>
+              </button>
+            )}
+            <Link
+              to="/explore"
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
+            >
+              <span>Khám phá các túi hôm nay</span>
+            </Link>
+            <Link
+              to="/"
+              className="inline-flex min-h-[46px] items-center rounded-full border border-[#173F35]/25 bg-[#FFFCF6] px-5 py-2.5 text-sm font-semibold text-[#173F35] hover:bg-white"
+            >
+              Về trang chủ
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Stable direct-entry loading shell preserving the exact 3-zone grid geometry
+  if (!bag || !displayDetails) {
+    return (
+      <div
+        ref={containerRef}
+        className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35] antialiased"
+      >
+        <DetailHeaderSkeleton originRoute={originatingRoute} />
+
+        <main className="mx-auto max-w-7xl px-4 pt-8 pb-28 sm:px-6 lg:px-12 lg:pt-14 lg:pb-28">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            <div className="order-2 space-y-4 text-left lg:order-1 lg:col-span-3">
+              <div className="h-4 w-32 rounded bg-[#DED2BE]/70" aria-hidden="true" />
+              <h1 className="font-serif text-3xl leading-[1.12] font-normal tracking-tight text-[#173F35]">
+                Đang tải thông tin phần ăn…
+              </h1>
+              <p className="text-[14.5px] leading-relaxed text-[#4E645B]">
+                Đang đồng bộ khung giờ nhận và số lượng khả dụng từ cửa hàng đối tác.
+              </p>
             </div>
-          )}
+
+            <div className="relative order-1 flex flex-col items-center justify-center py-2 lg:order-2 lg:col-span-6 lg:py-6">
+              <div
+                ref={heroContainerRef}
+                className="relative z-10 flex aspect-4/5 w-full max-w-[380px] items-center justify-center p-2 sm:max-w-[440px]"
+              >
+                {activeBridgeImage ? (
+                  <img
+                    ref={heroImageRef}
+                    src={activeBridgeImage}
+                    alt="Phần ăn đang tải"
+                    fetchPriority="high"
+                    className="h-full w-full rounded-t-[72px] rounded-b-[28px] object-cover shadow-[0_28px_56px_-16px_rgba(23,63,53,0.16)] sm:rounded-t-[96px] sm:rounded-b-[36px]"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center rounded-t-[72px] rounded-b-[28px] border border-[#DED2BE] bg-[#FFFCF6] text-[#4E645B] sm:rounded-t-[96px] sm:rounded-b-[36px]">
+                    <RefreshCw size={24} className="animate-spin" aria-hidden="true" />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="order-3 text-left lg:col-span-3">
+              <div className="space-y-5 rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-6 shadow-[0_4px_24px_-6px_rgba(23,63,53,0.06)]">
+                <div className="space-y-2">
+                  <div className="h-3.5 w-28 rounded bg-[#DED2BE]/70" aria-hidden="true" />
+                  <div className="h-9 w-36 rounded bg-[#DED2BE]/60" aria-hidden="true" />
+                </div>
+                <div className="space-y-3 border-y border-[#DED2BE] py-4">
+                  <div className="h-4 w-full rounded bg-[#DED2BE]/55" aria-hidden="true" />
+                  <div className="h-4 w-4/5 rounded bg-[#DED2BE]/55" aria-hidden="true" />
+                </div>
+                <button
+                  disabled
+                  type="button"
+                  className="min-h-[48px] w-full cursor-not-allowed rounded-xl border border-[#DED2BE] bg-[#F7F1E5] px-5 py-3.5 text-[13.5px] font-semibold text-[#4E645B]"
+                >
+                  Đang xác nhận suất thực tế…
+                </button>
+              </div>
+            </div>
+          </div>
         </main>
       </div>
     );
   }
 
   const savings = Math.max(0, bag.originalPrice - bag.rescuePrice);
-  const effectiveAvailability = resolveBagEffectiveAvailability(details, nowMs);
+  const effectiveAvailability = resolveBagEffectiveAvailability(displayDetails, nowMs);
   const isSoldOut = bag.stock <= 0 || effectiveAvailability === "sold_out";
-  const ctaLabel = detailActionLabel(details, nowMs);
+  const ctaLabel = isAuthoritativeError
+    ? "Chưa xác nhận được trạng thái"
+    : !isAuthoritativeResolved
+      ? "Đang xác nhận suất thực tế…"
+      : detailActionLabel(displayDetails, nowMs);
   const cleanPickupTimeRange =
-    formatVietnamTimeRange(details.pickupStartsAt, details.pickupEndsAt) || bag.pickupWindow;
+    formatVietnamTimeRange(displayDetails.pickupStartsAt, displayDetails.pickupEndsAt) ||
+    bag.pickupWindow;
   const cleanActiveDate = formatVietnamDate(bag.activeDate) || "Hôm nay";
   const categoryNameVi = categories[bag.category] ?? "Bữa tối";
 
-  const searchFrom = (location.search as { from?: string })?.from;
-  const originatingRoute = searchFrom || transitionBridge.getOriginRoute() || "/";
-
   const handleBack = (e: React.MouseEvent) => {
-    if (heroImageRef.current && bag) {
+    const heroEl = heroContainerRef.current ?? heroImageRef.current;
+    if (heroEl && bag) {
       e.preventDefault();
       const targetRoute = originatingRoute;
       transitionBridge.startReverse(
         bag.id,
         bag.imageUrl,
-        heroImageRef.current,
+        heroEl,
         () => {
           if (targetRoute === "/") {
             void navigate({
               to: targetRoute,
               search: { bag: bag.id },
               hash: "dinner-edition",
+              resetScroll: false,
             });
           } else {
             void navigate({
               to: targetRoute,
               search: { bag: bag.id },
+              resetScroll: false,
             });
           }
         },
-        { originRoute: targetRoute }
+        { originRoute: targetRoute, seedBag: displayDetails }
       );
     }
   };
@@ -322,6 +451,16 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     setOpenSection(openSection === id ? null : id);
   };
 
+  const statusText = !isAuthoritativeResolved
+    ? "Đang kiểm tra…"
+    : isAuthoritativeError
+      ? "Chưa đồng bộ máy chủ"
+      : isSoldOut
+        ? "Đã hết túi"
+        : canReserve
+          ? `Còn ${bag.stock} phần`
+          : availabilityMessage(displayDetails, nowMs);
+
   return (
     <div
       ref={containerRef}
@@ -334,6 +473,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             to={originatingRoute}
             search={{ bag: bag.id }}
             {...(originatingRoute === "/" ? { hash: "dinner-edition" } : {})}
+            resetScroll={false}
             onClick={handleBack}
             className="inline-flex min-h-[44px] items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35]/85 uppercase transition-colors hover:text-[#173F35]"
           >
@@ -448,23 +588,27 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             </div>
 
             <div
-              ref={heroImageRef}
+              ref={heroContainerRef}
               className="group relative z-10 flex aspect-4/5 w-full max-w-[380px] items-center justify-center p-2 sm:max-w-[440px]"
             >
               <div className="relative flex h-full w-full items-center justify-center">
                 <img
+                  ref={heroImageRef}
                   src={bag.imageUrl}
                   alt={bag.title}
                   fetchPriority="high"
+                  decoding="sync"
                   className={`h-full w-full rounded-t-[72px] rounded-b-[28px] object-cover shadow-[0_28px_56px_-16px_rgba(23,63,53,0.16)] transition-transform duration-700 ease-out group-hover:scale-[1.015] sm:rounded-t-[96px] sm:rounded-b-[36px] ${
-                    !canReserve ? "saturate-[0.75]" : ""
+                    isAuthoritativeResolved && !isAuthoritativeError && !canReserve
+                      ? "saturate-[0.75]"
+                      : ""
                   }`}
                 />
 
-                {!canReserve && (
+                {isAuthoritativeResolved && !isAuthoritativeError && !canReserve && (
                   <div className="absolute inset-x-4 bottom-4 flex justify-center">
                     <span className="rounded-full bg-[#173F35]/92 px-4 py-2 text-[13px] font-semibold text-[#F7F1E5] shadow-md backdrop-blur-xs">
-                      {availabilityMessage(details, nowMs)}
+                      {availabilityMessage(displayDetails, nowMs)}
                     </span>
                   </div>
                 )}
@@ -514,15 +658,38 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[#4E645B]">Tình trạng:</span>
-                  {isSoldOut ? (
-                    <span className="font-semibold text-stone-600">Đã hết túi</span>
-                  ) : (
-                    <span className="font-semibold text-[#173F35]">
-                      {canReserve ? `Còn ${bag.stock} phần` : availabilityMessage(details, nowMs)}
-                    </span>
-                  )}
+                  <span
+                    className={`font-semibold ${
+                      isAuthoritativeError
+                        ? "text-[#B45309]"
+                        : isSoldOut
+                          ? "text-stone-600"
+                          : "text-[#173F35]"
+                    }`}
+                  >
+                    {statusText}
+                  </span>
                 </div>
               </div>
+
+              {isAuthoritativeError && (
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-xl border border-[#DF5A2E]/30 bg-[#FDF1EB] p-3.5 text-[13px] text-[#173F35]"
+                >
+                  <p className="leading-relaxed">
+                    Chưa đồng bộ được trạng thái mới nhất từ máy chủ nên tạm khóa nút đặt giữ.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setAttempt((n) => n + 1)}
+                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#173F35] px-3.5 py-1.5 text-xs font-semibold text-[#F7F1E5] hover:bg-[#123129]"
+                  >
+                    <RefreshCw size={13} aria-hidden="true" />
+                    <span>Thử lại</span>
+                  </button>
+                </div>
+              )}
 
               <div className="space-y-2.5">
                 {!canReserve ? (
@@ -716,9 +883,13 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
         </div>
 
         {!canReserve ? (
-          <span className="shrink-0 rounded-xl border border-[#DED2BE] bg-[#F7F1E5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#4E645B]">
+          <button
+            disabled
+            type="button"
+            className="shrink-0 cursor-not-allowed rounded-xl border border-[#DED2BE] bg-[#F7F1E5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#4E645B]"
+          >
             {ctaLabel}
-          </span>
+          </button>
         ) : (
           <Link
             to="/reserve/$id"

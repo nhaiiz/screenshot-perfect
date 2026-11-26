@@ -1,8 +1,14 @@
-import { useState, useCallback, useEffect } from "react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Leaf, RefreshCw, UtensilsCrossed } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { loadMarketplaceListings } from "@/lib/marketplace/checkout";
+import {
+  getCachedPublicListings,
+  isNetworkConstrainedForPrefetch,
+  loadPublicListingsCached,
+  preloadAndDecodeImage,
+} from "@/lib/marketplace/public-catalog-cache";
 import { trackEvent } from "@/lib/marketplace/events";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 import { DinnerFlipClock } from "./dinner-flip-clock";
@@ -37,21 +43,30 @@ export function DinnerEdition(
 }
 
 function StandaloneDinnerEdition(props: DinnerEditionProps) {
-  const [listings, setListings] = useState<Listing[]>([]);
-  const [status, setStatus] = useState<CatalogStatus>("loading");
+  const [listings, setListings] = useState<Listing[]>(() => getCachedPublicListings() ?? []);
+  const [status, setStatus] = useState<CatalogStatus>(() =>
+    getCachedPublicListings() ? "ready" : "loading"
+  );
   const [attempt, retry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    setStatus("loading");
-    void loadMarketplaceListings(controller.signal)
+    const hasWarmCache = Boolean(getCachedPublicListings());
+    if (!hasWarmCache || attempt > 0) {
+      if (!hasWarmCache) setStatus("loading");
+    }
+    void loadPublicListingsCached(loadMarketplaceListings, controller.signal, {
+      force: attempt > 0,
+    })
       .then((items) => {
         if (controller.signal.aborted) return;
         setListings(items);
         setStatus("ready");
       })
       .catch(() => {
-        if (!controller.signal.aborted) setStatus("error");
+        if (!controller.signal.aborted && !getCachedPublicListings()) {
+          setStatus("error");
+        }
       });
     return () => controller.abort();
   }, [attempt]);
@@ -79,6 +94,8 @@ function DinnerEditionContent({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const router = useRouter({ warn: false });
+  const preloadedBagRouteRef = useRef(false);
 
   const effectiveOrigin = originRoute ?? (embedded ? "/" : "/v10");
 
@@ -92,6 +109,31 @@ function DinnerEditionContent({
     }
     return 0;
   });
+
+  useEffect(() => {
+    if (listings.length > 0 && listings[selectedIndex]) {
+      preloadAndDecodeImage(listings[selectedIndex]!.image);
+    }
+    if (
+      !preloadedBagRouteRef.current &&
+      listings.length > 0 &&
+      !isNetworkConstrainedForPrefetch() &&
+      router &&
+      typeof router.preloadRoute === "function"
+    ) {
+      preloadedBagRouteRef.current = true;
+      const target = listings[selectedIndex] ?? listings[0];
+      if (target) {
+        void router
+          .preloadRoute({
+            to: "/bags/$id",
+            params: { id: target.id },
+            search: { from: effectiveOrigin },
+          })
+          .catch(() => {});
+      }
+    }
+  }, [listings, selectedIndex, router, effectiveOrigin]);
 
   useEffect(() => {
     if (targetBagId) {

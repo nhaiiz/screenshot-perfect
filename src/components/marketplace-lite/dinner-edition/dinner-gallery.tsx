@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import gsap from "gsap";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
@@ -8,9 +8,17 @@ import {
   formatVietnamDate,
   formatVietnamTimeRange,
 } from "@/lib/marketplace/checkout";
+import {
+  prefetchPublicBagDetail,
+  preloadAndDecodeImage,
+  seedPublicBagPreview,
+} from "@/lib/marketplace/public-catalog-cache";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 import { DinnerRoulette } from "./dinner-roulette";
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 interface DinnerGalleryProps {
   listings: readonly Listing[];
@@ -30,6 +38,7 @@ export function DinnerGallery({
   originRoute,
 }: DinnerGalleryProps) {
   const navigate = useNavigate();
+  const router = useRouter({ warn: false });
   const currentDish = listings[selectedIndex] ?? listings[0]!;
 
   const [activeDish, setActiveDish] = useState<Listing>(currentDish);
@@ -47,20 +56,20 @@ export function DinnerGallery({
     ) || activeDish.pickup;
   const cleanServiceDate = formatVietnamDate(activeDish.schedule?.serviceDate);
 
-  // Check and register reverse transition if returning from Product Detail V6
-  useEffect(() => {
+  // Check and register reverse transition synchronously before paint when returning from ProductDetail
+  useIsomorphicLayoutEffect(() => {
     if (imageRef.current && transitionBridge.isReverseActive(activeDish.id)) {
       transitionBridge.registerReverseDestination(activeDish.id, imageRef.current);
     }
   }, [activeDish.id]);
 
-  // Smooth cross-fade when switching dishes in the gallery
+  // Smooth cross-fade when switching dishes in the gallery (bypassed during reverse handoff)
   useEffect(() => {
     const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (prefersReducedMotion) {
+    if (prefersReducedMotion || transitionBridge.isReverseActive(currentDish.id)) {
       setActiveDish(currentDish);
       return;
     }
@@ -134,12 +143,30 @@ export function DinnerGallery({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [listings.length, onNext, onPrev, onSelectIndex]);
 
-  // Signature Experience 03: The Dinner Reveal (Shared-element transition)
+  const handleExploreIntent = () => {
+    const currentOrigin =
+      originRoute || (typeof window !== "undefined" ? window.location.pathname : "/");
+    seedPublicBagPreview(activeDish);
+    preloadAndDecodeImage(activeDish.image);
+    prefetchPublicBagDetail(activeDish.id, activeDish.storeId);
+    if (router && typeof router.preloadRoute === "function") {
+      void router
+        .preloadRoute({
+          to: "/bags/$id",
+          params: { id: activeDish.id },
+          search: { from: currentOrigin },
+        })
+        .catch(() => {});
+    }
+  };
+
+  // Signature Experience 03: The Dinner Reveal (Immediate shared-element transition with seeded preview)
   const handleExploreBag = (e: React.MouseEvent) => {
     e.preventDefault();
     const currentOrigin =
       originRoute || (typeof window !== "undefined" ? window.location.pathname : "/");
     const currentScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+    const seedBag = seedPublicBagPreview(activeDish);
 
     if (imageRef.current) {
       transitionBridge.start(
@@ -153,7 +180,7 @@ export function DinnerGallery({
             search: { from: currentOrigin },
           });
         },
-        { originRoute: currentOrigin, originScrollY: currentScrollY }
+        { originRoute: currentOrigin, originScrollY: currentScrollY, seedBag }
       );
     } else {
       void navigate({
@@ -272,6 +299,9 @@ export function DinnerGallery({
               <button
                 type="button"
                 onClick={handleExploreBag}
+                onPointerEnter={handleExploreIntent}
+                onFocus={handleExploreIntent}
+                onTouchStart={handleExploreIntent}
                 className="cbt-primary-explore-btn"
                 aria-label={`Xem chi tiết túi ${activeDish.title} giá ${formatPrice(activeDish.price)}`}
               >
