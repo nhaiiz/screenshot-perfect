@@ -339,11 +339,17 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
     openTicket();
     expect(await screen.findByText("Vé này đã được báo cáo trước đó")).toBeInTheDocument();
     expect(screen.getByText("Chờ ADMIN đối soát")).toBeInTheDocument();
+    expect(screen.getByText("19:15 · 26/11/2026")).toBeInTheDocument();
+    expect(screen.queryByText(/phần ăn/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Báo cáo/i })).not.toBeInTheDocument();
 
     cleanup();
     openTicket();
     expect(await screen.findByText("Đã quá hạn báo cáo tại quầy")).toBeInTheDocument();
+    expect(screen.getByText("22:00 · 26/11/2026")).toBeInTheDocument();
+    expect(screen.getByText("22:10 · 26/11/2026")).toBeInTheDocument();
+    expect(screen.queryByText(/phần ăn/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Báo cáo/i })).not.toBeInTheDocument();
   });
 
 });

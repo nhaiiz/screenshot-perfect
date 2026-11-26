@@ -204,17 +204,37 @@ function isPositiveIntegerQuantity(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 10;
 }
 
+const FULL_WINDOW_ALLOWED_KEYS = new Set([
+  "status",
+  "quantity",
+  "pickupStartsAt",
+  "pickupEndsAt",
+  "reportingDeadline",
+  "verifiedAt",
+  "reportedAt",
+  "reconciliationStatus",
+  "reportProof",
+  "reportProofExpiresAt",
+]);
+
+function hasOnlyAllowedKeys(data: Record<string, unknown>, allowed: ReadonlySet<string>): boolean {
+  return Object.keys(data).every((key) => allowed.has(key));
+}
+
 export function parsePickupVerificationResponse(raw: unknown): PickupVerificationResponse | null {
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const data = raw as Record<string, unknown>;
 
   if (data["status"] === "verified_early") {
     if (
+      !hasOnlyAllowedKeys(data, FULL_WINDOW_ALLOWED_KEYS) ||
       !isPositiveIntegerQuantity(data["quantity"]) ||
       !isNonEmptyTimestamp(data["pickupStartsAt"]) ||
       !isNonEmptyTimestamp(data["pickupEndsAt"]) ||
       !isNonEmptyTimestamp(data["reportingDeadline"]) ||
       !isNonEmptyTimestamp(data["verifiedAt"]) ||
+      data["reportedAt"] !== null ||
+      data["reconciliationStatus"] !== null ||
       data["reportProof"] !== null ||
       data["reportProofExpiresAt"] !== null
     ) {
@@ -236,11 +256,14 @@ export function parsePickupVerificationResponse(raw: unknown): PickupVerificatio
 
   if (data["status"] === "eligible" || data["status"] === "supplemental") {
     if (
+      !hasOnlyAllowedKeys(data, FULL_WINDOW_ALLOWED_KEYS) ||
       !isPositiveIntegerQuantity(data["quantity"]) ||
       !isNonEmptyTimestamp(data["pickupStartsAt"]) ||
       !isNonEmptyTimestamp(data["pickupEndsAt"]) ||
       !isNonEmptyTimestamp(data["reportingDeadline"]) ||
       !isNonEmptyTimestamp(data["verifiedAt"]) ||
+      data["reportedAt"] !== null ||
+      data["reconciliationStatus"] !== null ||
       typeof data["reportProof"] !== "string" ||
       data["reportProof"].trim().length === 0 ||
       !isNonEmptyTimestamp(data["reportProofExpiresAt"])

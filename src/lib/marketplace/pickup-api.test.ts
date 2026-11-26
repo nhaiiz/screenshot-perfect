@@ -9,6 +9,11 @@ import {
   rotateStorePin,
   revokeStorePin,
 } from "./pickup-api";
+import { handleApiRequest } from "@/server/api-v2/handler";
+import { PRODUCTION_PROJECT_REF } from "@/server/api-v2/config";
+import { ticketUrl } from "@/server/api-v2/ticket-qr";
+import { setSession, CSRF_COOKIE } from "@/server/api-v2/session";
+import type { Transport } from "@/server/api-v2/transport";
 
 describe("pickup-api (PR05.3 Canonical Contract)", () => {
   const originalFetch = globalThis.fetch;
@@ -416,6 +421,204 @@ describe("pickup-api (PR05.3 Canonical Contract)", () => {
           reportProof: null,
           reportProofExpiresAt: null,
           reportedAt: "2026-11-26T18:10:00Z",
+        }),
+      ).toBeNull();
+    });
+
+    it("parses actual BFF D3 handleApiRequest responses across all 5 statuses and rejects forbidden keys fail-closed", async () => {
+      const origin = "https://app.example.test";
+      const projectRef = "abcdefghijklmnopqrst";
+      const project = "https://" + projectRef + ".supabase.co";
+      const admin = "10000000-0000-4000-8000-000000000001";
+      const store = "10000000-0000-4000-8000-000000000002";
+      const nonce = "10000000-0000-4000-8000-000000000003";
+      const reservation = "10000000-0000-4000-8000-000000000004";
+      const version = "10000000-0000-4000-8000-000000000005";
+      const nowEpoch = 1_800_000_000;
+      const expiryIso = new Date((nowEpoch + 300) * 1000).toISOString();
+      const verifiedIso = new Date(nowEpoch * 1000).toISOString();
+      const config = {
+        environment: "development" as const,
+        appOrigin: origin,
+        supabaseUrl: project,
+        publicKey: "sb_publishable_contract_fixture",
+        sessionKey: Buffer.alloc(32, 5).toString("base64url"),
+      };
+      const env = {
+        BFF_APP_ENV: config.environment,
+        BFF_APP_ORIGIN: origin,
+        BFF_SUPABASE_URL: project,
+        BFF_SUPABASE_PROJECT_REF: projectRef,
+        BFF_SUPABASE_PUBLISHABLE_KEY: config.publicKey,
+        BFF_SESSION_KEY: config.sessionKey,
+        BFF_TARGET_POLICY: JSON.stringify({
+          productionProjectRefs: [PRODUCTION_PROJECT_REF],
+          approvedTargets: [{ environment: "development", origin: project, projectRef }],
+        }),
+        BFF_PICKUP_ENABLED: "true",
+        BFF_PICKUP_CRYPTO_KEY: Buffer.alloc(32, 6).toString("base64url"),
+        BFF_PICKUP_SUPABASE_SECRET_KEY: "sb_secret_contract_fixture",
+      };
+
+      let stored: { salt: string; verifier: string } | undefined;
+      let activePhase: "verified_early" | "eligible" | "supplemental" | "already_reported" | "reporting_expired" = "verified_early";
+
+      const transport: Transport = async (url, request) => {
+        if (url.endsWith("/auth/v1/user")) return Response.json({ id: admin, is_anonymous: false });
+        if (url.endsWith("/get_my_access_v1")) {
+          return Response.json({
+            version: 1,
+            subject: admin,
+            stores: [],
+            system: [{ capability: "admin.operations", status: "active" }],
+          });
+        }
+        const rpc = url.split("/").at(-1)!;
+        const input = JSON.parse(String(request.body));
+        if (rpc === "rotate_store_pickup_pin_v1") {
+          stored = { salt: input.p_salt, verifier: input.p_verifier };
+          return Response.json({ version, expiresAt: input.p_expires_at });
+        }
+        if (rpc === "pickup_verification_v2") {
+          const startEpoch =
+            activePhase === "verified_early"
+              ? nowEpoch + 600
+              : activePhase === "supplemental" || activePhase === "reporting_expired"
+                ? nowEpoch - 3600
+                : nowEpoch - 120;
+          const endEpoch =
+            activePhase === "supplemental"
+              ? nowEpoch - 60
+              : activePhase === "reporting_expired"
+                ? nowEpoch - 1800
+                : nowEpoch + 1200;
+          return Response.json({
+            status: activePhase,
+            ...stored!,
+            reservationId: reservation,
+            storeId: store,
+            pinVersion: version,
+            pinExpiresAt: expiryIso,
+            proofExpiresAt:
+              activePhase === "eligible" || activePhase === "supplemental" ? expiryIso : null,
+            quantity: 2,
+            pickupStartsAt: new Date(startEpoch * 1000).toISOString(),
+            pickupEndsAt: new Date(endEpoch * 1000).toISOString(),
+            reportingDeadline: new Date((endEpoch + 1800) * 1000).toISOString(),
+            verifiedAt: verifiedIso,
+            reportedAt: activePhase === "already_reported" ? expiryIso : null,
+          });
+        }
+        throw new Error(`Unexpected RPC ${rpc}`);
+      };
+
+      const adminRes = new Response();
+      await setSession(
+        adminRes,
+        config,
+        { accessToken: "admin-tok", expiresAt: nowEpoch + 3600, user: { id: admin } },
+        nowEpoch,
+      );
+      const adminSessionCookie = adminRes.headers.getSetCookie()[0]!.split(";")[0]!;
+      const csrfVal = "b".repeat(43);
+
+      const rotateRes = await handleApiRequest(
+        new Request(`${origin}/api/v2/admin/stores/${store}/pickup-pin/rotate`, {
+          method: "POST",
+          headers: {
+            Origin: origin,
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrfVal,
+            Cookie: `${CSRF_COOKIE}=${csrfVal}; ${adminSessionCookie}`,
+          },
+          body: JSON.stringify({ expiresAt: expiryIso }),
+        }),
+        { environment: env, now: () => nowEpoch, transport },
+      );
+      expect(rotateRes.status).toBe(200);
+      const issuedPin = ((await rotateRes.json()) as { pin: string }).pin;
+      const qrToken = new URL(await ticketUrl(config, nonce)).hash.slice(1);
+
+      const observedRawByStatus: Record<string, Record<string, unknown>> = {};
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const rawUrl = String(input);
+        const targetUrl = rawUrl.startsWith("/") ? `${origin}${rawUrl}` : rawUrl;
+        const headers = new Headers(init?.headers);
+        headers.set("Origin", origin);
+        headers.set("Sec-Fetch-Site", "same-origin");
+        if (targetUrl.endsWith("/api/v2/pickup/verify")) {
+          headers.set("Cookie", `${CSRF_COOKIE}=${csrfVal}`);
+          headers.set("X-CSRF-Token", csrfVal);
+        }
+        const res = await handleApiRequest(
+          new Request(targetUrl, {
+            method: init?.method ?? "GET",
+            headers,
+            ...(init?.body ? { body: init.body } : {}),
+          }),
+          { environment: env, now: () => nowEpoch, transport },
+        );
+        const clone = res.clone();
+        if (targetUrl.endsWith("/api/v2/pickup/verify") && res.ok) {
+          observedRawByStatus[activePhase] = (await clone.json()) as Record<string, unknown>;
+        }
+        return res;
+      });
+
+      for (const phase of [
+        "verified_early",
+        "eligible",
+        "supplemental",
+        "already_reported",
+        "reporting_expired",
+      ] as const) {
+        clearCachedCsrfToken();
+        activePhase = phase;
+        const verified = await verifyPickupTicket({ qrToken, pin: issuedPin });
+        expect(verified.ok).toBe(true);
+        if (!verified.ok) throw new Error(`Expected ok for ${phase}`);
+        expect(verified.data.status).toBe(phase);
+      }
+
+      // Verify minimal late disclosures produced by actual BFF code
+      expect(Object.keys(observedRawByStatus["already_reported"]!).sort()).toEqual([
+        "reconciliationStatus",
+        "reportProof",
+        "reportProofExpiresAt",
+        "reportedAt",
+        "status",
+      ]);
+      expect(observedRawByStatus["already_reported"]!["reportedAt"]).toBe(expiryIso);
+
+      expect(Object.keys(observedRawByStatus["reporting_expired"]!).sort()).toEqual([
+        "reportProof",
+        "reportProofExpiresAt",
+        "reportingDeadline",
+        "status",
+        "verifiedAt",
+      ]);
+      for (const forbidden of [
+        "quantity",
+        "pickupStartsAt",
+        "pickupEndsAt",
+        "reportedAt",
+        "reconciliationStatus",
+        "reservationId",
+        "storeId",
+      ]) {
+        expect(observedRawByStatus["reporting_expired"]).not.toHaveProperty(forbidden);
+        expect(
+          parsePickupVerificationResponse({
+            ...observedRawByStatus["reporting_expired"],
+            [forbidden]: forbidden === "quantity" ? 2 : "extra",
+          }),
+        ).toBeNull();
+      }
+      expect(
+        parsePickupVerificationResponse({
+          ...observedRawByStatus["eligible"],
+          reservationId: reservation,
         }),
       ).toBeNull();
     });
