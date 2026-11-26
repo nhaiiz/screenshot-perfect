@@ -64,7 +64,7 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
         reportedAt: null,
         reconciliationStatus: null,
         reportProof: "v1.proof.encrypted",
-        reportProofExpiresAt: "2026-11-25T18:05:00Z",
+        reportProofExpiresAt: new Date(Date.now() + 300_000).toISOString(),
       },
     });
 
@@ -105,7 +105,7 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
         reportedAt: null,
         reconciliationStatus: null,
         reportProof: "v1.proof.encrypted",
-        reportProofExpiresAt: "2026-11-25T18:05:00Z",
+        reportProofExpiresAt: new Date(Date.now() + 300_000).toISOString(),
       },
     });
 
@@ -131,6 +131,7 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
     await waitFor(() => {
       expect(reportSpy).toHaveBeenCalledWith({
         reportProof: "v1.proof.encrypted",
+        idempotencyKey: expect.any(String),
       });
     });
 
@@ -162,4 +163,65 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("revokes the report action on browser resume when the proof expires", async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    mockVerifiedTicket(now + 300_000);
+    const report = vi.spyOn(pickupApi, "submitPickupReport");
+    openTicket();
+    expect(await screen.findByRole("button", { name: /Báo cáo đã giao món/i })).toBeEnabled();
+    clock.mockReturnValue(now + 300_000);
+    fireEvent(window, new Event("pageshow"));
+    expect(await screen.findByRole("heading", { name: "Xác minh lại vé" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Mã PIN cửa hàng/i)).toHaveValue("");
+    expect(screen.queryByRole("button", { name: /Báo cáo đã giao món/i })).not.toBeInTheDocument();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("prevents double reports and reuses the idempotency key after a network failure", async () => {
+    mockVerifiedTicket(Date.now() + 300_000);
+    const report = vi.spyOn(pickupApi, "submitPickupReport")
+      .mockResolvedValueOnce({ ok: false, status: 0, code: "NETWORK_ERROR", message: "Mất kết nối" })
+      .mockResolvedValueOnce({ ok: true, status: 201, data: { status: "reported", reportedAt: new Date().toISOString(), reconciliationStatus: "pending" } });
+    openTicket();
+    const action = await screen.findByRole("button", { name: /Báo cáo đã giao món/i });
+    fireEvent.click(action);
+    fireEvent.click(action);
+    await screen.findByText("Mất kết nối");
+    expect(report).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /Báo cáo đã giao món/i }));
+    await screen.findByText("Đã ghi nhận báo cáo giao món");
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(report.mock.calls[1]).toEqual(report.mock.calls[0]);
+  });
+
+  it("requires a fresh PIN after the backend declines an existing proof", async () => {
+    mockVerifiedTicket(Date.now() + 300_000);
+    vi.spyOn(pickupApi, "submitPickupReport").mockResolvedValue({
+      ok: false, status: 403, code: "PICKUP_VERIFICATION_FAILED", message: "Vé không hợp lệ",
+    });
+    openTicket();
+    fireEvent.click(await screen.findByRole("button", { name: /Báo cáo đã giao món/i }));
+    expect(await screen.findByRole("heading", { name: "Xác minh lại vé" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Báo cáo đã giao món/i })).not.toBeInTheDocument();
+  });
+
+  function mockVerifiedTicket(expiresAt: number) {
+    return vi.spyOn(pickupApi, "verifyPickupTicket").mockResolvedValue({
+      ok: true, data: {
+        status: "eligible", quantity: 1, pickupStartsAt: "2026-11-25T18:00:00Z",
+        pickupEndsAt: "2026-11-25T20:00:00Z", reportedAt: null, reconciliationStatus: null,
+        reportProof: "v1.proof.encrypted", reportProofExpiresAt: new Date(expiresAt).toISOString(),
+      },
+    });
+  }
+
+  function openTicket() {
+    window.location.hash = "#v1.test-nonce.test-signature";
+    render(<PickupVerifyComponent />);
+    fireEvent.change(screen.getByLabelText(/Mã PIN cửa hàng/i), { target: { value: "012345" } });
+    fireEvent.click(screen.getByRole("button", { name: /Mở khóa thông tin vé/i }));
+  }
+
 });

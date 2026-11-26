@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Clock,
@@ -11,6 +11,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import {
+  generateReportIdempotencyKey,
   verifyPickupTicket,
   submitPickupReport,
   type PickupVerificationResponse,
@@ -27,7 +28,14 @@ type VerificationStep =
   | "ALREADY_REPORTED"
   | "ERROR";
 
+function hasFreshReportProof(data: PickupVerificationResponse): boolean {
+  return Boolean(data.reportProof) && Date.parse(data.reportProofExpiresAt ?? "") > Date.now();
+}
+
 export function PickupVerifyComponent() {
+  const requestInFlight = useRef(false);
+  const reportKey = useRef<string | null>(null);
+  const [needsFreshVerification, setNeedsFreshVerification] = useState(false);
   const capturedHashTokenRef = useRef<string | null>(null);
   const [step, setStep] = useState<VerificationStep>("INIT");
   const [qrToken, setQrToken] = useState<string | null>(null);
@@ -68,6 +76,34 @@ export function PickupVerifyComponent() {
     }
   }, []);
 
+  const requireFreshVerification = useCallback(() => {
+    setVerificationData(null);
+    setNeedsFreshVerification(true);
+    setErrorMessage(null);
+    setStep("PROMPT_PIN");
+  }, []);
+
+  useEffect(() => {
+    if (step !== "ELIGIBLE" || !verificationData) return;
+    const checkProof = () => {
+      if (!requestInFlight.current && !hasFreshReportProof(verificationData)) {
+        requireFreshVerification();
+      }
+    };
+    const expiresAt = Date.parse(verificationData.reportProofExpiresAt ?? "");
+    const timer = window.setTimeout(checkProof, Math.max(0, expiresAt - Date.now()));
+    document.addEventListener("visibilitychange", checkProof);
+    window.addEventListener("pageshow", checkProof);
+    window.addEventListener("focus", checkProof);
+    checkProof();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", checkProof);
+      window.removeEventListener("pageshow", checkProof);
+      window.removeEventListener("focus", checkProof);
+    };
+  }, [requireFreshVerification, step, verificationData]);
+
   const formatVnTime = (isoString: string | null | undefined): string => {
     if (!isoString) return "";
     try {
@@ -106,6 +142,7 @@ export function PickupVerifyComponent() {
 
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (requestInFlight.current || step !== "PROMPT_PIN") return;
     if (!qrToken) {
       setErrorMessage("Thiếu mã vé QR. Vui lòng quét lại mã QR trên vé khách hàng.");
       setStep("ERROR");
@@ -118,63 +155,67 @@ export function PickupVerifyComponent() {
       return;
     }
 
+    requestInFlight.current = true;
     setStep("VERIFYING");
     setErrorMessage(null);
     setRetryAfter(null);
-
-    const result = await verifyPickupTicket({ qrToken, pin: cleanPin });
-
-    // Always clear PIN from state immediately after verification attempt
     setPin("");
 
-    if (result.ok) {
+    try {
+      const result = await verifyPickupTicket({ qrToken, pin: cleanPin });
+      if (!result.ok) {
+        setErrorMessage(result.message);
+        setRetryAfter(result.retryAfter ?? null);
+        setStep("PROMPT_PIN");
+        return;
+      }
+      if (result.data.status === "eligible" && !hasFreshReportProof(result.data)) {
+        requireFreshVerification();
+        return;
+      }
+      setNeedsFreshVerification(false);
       setVerificationData(result.data);
-      if (result.data.status === "already_reported") {
-        setStep("ALREADY_REPORTED");
-      } else {
-        setStep("ELIGIBLE");
-      }
-    } else {
-      setErrorMessage(result.message);
-      if (result.retryAfter) {
-        setRetryAfter(result.retryAfter);
-      }
-      setStep("PROMPT_PIN");
+      setStep(result.data.status === "already_reported" ? "ALREADY_REPORTED" : "ELIGIBLE");
+    } finally {
+      requestInFlight.current = false;
     }
   };
 
   const handleReportSubmit = async () => {
-    if (!verificationData?.reportProof) {
-      setErrorMessage("Phiên xác nhận đã hết hạn. Vui lòng quét lại mã QR trên vé khách hàng.");
+    if (requestInFlight.current || step !== "ELIGIBLE" || !verificationData) return;
+    const { reportProof } = verificationData;
+    if (!reportProof || !hasFreshReportProof(verificationData)) {
+      requireFreshVerification();
       return;
     }
 
+    reportKey.current ??= generateReportIdempotencyKey();
+    requestInFlight.current = true;
     setStep("REPORTING");
     setErrorMessage(null);
 
-    const result = await submitPickupReport({
-      reportProof: verificationData.reportProof,
-    });
-
-    if (result.ok) {
-      setReportResult(result.data);
-      if (result.status === 201) {
-        setStep("REPORTED");
-      } else {
-        setStep("ALREADY_REPORTED");
+    try {
+      const result = await submitPickupReport({ reportProof, idempotencyKey: reportKey.current });
+      if (result.ok) {
+        setReportResult(result.data);
+        setVerificationData(null);
+        setStep(result.status === 201 ? "REPORTED" : "ALREADY_REPORTED");
+        return;
       }
-    } else {
-      setErrorMessage(
-        result.code === "PICKUP_VERIFICATION_FAILED"
-          ? "Quyền báo cáo đã hết hạn hoặc vé không còn hợp lệ. Vui lòng quét lại mã QR."
-          : result.message
-      );
+      if (result.code === "PICKUP_VERIFICATION_FAILED" || !hasFreshReportProof(verificationData)) {
+        requireFreshVerification();
+        return;
+      }
+      setErrorMessage(result.message);
       setStep("ELIGIBLE");
+    } finally {
+      requestInFlight.current = false;
     }
   };
 
   const handleResetForNext = () => {
     capturedHashTokenRef.current = null;
+    reportKey.current = null;
     setQrToken(null);
     setPin("");
     setVerificationData(null);
@@ -191,36 +232,38 @@ export function PickupVerifyComponent() {
   const reconciliationCompleted = reconciliationStatus === "completed";
 
   return (
-    <div className="box-border flex min-h-screen w-full max-w-[100vw] flex-col justify-between overflow-x-hidden bg-[#F7F1E5] px-4 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] font-sans text-[#173F35] sm:p-6">
+    <div className="box-border flex min-h-dvh w-full max-w-[100vw] flex-col overflow-x-hidden bg-[#F7F1E5] px-4 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] font-sans text-[#173F35] sm:p-6">
       {/* Counter Utility Header */}
       <header className="mx-auto w-full max-w-md pb-3 text-center">
         <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-[#173F35]/20 bg-[#173F35] px-3.5 py-1 text-[12px] font-semibold tracking-wide text-[#F7F1E5]">
           <Store className="h-3.5 w-3.5 text-[#D9C39E]" aria-hidden="true" />
-          <span>Cổng xác minh cửa hàng</span>
+          <span>Vừa Ngon Vừa Hời</span>
         </div>
         <h1 className="font-serif text-2xl font-bold tracking-tight text-[#173F35]">
-          Vừa Ngon Vừa Hời · Quầy Giao Nhận
+          Quầy giao nhận
         </h1>
         <p className="mt-1 text-[13px] text-[#4E645B]">
-          Kiểm tra Dinner Ticket và báo cáo giao túi tại quầy thu ngân
+          Kiểm tra Dinner Ticket và báo cáo giao túi.
         </p>
       </header>
 
       {/* Main Counter Card */}
-      <main className="mx-auto my-auto w-full max-w-md py-3">
-        <div className="rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-5 shadow-[0_14px_34px_-14px_rgba(23,63,53,0.14)] sm:p-7">
+      <main className="mx-auto w-full max-w-md py-2">
+        <div className="rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-4 shadow-[0_14px_34px_-14px_rgba(23,63,53,0.14)] sm:p-7">
           {/* STEP: PROMPT_PIN or VERIFYING */}
           {(step === "PROMPT_PIN" || step === "VERIFYING") && (
             <div className="space-y-5">
               <div className="space-y-1.5 text-center">
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#173F35]/8 text-[#173F35]">
+                <div className="mx-auto mb-1.5 flex h-10 w-10 items-center justify-center rounded-xl bg-[#173F35]/8 text-[#173F35]">
                   <QrCode className="h-6 w-6" aria-hidden="true" />
                 </div>
                 <h2 className="font-serif text-xl font-bold text-[#173F35]">
-                  Đã nhận diện mã vé QR
+                  {needsFreshVerification ? "Xác minh lại vé" : "Đã nhận diện mã vé QR"}
                 </h2>
                 <p className="text-[13px] leading-relaxed text-[#4E645B]">
-                  Nhập mã PIN 6 chữ số của cửa hàng để mở khóa số lượng phần ăn và khung giờ nhận.
+                  {needsFreshVerification
+                    ? "Quyền báo cáo không còn hiệu lực. Nhập lại PIN để kiểm tra vé trước khi gửi."
+                    : "Nhập PIN cửa hàng để xem số phần ăn và giờ nhận."}
                 </p>
               </div>
 
@@ -256,7 +299,7 @@ export function PickupVerifyComponent() {
                     pattern="\d{6}"
                     maxLength={6}
                     autoComplete="off"
-                    autoFocus
+                    aria-invalid={Boolean(errorMessage)}
                     value={pin}
                     onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
                     placeholder="••••••"
@@ -280,7 +323,7 @@ export function PickupVerifyComponent() {
                     </>
                   ) : (
                     <>
-                      <span>Mở khóa thông tin vé</span>
+                      <span>{needsFreshVerification ? "Xác minh lại" : "Mở khóa thông tin vé"}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </>
                   )}
@@ -302,7 +345,7 @@ export function PickupVerifyComponent() {
                     Vé hợp lệ · Sẵn sàng giao món
                   </span>
                   <span className="text-emerald-800">
-                    Đối chiếu số lượng và thu tiền trực tiếp tại quầy trước khi xác nhận giao túi.
+                    Khách thanh toán tại cửa hàng. Chỉ gửi báo cáo sau khi đã giao túi.
                   </span>
                 </div>
               </div>
@@ -314,7 +357,7 @@ export function PickupVerifyComponent() {
                     <ShoppingBag className="h-4 w-4 text-[#173F35]" aria-hidden="true" />
                     <span>Số lượng cần giao</span>
                   </span>
-                  <span className="font-serif text-xl font-bold text-[#173F35]">
+                  <span className="text-xl font-bold text-[#173F35]">
                     {verificationData.quantity} phần ăn
                   </span>
                 </div>
@@ -330,11 +373,6 @@ export function PickupVerifyComponent() {
                   </span>
                 </div>
 
-                <div className="rounded-lg bg-[#F7F1E5] p-3 text-[13px] leading-relaxed text-[#173F35]">
-                  <strong>Thao tác tại quầy:</strong> Trao đúng{" "}
-                  <strong>{verificationData.quantity} phần</strong> và thu tiền mặt hoặc chuyển khoản
-                  theo số tiền hiển thị trên Dinner Ticket của khách.
-                </div>
               </div>
 
               {errorMessage && (
@@ -350,7 +388,7 @@ export function PickupVerifyComponent() {
                 type="button"
                 onClick={() => void handleReportSubmit()}
                 disabled={step === "REPORTING"}
-                className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F26A3D] px-4 py-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#d8582d] disabled:opacity-50"
+                className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#B34629] px-4 py-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#963923] disabled:opacity-50"
               >
                 {step === "REPORTING" ? (
                   <>
@@ -360,7 +398,7 @@ export function PickupVerifyComponent() {
                 ) : (
                   <>
                     <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-                    <span>Báo cáo đã giao món & Đã thu tiền</span>
+                    <span>Báo cáo đã giao món</span>
                   </>
                 )}
               </button>
