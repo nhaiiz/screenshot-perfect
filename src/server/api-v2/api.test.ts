@@ -136,6 +136,11 @@ const bagFixture = {
   closes_at: "2026-01-01T12:00:00Z",
   active_date: "2026-01-01",
   created_at: null,
+  availability: "opens_later" as const,
+  reservationOpensAt: "2026-01-01T08:30:00Z",
+  reservationClosesAt: "2026-01-01T09:45:00Z",
+  pickupStartsAt: "2026-01-01T10:00:00Z",
+  pickupEndsAt: "2026-01-01T12:00:00Z",
 };
 
 beforeEach(() => {
@@ -994,6 +999,11 @@ describe("catalog projections and query constraints", () => {
       "closes_at",
       "active_date",
       "created_at",
+      "availability",
+      "reservationOpensAt",
+      "reservationClosesAt",
+      "pickupStartsAt",
+      "pickupEndsAt",
     ],
   };
   it.each(["stores", "bags"] as const)(
@@ -1029,7 +1039,7 @@ describe("catalog projections and query constraints", () => {
       const [url, init] = call;
       const parsed = new URL(url);
       expect(parsed.pathname).toBe(
-        `/rest/v1/${kind === "stores" ? "catalog_stores" : "catalog_rescue_bags"}`,
+        `/rest/v1/${kind === "stores" ? "catalog_stores" : "catalog_reservation_bags_v1"}`,
       );
       expect(parsed.searchParams.get("select")).toBe(approvedFields[kind].join(","));
       expect(new Headers(init.headers).get("authorization")).toBeNull();
@@ -1039,6 +1049,45 @@ describe("catalog projections and query constraints", () => {
       expect(init.credentials).toBe("omit");
     },
   );
+  it("returns scheduled opens_later bags from catalog_reservation_bags_v1 even when BFF_RESERVATIONS_ENABLED is false, while keeping reservation endpoints disabled", async () => {
+    const transport = vi.fn<Transport>(async () => json([bagFixture]));
+    const offEnv = { ...env, BFF_RESERVATIONS_ENABLED: "false" };
+    const catalogRes = await handleApiRequest(
+      request("/api/v2/catalog/bags?limit=20&offset=0"),
+      { environment: offEnv, transport, now: () => now },
+    );
+    expect(catalogRes.status).toBe(200);
+    const body = await catalogRes.json();
+    expect(body.items).toEqual([bagFixture]);
+    expect(new URL(transport.mock.calls[0]![0]).pathname).toBe(
+      "/rest/v1/catalog_reservation_bags_v1",
+    );
+
+    const jar = `${CSRF_COOKIE}=${csrf}; ${await sessionCookie()}`;
+    const createRes = await handleApiRequest(
+      request("/api/v2/reservations", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "X-CSRF-Token": csrf,
+          Cookie: jar,
+          "Content-Type": "application/json",
+          "Sec-Fetch-Site": "same-origin",
+          "Idempotency-Key": userId,
+        },
+        body: JSON.stringify({ bagId: otherId, quantity: 1 }),
+      }),
+      { environment: offEnv, transport, now: () => now },
+    );
+    expect(createRes.status).toBe(404);
+    expect(await createRes.json()).toEqual({ error: { code: "NOT_FOUND" } });
+
+    const listRes = await handleApiRequest(
+      request("/api/v2/me/reservations", { headers: { Cookie: jar } }),
+      { environment: offEnv, transport, now: () => now },
+    );
+    expect(listRes.status).toBe(404);
+  });
   it.each(["bags", "stores"])("looks up a single %s projection by exact UUID", async (kind) => {
     const transport = vi.fn<Transport>(async () => json([]));
     const response = await run(request(`/api/v2/catalog/${kind}?id=${userId}&limit=1`), transport);

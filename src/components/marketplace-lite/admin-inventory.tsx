@@ -53,6 +53,17 @@ interface PublicationDraftState {
   error: string | null;
 }
 
+interface PublishScheduleDraftState {
+  bagId: string;
+  start: string;
+  end: string;
+  fieldErrors: {
+    start?: string | undefined;
+    end?: string | undefined;
+    form?: string | undefined;
+  };
+}
+
 interface SessionPublicationAuditEntry {
   storeId: string;
   storeName: string;
@@ -60,6 +71,129 @@ interface SessionPublicationAuditEntry {
   state: PartnerPublicationState;
   reason: string;
   recordedAtIso: string;
+}
+
+const VIETNAM_OFFSET_MS = 7 * 60 * 60_000;
+const MIN_PUBLISH_LEAD_MS = 45 * 60_000;
+const DEFAULT_PUBLISH_BUFFER_MS = 50 * 60_000;
+
+function formatVietnamDateTimeLocal(epochMs: number): string {
+  return new Date(epochMs + VIETNAM_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+function getVietnamDateKey(epochMs: number): string {
+  return new Date(epochMs + VIETNAM_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+export function buildDefaultBagSchedule(activeDate: string, nowMs = Date.now()): { start: string; end: string } {
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(activeDate)
+    ? activeDate
+    : getVietnamDateKey(nowMs);
+  const eveningStartMs = Date.parse(`${safeDate}T18:00:00+07:00`);
+  const minSafeMs = nowMs + DEFAULT_PUBLISH_BUFFER_MS;
+  const roundedMinSafeMs = Math.ceil(minSafeMs / (5 * 60_000)) * (5 * 60_000);
+  const chosenStartMs =
+    Number.isFinite(eveningStartMs) && eveningStartMs >= minSafeMs
+      ? eveningStartMs
+      : Number.isFinite(eveningStartMs) && getVietnamDateKey(roundedMinSafeMs) === safeDate
+        ? roundedMinSafeMs
+        : eveningStartMs;
+
+  if (!Number.isFinite(chosenStartMs)) {
+    return { start: `${safeDate}T18:00`, end: `${safeDate}T19:30` };
+  }
+  const endCandidateMs = chosenStartMs + 90 * 60_000;
+  const dayEndMs = Date.parse(`${safeDate}T23:55:00+07:00`);
+  const chosenEndMs =
+    getVietnamDateKey(endCandidateMs) === safeDate
+      ? endCandidateMs
+      : Math.max(chosenStartMs + 15 * 60_000, dayEndMs);
+
+  return {
+    start: formatVietnamDateTimeLocal(chosenStartMs),
+    end: formatVietnamDateTimeLocal(chosenEndMs),
+  };
+}
+
+export function validateBagScheduleDraft(
+  startInput: string,
+  endInput: string,
+  bagActiveDate: string,
+  nowMs = Date.now(),
+): {
+  ok: boolean;
+  startIso?: string;
+  endIso?: string;
+  fieldErrors: { start?: string; end?: string };
+} {
+  const fieldErrors: { start?: string; end?: string } = {};
+  const startMs = startInput ? Date.parse(`${startInput}:00+07:00`) : Number.NaN;
+  const endMs = endInput ? Date.parse(`${endInput}:00+07:00`) : Number.NaN;
+
+  if (!Number.isFinite(startMs)) {
+    fieldErrors.start = "Vui lòng chọn thời điểm bắt đầu nhận hợp lệ (Giờ Việt Nam · GMT+7).";
+  } else {
+    const todayVn = getVietnamDateKey(nowMs);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(bagActiveDate) && bagActiveDate < todayVn) {
+      fieldErrors.start = `Ngày nhận của túi (${formatVietnamDate(bagActiveDate)}) đã ở trong quá khứ theo giờ Việt Nam. Vui lòng tạo túi mới với ngày nhận hợp lệ.`;
+    } else if (startMs <= nowMs + MIN_PUBLISH_LEAD_MS) {
+      const earliestMs = nowMs + 46 * 60_000;
+      const earliestVnDate = getVietnamDateKey(earliestMs);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(bagActiveDate) && earliestVnDate !== bagActiveDate && bagActiveDate === todayVn) {
+        fieldErrors.start = `Không còn đủ tối thiểu 45 phút trước khi hết ngày ${formatVietnamDate(bagActiveDate)} (Giờ Việt Nam · GMT+7) để công bố lịch cho hôm nay.`;
+      } else {
+        const earliestStr = vietnamDateTime.format(new Date(earliestMs));
+        fieldErrors.start = `Giờ bắt đầu nhận phải sau thời điểm công bố hiện tại ít nhất 45 phút (sớm nhất từ ${earliestStr} giờ Việt Nam).`;
+      }
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(bagActiveDate)) {
+      const startVnDate = getVietnamDateKey(startMs);
+      if (startVnDate !== bagActiveDate) {
+        fieldErrors.start = `Ngày bắt đầu nhận (${formatVietnamDate(startVnDate)}) phải khớp với ngày nhận của túi (${formatVietnamDate(bagActiveDate)}).`;
+      }
+    }
+  }
+
+  if (!Number.isFinite(endMs)) {
+    fieldErrors.end = "Vui lòng chọn thời điểm kết thúc nhận hợp lệ (Giờ Việt Nam · GMT+7).";
+  } else if (Number.isFinite(startMs) && endMs <= startMs) {
+    fieldErrors.end = "Giờ kết thúc nhận phải sau giờ bắt đầu nhận (Giờ Việt Nam · GMT+7).";
+  }
+
+  if (fieldErrors.start || fieldErrors.end) {
+    return { ok: false, fieldErrors };
+  }
+  return {
+    ok: true,
+    startIso: new Date(startMs).toISOString(),
+    endIso: new Date(endMs).toISOString(),
+    fieldErrors: {},
+  };
+}
+
+export function bagCatalogVisibilityStatus(bag: Pick<Bag, "availability" | "publicationState">): {
+  visibleToCustomers: boolean;
+  label: string;
+  className: string;
+} {
+  if (bag.publicationState !== "ACTIVE") {
+    return {
+      visibleToCustomers: false,
+      label: "Ẩn trên Catalog khách (cửa hàng chưa ACTIVE)",
+      className: "border-amber-300 bg-amber-50 text-amber-900",
+    };
+  }
+  if (!bag.availability || bag.availability === "not_scheduled") {
+    return {
+      visibleToCustomers: false,
+      label: "Ẩn trên Catalog khách (chưa công bố lịch nhận)",
+      className: "border-stone-300 bg-stone-100 text-stone-700",
+    };
+  }
+  return {
+    visibleToCustomers: true,
+    label: "Đã lên lịch · Đủ điều kiện Catalog",
+    className: "border-[#FFD9C2] bg-[#FFF0E6] text-[#C3441B]",
+  };
 }
 
 const inputClass =
@@ -166,7 +300,7 @@ export function AdminInventory({
     SessionPublicationAuditEntry[]
   >([]);
   const [closeConfirmBagId, setCloseConfirmBagId] = useState<string | null>(null);
-  const [publishId, setPublishId] = useState<string>();
+  const [publishDraft, setPublishDraft] = useState<PublishScheduleDraftState | null>(null);
   const [editStoreId, setEditStoreId] = useState<string>();
   const [reload, setReload] = useState(0);
   const draftId = useRef<string | undefined>(undefined);
@@ -307,7 +441,7 @@ export function AdminInventory({
 
   function openStockAdjustment(bag: Bag, initialDelta: number) {
     setCloseConfirmBagId(null);
-    setPublishId(undefined);
+    setPublishDraft(null);
     setStockDraft({
       bagId: bag.id,
       delta: initialDelta,
@@ -435,31 +569,66 @@ export function AdminInventory({
     });
   }
 
+  function openPublishScheduleForm(bag: Bag) {
+    setStockDraft(null);
+    setCloseConfirmBagId(null);
+    if (publishDraft?.bagId === bag.id) {
+      setPublishDraft(null);
+      return;
+    }
+    const defaults = buildDefaultBagSchedule(bag.active_date);
+    setPublishDraft({
+      bagId: bag.id,
+      start: defaults.start,
+      end: defaults.end,
+      fieldErrors: {},
+    });
+  }
+
   function publish(event: FormEvent<HTMLFormElement>, bag: Bag) {
     event.preventDefault();
-    const time = new FormData(event.currentTarget);
+    const current = publishDraft;
+    if (!current || current.bagId !== bag.id) return;
+
+    const validation = validateBagScheduleDraft(current.start, current.end, bag.active_date);
+    if (!validation.ok || !validation.startIso || !validation.endIso) {
+      setPublishDraft({
+        ...current,
+        fieldErrors: validation.fieldErrors,
+      });
+      return;
+    }
+
+    const startIso = validation.startIso;
+    const endIso = validation.endIso;
     void operation(async () => {
-      const start = new Date(String(time.get("start")) + "+07:00");
-      const end = new Date(String(time.get("end")) + "+07:00");
-      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
-        setIsErrorMessage(true);
-        setMessage("Giờ nhận không hợp lệ. Giờ kết thúc phải sau giờ bắt đầu.");
-        return;
-      }
       const result = await publishAdminBag(bag.id, {
-        pickupStartsAt: start.toISOString(),
-        pickupEndsAt: end.toISOString(),
+        pickupStartsAt: startIso,
+        pickupEndsAt: endIso,
       });
       if (result.ok) {
         clearPublicCatalogCache();
-        setPublishId(undefined);
+        setPublishDraft(null);
         setIsErrorMessage(false);
-        setMessage("Đã công bố lịch nhận.");
+        const startText = vietnamDateTime.format(new Date(startIso));
+        const endText = vietnamDateTime.format(new Date(endIso));
+        setMessage(
+          `Đã công bố lịch nhận cho "${bag.title}" (${startText} – ${endText} giờ Việt Nam).`,
+        );
         refresh();
         onCatalogUpdated?.();
       } else {
+        const detailedError =
+          result.code === "BAD_REQUEST"
+            ? "Hệ thống từ chối lịch nhận (BAD_REQUEST). Hãy kiểm tra giờ bắt đầu phải sau thời điểm hiện tại ít nhất 45 phút và giờ kết thúc sau giờ bắt đầu (Giờ Việt Nam · GMT+7)."
+            : result.message;
+        setPublishDraft((prev) =>
+          prev && prev.bagId === bag.id
+            ? { ...prev, fieldErrors: { ...prev.fieldErrors, form: detailedError } }
+            : prev,
+        );
         setIsErrorMessage(true);
-        setMessage(result.message);
+        setMessage(detailedError);
       }
     });
   }
@@ -969,6 +1138,7 @@ export function AdminInventory({
                   "Cửa hàng không còn trong danh mục";
                 const badge = bagAvailabilityBadge(bag.availability, bag.stock);
                 const partnerBadge = publicationBadge(bag.publicationState);
+                const catalogVis = bagCatalogVisibilityStatus(bag);
                 const pendingRetry = pending[bag.id];
                 const isAdjustingThisBag = stockDraft?.bagId === bag.id;
                 const projectedStock = isAdjustingThisBag
@@ -996,6 +1166,11 @@ export function AdminInventory({
                             className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${partnerBadge.className}`}
                           >
                             {partnerBadge.shortLabel}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${catalogVis.className}`}
+                          >
+                            {catalogVis.label}
                           </span>
                         </div>
                         <p className="text-xs text-stone-600">
@@ -1074,11 +1249,7 @@ export function AdminInventory({
                             type="button"
                             className={primaryBtnClass}
                             disabled={busy}
-                            onClick={() => {
-                              setStockDraft(null);
-                              setCloseConfirmBagId(null);
-                              setPublishId(publishId === bag.id ? undefined : bag.id);
-                            }}
+                            onClick={() => openPublishScheduleForm(bag)}
                           >
                             <CalendarClock size={13} aria-hidden="true" />
                             <span>Công bố lịch nhận</span>
@@ -1114,7 +1285,7 @@ export function AdminInventory({
                           disabled={busy || bag.availability === "not_scheduled"}
                           onClick={() => {
                             setStockDraft(null);
-                            setPublishId(undefined);
+                            setPublishDraft(null);
                             setCloseConfirmBagId(closeConfirmBagId === bag.id ? null : bag.id);
                           }}
                           title="Kết thúc nhận đặt cho túi này trong ca hôm nay"
@@ -1261,37 +1432,93 @@ export function AdminInventory({
                     )}
 
                     {/* Inline Schedule Publish Form */}
-                    {publishId === bag.id && (
+                    {publishDraft?.bagId === bag.id && (
                       <form
+                        noValidate
                         onSubmit={(event) => publish(event, bag)}
-                        className="grid gap-3 rounded-xl border border-stone-200 bg-stone-50 p-4 text-xs sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-end"
+                        className="space-y-3 rounded-xl border border-[#FFD9C2] bg-[#FFF0E6]/60 p-4 text-xs"
                       >
-                        <label className="space-y-1 font-semibold text-stone-700">
-                          <span>Bắt đầu nhận tại quán (giờ Việt Nam)</span>
-                          <input
-                            required
-                            name="start"
-                            type="datetime-local"
-                            className={inputClass}
-                          />
-                        </label>
-                        <label className="space-y-1 font-semibold text-stone-700">
-                          <span>Kết thúc nhận tại quán (giờ Việt Nam)</span>
-                          <input required name="end" type="datetime-local" className={inputClass} />
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <button type="submit" className={primaryBtnClass} disabled={busy}>
-                            Lưu lịch
-                          </button>
-                          <button
-                            type="button"
-                            className={secondaryBtnClass}
-                            disabled={busy}
-                            onClick={() => setPublishId(undefined)}
-                          >
-                            Hủy
-                          </button>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[#182420]">
+                          <span className="font-bold">
+                            Công bố lịch nhận cho "{bag.title}" · Ngày{" "}
+                            {formatVietnamDate(bag.active_date) || bag.active_date}
+                          </span>
+                          <span className="text-[11px] font-medium text-[#54625E]">
+                            Giờ Việt Nam (GMT+7) · Bắt đầu phải sau hiện tại ít nhất 45 phút
+                          </span>
                         </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-start">
+                          <label className="space-y-1 font-semibold text-[#182420]">
+                            <span>Bắt đầu nhận tại quán (Giờ Việt Nam · GMT+7)</span>
+                            <input
+                              required
+                              name="start"
+                              type="datetime-local"
+                              min={`${bag.active_date}T00:00`}
+                              value={publishDraft.start}
+                              onChange={(e) =>
+                                setPublishDraft({
+                                  ...publishDraft,
+                                  start: e.target.value,
+                                  fieldErrors: { ...publishDraft.fieldErrors, start: undefined, form: undefined },
+                                })
+                              }
+                              aria-invalid={Boolean(publishDraft.fieldErrors.start)}
+                              className={inputClass}
+                            />
+                            {publishDraft.fieldErrors.start && (
+                              <p className="font-semibold text-red-700" role="alert">
+                                {publishDraft.fieldErrors.start}
+                              </p>
+                            )}
+                          </label>
+
+                          <label className="space-y-1 font-semibold text-[#182420]">
+                            <span>Kết thúc nhận tại quán (Giờ Việt Nam · GMT+7)</span>
+                            <input
+                              required
+                              name="end"
+                              type="datetime-local"
+                              min={publishDraft.start || `${bag.active_date}T00:00`}
+                              value={publishDraft.end}
+                              onChange={(e) =>
+                                setPublishDraft({
+                                  ...publishDraft,
+                                  end: e.target.value,
+                                  fieldErrors: { ...publishDraft.fieldErrors, end: undefined, form: undefined },
+                                })
+                              }
+                              aria-invalid={Boolean(publishDraft.fieldErrors.end)}
+                              className={inputClass}
+                            />
+                            {publishDraft.fieldErrors.end && (
+                              <p className="font-semibold text-red-700" role="alert">
+                                {publishDraft.fieldErrors.end}
+                              </p>
+                            )}
+                          </label>
+
+                          <div className="flex items-center gap-2 lg:pt-5">
+                            <button type="submit" className={primaryBtnClass} disabled={busy}>
+                              {busy ? "Đang lưu…" : "Lưu lịch"}
+                            </button>
+                            <button
+                              type="button"
+                              className={secondaryBtnClass}
+                              disabled={busy}
+                              onClick={() => setPublishDraft(null)}
+                            >
+                              Hủy
+                            </button>
+                          </div>
+                        </div>
+
+                        {publishDraft.fieldErrors.form && (
+                          <p className="font-semibold text-red-700" role="alert">
+                            {publishDraft.fieldErrors.form}
+                          </p>
+                        )}
                       </form>
                     )}
                   </article>

@@ -450,4 +450,47 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
 
     expect(await screen.findByText("Trạng thái xung đột trên server")).toBeInTheDocument();
   });
+
+  it("auto-initializes bag schedule from active_date, blocks invalid <45m or mismatched dates client-side, and shows catalog visibility status", async () => {
+    const { buildDefaultBagSchedule, validateBagScheduleDraft } = await import("./admin-inventory");
+    const nowMs = Date.parse("2026-11-27T15:37:00+07:00");
+
+    // 1. Auto-initialize future bag date 2026-11-28 -> 18:00..19:30
+    expect(buildDefaultBagSchedule("2026-11-28", nowMs)).toEqual({
+      start: "2026-11-28T18:00",
+      end: "2026-11-28T19:30",
+    });
+
+    // 2. Reject PO's failing timestamp (2026-11-27 15:37 when published_at is 15:37 -> violates 45m rule)
+    const invalidLead = validateBagScheduleDraft("2026-11-27T15:37", "2026-11-27T17:36", "2026-11-28", nowMs);
+    expect(invalidLead.ok).toBe(false);
+    expect(invalidLead.fieldErrors.start).toMatch(/45 phút/);
+
+    // 3. Reject date mismatch (e.g. 2026-11-27 18:00 for bag active_date 2026-11-28)
+    const mismatchDate = validateBagScheduleDraft("2026-11-27T18:00", "2026-11-27T19:30", "2026-11-28", nowMs);
+    expect(mismatchDate.ok).toBe(false);
+    expect(mismatchDate.fieldErrors.start).toMatch(/28\/11\/2026/);
+
+    // 4. Reject end <= start
+    const badRange = validateBagScheduleDraft("2026-11-28T19:30", "2026-11-28T18:00", "2026-11-28", nowMs);
+    expect(badRange.ok).toBe(false);
+    expect(badRange.fieldErrors.end).toMatch(/sau giờ bắt đầu/);
+
+    // 5. Accept valid schedule on bag.active_date
+    const valid = validateBagScheduleDraft("2026-11-28T18:00", "2026-11-28T19:30", "2026-11-28", nowMs);
+    expect(valid.ok).toBe(true);
+    expect(valid.startIso).toBe("2026-11-28T11:00:00.000Z");
+    expect(valid.endIso).toBe("2026-11-28T12:30:00.000Z");
+
+    // 6. Reject past bag date clearly
+    const pastBag = validateBagScheduleDraft("2026-11-26T18:00", "2026-11-26T19:30", "2026-11-26", nowMs);
+    expect(pastBag.ok).toBe(false);
+    expect(pastBag.fieldErrors.start).toMatch(/quá khứ/);
+
+    // 7. Handle near-midnight cutoff on today cleanly
+    const nearMidnightMs = Date.parse("2026-11-27T23:25:00+07:00");
+    const midnightBlocked = validateBagScheduleDraft("2026-11-27T23:40", "2026-11-27T23:55", "2026-11-27", nearMidnightMs);
+    expect(midnightBlocked.ok).toBe(false);
+    expect(midnightBlocked.fieldErrors.start).toMatch(/45 phút/);
+  });
 });

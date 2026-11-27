@@ -159,6 +159,7 @@ export async function handleApiRequest(
       customerEnabled && deps.environment["BFF_RESERVATIONS_ENABLED"] === "true";
     if (url.pathname.startsWith("/api/v2/catalog/")) {
       const kind = url.pathname.endsWith("/stores") ? "stores" : "bags";
+      // Public catalog discovery always uses schedule-aware projections; reservationsEnabled only gates booking endpoints.
       return jsonResponse(
         await getCatalog(
           kind,
@@ -166,7 +167,7 @@ export async function handleApiRequest(
           config,
           deps.transport,
           request.signal,
-          reservationsEnabled,
+          true,
         ),
       );
     }
