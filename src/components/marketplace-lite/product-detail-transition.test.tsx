@@ -47,6 +47,7 @@ import { ProductDetail } from "./product-detail";
 
 const bag1 = catalog[0]!;
 const bag2 = catalog[1]!;
+const OPEN_WINDOW_NOW_MS = new Date("2026-11-26T05:00:00Z").getTime(); // 12:00 ICT — before 17:45 ICT cutoff
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -85,11 +86,13 @@ function makeAuthoritativeBag(bag = bag1, overrides: Partial<CheckoutBag> = {}):
 describe("ProductDetail instant transition & authoritative reservation safety", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(Date, "now").mockReturnValue(OPEN_WINDOW_NOW_MS);
     transitionBridge.cleanup();
     vi.mocked(trackAnalyticsEvent).mockClear();
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     transitionBridge.cleanup();
   });
 
@@ -221,7 +224,7 @@ describe("ProductDetail instant transition & authoritative reservation safety", 
   });
 
   it("locks and evicts open cached detail view when tab refocus revalidation discovers deactivated partner", async () => {
-    const t0 = new Date("2026-11-26T05:00:00Z").getTime(); // 12:00 ICT (open reservation window)
+    const t0 = OPEN_WINDOW_NOW_MS;
     const nowSpy = vi.spyOn(Date, "now").mockReturnValue(t0);
 
     const fetchSpy = vi
