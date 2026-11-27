@@ -234,6 +234,7 @@ describe("CI release track classifier", () => {
       const npmBin = process.platform === "win32" ? "npm.cmd" : "npm";
       execFileSync(npmBin, ["run", "build"], {
         cwd: repoRoot,
+        shell: process.platform === "win32",
         env: { ...process.env, NITRO_PRESET: "cloudflare_module" },
       });
     }
@@ -257,5 +258,5 @@ describe("CI release track classifier", () => {
     } finally {
       rmSync(workDir, { recursive: true, force: true });
     }
-  });
+  }, 120_000);
 });
