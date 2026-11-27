@@ -33,18 +33,24 @@ jobs:
     permissions:
       contents: read
       checks: read
+      actions: read
     outputs:
       commit_sha: ${{ steps.validate_sha.outputs.commit_sha }}
       track: ${{ steps.classify.outputs.track }}
       rollback_version_id: ${{ steps.validate_rollback.outputs.rollback_version_id }}
     steps:
-      - name: Validate workflow inputs without shell interpolation
+      - name: Verify trusted workflow ref and validate inputs
         id: validate_sha
         env:
+          WORKFLOW_REF: ${{ github.ref }}
           INPUT_COMMIT_SHA: ${{ inputs.commit_sha }}
           INPUT_CONFIRM_TARGET: ${{ inputs.confirm_target }}
           INPUT_ROLLBACK_VERSION_ID: ${{ inputs.rollback_version_id }}
         run: |
+          if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
+            echo "::error::Deployment aborted. Controlled Staging Deploy must run from trusted ref refs/heads/main (got $WORKFLOW_REF)."
+            exit 1
+          fi
           if [ "$INPUT_CONFIRM_TARGET" != "vnvh-staging" ]; then
             echo "::error::Deployment aborted. confirm_target must equal 'vnvh-staging'."
             exit 1
@@ -91,7 +97,7 @@ jobs:
             exit 1
           fi
 
-      - name: Verify required VNVH CI checks passed on exact commit SHA
+      - name: Verify trusted VNVH CI workflow and required checks passed on exact commit SHA
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -101,32 +107,53 @@ jobs:
             const repo = process.env.REPO;
             const sha = process.env.TARGET_SHA;
             const token = process.env.GH_TOKEN;
-            const required = [
+            const headers = {
+              Authorization: `Bearer ${token}`,
+              Accept: "application/vnd.github+json",
+              "User-Agent": "vnvh-deploy-guard"
+            };
+            const requiredChecks = [
               "Classify Release Track",
               "Typecheck, Vitest & Cloudflare Build",
+              "Playwright Browser Regression (Isolated Fixtures)",
             ];
             (async () => {
-              const res = await fetch(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100`, {
-                headers: {
-                  Authorization: `Bearer ${token}`,
-                  Accept: "application/vnd.github+json",
-                  "User-Agent": "vnvh-deploy-guard"
-                }
-              });
-              if (!res.ok) {
-                console.error("Failed to query check-runs:", res.status);
+              const wfRes = await fetch(`https://api.github.com/repos/${repo}/actions/runs?head_sha=${sha}&status=completed&per_page=50`, { headers });
+              if (!wfRes.ok) {
+                console.error("Failed to query workflow runs:", wfRes.status);
                 process.exit(1);
               }
-              const data = await res.json();
-              const runs = data.check_runs || [];
-              for (const name of required) {
-                const match = runs.find((r) => r.name === name && r.status === "completed" && r.conclusion === "success");
+              const wfData = await wfRes.json();
+              const ciRun = (wfData.workflow_runs || []).find(
+                (w) => w.path === ".github/workflows/ci.yml" && w.head_sha === sha && w.conclusion === "success"
+              );
+              if (!ciRun) {
+                console.error(`Missing passing .github/workflows/ci.yml workflow run for exact SHA ${sha}`);
+                process.exit(1);
+              }
+
+              const chkRes = await fetch(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100`, { headers });
+              if (!chkRes.ok) {
+                console.error("Failed to query check-runs:", chkRes.status);
+                process.exit(1);
+              }
+              const chkData = await chkRes.json();
+              const runs = chkData.check_runs || [];
+              for (const name of requiredChecks) {
+                const match = runs.find(
+                  (r) =>
+                    r.name === name &&
+                    r.head_sha === sha &&
+                    r.app?.slug === "github-actions" &&
+                    r.status === "completed" &&
+                    r.conclusion === "success"
+                );
                 if (!match) {
-                  console.error(`Missing passing CI check run "${name}" for ${sha}`);
+                  console.error(`Missing passing GitHub Actions check "${name}" for ${sha}`);
                   process.exit(1);
                 }
               }
-              console.log(`All required CI checks passed for ${sha}`);
+              console.log(`Verified trusted CI workflow run ${ciRun.id} and all required checks for ${sha}`);
             })();
           '
 
@@ -185,7 +212,6 @@ jobs:
     name: Deploy Artifact to vnvh-staging
     needs: validate-and-build
     runs-on: ubuntu-latest
-    environment: staging
     permissions:
       contents: read
     steps:
@@ -200,7 +226,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           echo "### Pre-deploy Worker state (vnvh-staging)" >> "$GITHUB_STEP_SUMMARY"
-          npx --yes wrangler@4 deployments list --name vnvh-staging | tail -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
+          npx --yes wrangler@4.168.0 deployments list --name vnvh-staging | tail -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Validate and execute rollback
         if: ${{ needs.validate-and-build.outputs.rollback_version_id != '' }}
@@ -209,8 +235,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ROLLBACK_ID: ${{ needs.validate-and-build.outputs.rollback_version_id }}
         run: |
-          npx --yes wrangler@4 versions view "$ROLLBACK_ID" --name vnvh-staging >/dev/null
-          npx --yes wrangler@4 rollback "$ROLLBACK_ID" --name vnvh-staging --message "CI Staging rollback to $ROLLBACK_ID"
+          npx --yes wrangler@4.168.0 versions view "$ROLLBACK_ID" --name vnvh-staging >/dev/null
+          npx --yes wrangler@4.168.0 rollback "$ROLLBACK_ID" --name vnvh-staging --message "CI Staging rollback to $ROLLBACK_ID"
 
       - name: Download verified staging bundle artifact
         if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
@@ -218,6 +244,31 @@ jobs:
         with:
           name: vnvh-staging-bundle-${{ needs.validate-and-build.outputs.commit_sha }}
           path: .output/
+
+      - name: Validate Staging artifact target and operational flags before deploy
+        if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
+        run: |
+          test -f .output/server/index.mjs
+          test -d .output/public
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync(".output/server/wrangler.staging.ci.json", "utf8"));
+            const policy = JSON.parse(cfg.vars.BFF_TARGET_POLICY);
+            const checks = [
+              cfg.name === "vnvh-staging",
+              cfg.vars.BFF_APP_ENV === "staging",
+              cfg.vars.BFF_SUPABASE_PROJECT_REF === "hcwojuuunylyevedibsw",
+              cfg.vars.BFF_RESERVATIONS_ENABLED === "false",
+              cfg.vars.BFF_RESERVATION_EMAIL_ENABLED === "false",
+              !cfg.triggers,
+              Array.isArray(policy.productionProjectRefs) && policy.productionProjectRefs.includes("avyotdmwfxwqnjtplxuj"),
+            ];
+            if (!checks.every(Boolean)) {
+              console.error("Staging bundle config validation failed:", cfg.name, cfg.vars);
+              process.exit(1);
+            }
+            console.log("Verified vnvh-staging bundle target and safety flags.");
+          '
 
       - name: Deploy clean bundle to vnvh-staging
         if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
@@ -227,7 +278,7 @@ jobs:
           TARGET_SHA: ${{ needs.validate-and-build.outputs.commit_sha }}
           TRACK: ${{ needs.validate-and-build.outputs.track }}
         run: |
-          npx --yes wrangler@4 deploy \
+          npx --yes wrangler@4.168.0 deploy \
             --config .output/server/wrangler.staging.ci.json \
             --tag "$TARGET_SHA" \
             --message "Controlled CI Staging deploy ($TARGET_SHA, track=$TRACK)"
@@ -239,7 +290,7 @@ jobs:
           TARGET_SHA: ${{ needs.validate-and-build.outputs.commit_sha }}
         run: |
           echo "### Post-deploy Worker state (commit $TARGET_SHA)" >> "$GITHUB_STEP_SUMMARY"
-          npx --yes wrangler@4 deployments list --name vnvh-staging | tail -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
+          npx --yes wrangler@4.168.0 deployments list --name vnvh-staging | tail -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
           STATUS_CODE=$(curl -sS -o /dev/null -w "%{http_code}" https://staging.vuangonvuahoi.id.vn/)
           echo "- Cloudflare Access edge HTTP status: $STATUS_CODE (expected 302 redirect to Access login)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$STATUS_CODE" != "302" ]; then

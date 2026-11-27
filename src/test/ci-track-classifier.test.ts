@@ -108,6 +108,9 @@ describe("CI release track classifier", () => {
     expect(runLines.join("\n")).not.toMatch(/\$\{\{\s*inputs\./);
     expect(deployYaml).toMatch(/allow_protected_deploy/);
     expect(deployYaml).toMatch(/\^\[0-9a-f\]\{40\}\$/);
+    expect(deployYaml).toMatch(/wrangler@4\.168\.0/);
+    expect(deployYaml).toMatch(/Playwright Browser Regression \(Isolated Fixtures\)/);
+    expect(deployYaml).toMatch(/refs\/heads\/main/);
     expect(deployYaml).not.toMatch(/supabase\s+db\s+push|supabase\s+migration\s+up|psql\s+-f/i);
   });
 });

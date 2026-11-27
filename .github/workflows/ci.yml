@@ -26,7 +26,6 @@ jobs:
       track: ${{ steps.classify.outputs.track }}
       label: ${{ steps.classify.outputs.label }}
       frontend_fast_track: ${{ steps.classify.outputs.frontend_fast_track }}
-      run_e2e: ${{ steps.classify.outputs.run_e2e }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -84,7 +83,6 @@ jobs:
   e2e:
     name: Playwright Browser Regression (Isolated Fixtures)
     needs: classify
-    if: ${{ needs.classify.outputs.run_e2e == 'true' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
