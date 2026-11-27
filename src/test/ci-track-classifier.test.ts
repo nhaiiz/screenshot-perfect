@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { classifyFiles } from "../../scripts/ci/classify-changes.mjs";
+import { validateTarArchiveListings } from "../../scripts/ci/validate-bundle-archive.mjs";
 
 describe("CI release track classifier", () => {
   it("classifies customer UI and stylesheet changes as Frontend Fast Track", () => {
@@ -150,6 +151,109 @@ describe("CI release track classifier", () => {
       expect(existsSync(join(extractDir, "server", "index.mjs"))).toBe(true);
       expect(existsSync(join(extractDir, "server", "wrangler.staging.ci.json"))).toBe(true);
       expect(existsSync(join(extractDir, "public", "robots.txt"))).toBe(true);
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts real Nitro [...].mjs filenames and rejects traversal, absolute paths, and unsafe links", () => {
+    const validPaths = [
+      "./",
+      "./server/",
+      "./server/index.mjs",
+      "./server/wrangler.staging.ci.json",
+      "./server/_libs/@tanstack/react-router+[...].mjs",
+      "./server/_libs/@radix-ui/react-switch+[...].mjs",
+      "./public/",
+      "./public/assets/index.js",
+    ].join("\n");
+    const validVerbose = validPaths
+      .split("\n")
+      .map((p) => (p.endsWith("/") ? `drwxr-xr-x 0 0 0 Nov 27 20:00 ${p}` : `-rw-r--r-- 0 0 12 Nov 27 20:00 ${p}`))
+      .join("\n");
+
+    expect(validateTarArchiveListings(validPaths, validVerbose)).toEqual({
+      entryCount: 8,
+      hasServerEntry: true,
+      hasWranglerConfig: true,
+      hasPublicDir: true,
+    });
+
+    // Reject actual parent-directory traversal
+    expect(() =>
+      validateTarArchiveListings(
+        `${validPaths}\n../secret.txt`,
+        `${validVerbose}\n-rw-r--r-- 0 0 10 Nov 27 20:00 ../secret.txt`,
+      ),
+    ).toThrow(/traversal/i);
+
+    expect(() =>
+      validateTarArchiveListings(
+        `${validPaths}\nserver/../../secret.txt`,
+        `${validVerbose}\n-rw-r--r-- 0 0 10 Nov 27 20:00 server/../../secret.txt`,
+      ),
+    ).toThrow(/traversal/i);
+
+    // Reject absolute paths
+    expect(() =>
+      validateTarArchiveListings(
+        `${validPaths}\n/etc/passwd`,
+        `${validVerbose}\n-rw-r--r-- 0 0 10 Nov 27 20:00 /etc/passwd`,
+      ),
+    ).toThrow(/Absolute path/i);
+
+    // Reject symlinks and hardlinks
+    expect(() =>
+      validateTarArchiveListings(
+        `${validPaths}\n./server/link.mjs`,
+        `${validVerbose}\nlrwxrwxrwx 0 0 0 Nov 27 20:00 ./server/link.mjs -> /etc/passwd`,
+      ),
+    ).toThrow(/Unsafe archive entry type/i);
+
+    expect(() =>
+      validateTarArchiveListings(
+        `${validPaths}\n./server/hardlink.mjs`,
+        `${validVerbose}\nhrwxr-xr-x 0 0 0 Nov 27 20:00 ./server/hardlink.mjs link to ./server/index.mjs`,
+      ),
+    ).toThrow(/Unsafe archive entry type/i);
+
+    // Ensure deploy-staging.yml no longer uses naive grep -E '(^/|\.\.)'
+    const deployYaml = readFileSync(
+      resolve(__dirname, "../../.github/workflows/deploy-staging.yml"),
+      "utf8",
+    );
+    expect(deployYaml).not.toMatch(/grep\s+-E\s+['"]\(\^\/\|\\\.\\\.\)['"]/);
+    expect(deployYaml).toMatch(/tar -tvzf/);
+    expect(deployYaml).toMatch(/--no-same-owner --no-same-permissions/);
+  });
+
+  it("validates a real Cloudflare Nitro build archive containing [...].mjs chunks", () => {
+    const repoRoot = resolve(__dirname, "../..");
+    const outputDir = resolve(repoRoot, ".output");
+    if (!existsSync(resolve(outputDir, "server", "index.mjs"))) {
+      const npmBin = process.platform === "win32" ? "npm.cmd" : "npm";
+      execFileSync(npmBin, ["run", "build"], {
+        cwd: repoRoot,
+        env: { ...process.env, NITRO_PRESET: "cloudflare_module" },
+      });
+    }
+    if (!existsSync(resolve(outputDir, "server", "wrangler.staging.ci.json"))) {
+      execFileSync("node", ["scripts/ci/generate-staging-wrangler.mjs"], { cwd: repoRoot });
+    }
+    expect(existsSync(resolve(outputDir, "server", "index.mjs"))).toBe(true);
+
+    const workDir = mkdtempSync(join(tmpdir(), "vnvh-real-cf-archive-"));
+    try {
+      const archivePath = join(workDir, "real-bundle.tar.gz");
+      execFileSync("tar", ["-czf", archivePath, "-C", outputDir, "."]);
+      const pathsListing = execFileSync("tar", ["-tzf", archivePath], { encoding: "utf8" });
+      const verboseListing = execFileSync("tar", ["-tvzf", archivePath], { encoding: "utf8" });
+
+      expect(pathsListing).toMatch(/\[\.\.\.\]\.mjs/);
+      const result = validateTarArchiveListings(pathsListing, verboseListing);
+      expect(result.hasServerEntry).toBe(true);
+      expect(result.hasWranglerConfig).toBe(true);
+      expect(result.hasPublicDir).toBe(true);
     } finally {
       rmSync(workDir, { recursive: true, force: true });
     }
