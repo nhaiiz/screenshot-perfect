@@ -1,0 +1,23 @@
+# VNVH V10 | Bàn giao tích hợp chức năng MVP
+
+Nhánh `feat/mvp-functional-integration` tách từ bản Worker đã duyệt `ab68a17`. Nhánh giao diện `feat/v10-1-dinner-edition-refinement` của Antigravity ở `0a10741` lúc tách. Hai hướng phát triển có thể ghép qua các commit chức năng riêng. Giữ các biến thể thiết kế Antigravity khi ghép những file dùng chung.
+
+## Hợp đồng tích hợp
+
+- Danh mục và chi tiết dùng `GET /api/v2/catalog/bags` và `GET /api/v2/catalog/stores`. Tra đúng một sản phẩm/cửa hàng với `?id=<uuid>&limit=1`. Túi trả giá niêm yết, giá giữ túi, tồn và `store_id`. Khi Reservation bật, dùng `availability`, `reservationOpensAt`, `reservationClosesAt`, `pickupStartsAt`, `pickupEndsAt` và hiển thị theo `Asia/Ho_Chi_Minh`. Chỉ liệt kê trên màn hình khách các túi đã có lịch. Ảnh là ảnh đại diện theo danh mục. Giá trên vé lấy từ giao dịch đã commit. Khách thanh toán tại cửa hàng.
+- `POST /api/v2/reservations` dùng cookie phiên, `X-CSRF-Token`, `Idempotency-Key` và body `{ bagId, quantity }`. LocalStorage giữ nguyên payload và key theo CUSTOMER + UUID túi. Nếu mất phản hồi, tải lại và dùng nút tiếp tục yêu cầu đã lưu. API trả 201 cho lần tạo và 200 cho replay. Khi bộ nhớ trình duyệt bị chặn, UI dừng trước POST. Web Locks phối hợp ở trình duyệt hỗ trợ. PostgreSQL vẫn chịu trách nhiệm quota, tồn và chống áp dụng lại cùng key.
+- `/my-reservations` dùng `GET /api/v2/me/reservations` và `GET /api/v2/me/reservations/:id`. RPC lịch sử hiện trả tối đa 50 vé gần nhất. Link email `/my-reservations#reservation=<uuid>` dùng định danh vé, rồi xóa fragment khỏi thanh địa chỉ và giữ ý định trong tab tối đa 15 phút qua OTP. BFF/RLS xác nhận quyền sở hữu ở mỗi lần lấy vé. Vé đã hủy hoặc hết hạn hiển thị trạng thái và không hiển thị mã nhận hay QR.
+- ADMIN dùng bảng đơn, tra mã CBT, báo cáo pickup, xác nhận nhận, xác nhận tiền và lịch sử đối soát từ BFF hiện hữu. Màn hình tồn kho đọc lại danh mục sau khi chạy `POST /api/v2/admin/bags/:id/stock`. Ba hành động tạm dừng, mở lại và đóng dùng `POST /api/v2/admin/bags/:id/intake`. Tạo nháp và công bố lịch dùng API ADMIN đã có. Giữ `admin.operations`, CSRF và kiểm tra revision phía máy chủ. Mô-đun chỉ có dữ liệu giả được ẩn. Số tiền thực thu là doanh số cửa hàng. VNVH miễn phí và không thu hoa hồng.
+
+## EMAIL-02 và PostHog
+
+- SQL EMAIL-02 đã cài Staging theo bằng chứng được chấp nhận. Worker chỉ gọi dispatcher bằng lịch Cloudflare, sau khi có bản tích hợp hoạt động và có duyệt kích hoạt. Dùng `BFF_EMAIL_SUPABASE_SECRET_KEY`, `BFF_RESEND_API_KEY`, `BFF_RESERVATION_EMAIL_FROM` và `BFF_RESERVATION_EMAIL_ENABLED`. Hai khóa là binding server. Chọn sender trên `mail.vuangonvuahoi.id.vn` với quyền Sending của EMAIL-02. Giữ SMTP OTP hiện tại. Cấu hình mặc định của ứng viên chưa có lịch Cron và cờ email chưa bật.
+- Outbox chỉ có một job mỗi reservation. Dispatcher gửi sau commit, dùng cùng Resend idempotency key khi phản hồi mơ hồ. Kiểm tra trạng thái job và biên nhận Resend trước khi can thiệp vào job hết cửa sổ thử lại. Không đưa QR, PIN, OTP, dữ liệu hồ sơ hoặc token vào analytics hay log.
+- PostHog giữ consent, UTM, `$pageview`, `bag_view`, `reserve_click` và thêm đường phát hợp lệ cho `reservation_confirmed` sau phản hồi đã commit. Dedupe conversion theo vé trong cùng trình duyệt, kể cả reload. Đối chiếu số conversion có consent của lượt thử theo UTM/khung giờ với một reservation trong PostgreSQL. Khi thiếu consent hoặc trình duyệt chặn theo dõi, PostgreSQL vẫn là nguồn tổng số. Xác minh số đếm thực tế trong lượt E2E.
+
+## Bước nghiệm thu và bàn giao
+
+1. Duyệt bản Staging riêng với Worker `vnvh-staging`, origin `https://staging.vuangonvuahoi.id.vn` và Supabase ref `hcwojuuunylyevedibsw`. Giữ bí mật phiên, SMTP OTP và target policy. Xác minh sender và kết nối PostHog bằng kênh vận hành khi được phép.
+2. Chạy một lượt mobile: OTP → đúng túi/giá/lịch → tải lại sau phản hồi không rõ → đúng một reservation và một lần trừ tồn → một email → mở vé với tài khoản sở hữu → iPhone quét QR → báo cáo nhận → ADMIN đối soát qua UI. Đối chiếu PostgreSQL, kiểm tra tài khoản khác không mở được vé và xác nhận conversion theo consent. Khôi phục cờ khi bảo đảm quyền truy cập vé còn hiệu lực.
+3. Antigravity tiếp tục chỉnh bố cục và kiểu chữ của màn hình vé mở lại, kho ADMIN, trạng thái chờ và kiểm tra chuyển cảnh hai chiều trên điện thoại thật. Bản này giữ markup và chuyển cảnh chính, bổ sung nguồn dữ liệu và trạng thái chức năng.
+4. Trước Production, cần phê duyệt riêng cho Worker/project/secrets cô lập, HTTPS/origin, chính sách target, backup và restore thử trên đích cô lập, đường đóng intake khi còn vé, người vận hành phục hồi và cửa hàng pilot. Mã hiện tại chỉ chấp nhận development/Staging.

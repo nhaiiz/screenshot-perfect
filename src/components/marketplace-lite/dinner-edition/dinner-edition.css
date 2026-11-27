@@ -1,0 +1,1839 @@
+/* ==========================================================================
+   VỪA NGON VỪA HỜI — THE DINNER EDITION (FRESH & WARM GEN Z MINIMALISM)
+   Pure White Canvas #FFFFFF | Secondary #F7F8F7 | Tangerine Orange #E55A2B / #C3441B
+   Charcoal Ink #182420 | Golden Honey #F2A93B | Success Green #287A4D / #E8F3EC
+   ========================================================================== */
+
+:root {
+  --cbt-canvas: #ffffff;
+  --cbt-surface: #f7f8f7;
+  --cbt-forest: #182420;
+  --cbt-forest-dark: #111a17;
+  --cbt-forest-flap-bg: #23302b;
+  --cbt-cream: #ffffff;
+  --cbt-cream-card: #23302b;
+  --cbt-cream-shaded: #1c2723;
+  --cbt-coral: #e55a2b;
+  --cbt-coral-dark: #c3441b;
+  --cbt-peach-orange: #ff884d;
+  --cbt-peach-soft: #fff0e6;
+  --cbt-honey-cream: #fff6e3;
+  --cbt-honey-gold: #f2a93b;
+  --cbt-success: #287a4d;
+  --cbt-success-surface: #e8f3ec;
+  --cbt-border: #e8e8e8;
+  --cbt-border-strong: #d4d8d6;
+  --cbt-shadow-arch: 0 18px 42px -18px rgba(24, 36, 32, 0.14);
+  --cbt-shadow-flap: 0 4px 12px rgba(0, 0, 0, 0.28);
+  --cbt-shadow-btn: 0 4px 14px rgba(195, 68, 27, 0.24);
+  --cbt-ink: #182420;
+  --cbt-warm-ink: #54625e;
+  --cbt-neutral-gray: #54625e;
+
+  --cbt-flap-h: 54px;
+  --cbt-flap-w: 42px;
+  --cbt-flap-fs: 1.65rem;
+}
+
+.v6-unified-page-root {
+  min-height: 100vh;
+  background-color: #ffffff;
+  color: #182420;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+  padding: 0;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.v6-unified-page-root.cbt-dinner-edition-embedded {
+  min-height: auto;
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+  border-top: none;
+  scroll-margin-top: 72px;
+}
+
+.cbt-embedded-flow {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: #ffffff;
+}
+
+.cbt-embedded-gallery-wrap {
+  width: 100%;
+  max-width: 1288px;
+  margin: 0 auto;
+  padding: 3.5rem 1.5rem 2.75rem;
+  box-sizing: border-box;
+}
+
+.v6-unified-main.cbt-embedded-kitchen-wrap {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 4.25rem 1.5rem 4.75rem;
+  background: #f7f8f7;
+  border-top: 1px solid #e8e8e8;
+  box-sizing: border-box;
+}
+
+.cbt-embedded-kitchen-wrap .v6-kitchen-section {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding-top: 0;
+  border-top: none;
+}
+
+/* Header on standalone /v10 */
+.v6-unified-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.v6-header-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  height: 4rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.v6-nav-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #54625e;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.v6-nav-back-link:hover {
+  color: #c3441b;
+}
+
+.v6-brand-logo {
+  font-family: var(--font-display, "Bricolage Grotesque", "Be Vietnam Pro", sans-serif);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  color: #182420;
+  text-decoration: none;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.v6-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* ==========================================================================
+   SIGNATURE EXPERIENCE 01: INTERACTIVE BRIGHT FLIP CLOCK & STORE SCHEDULE CARD
+   Light ceramic flip tiles (#FFFFFF / #FFF5EE, #C3441B digits), Tangerine accents,
+   2-column outer card matching approved Gen Z layout
+   ========================================================================== */
+.cbt-flip-clock-bar.is-variant-forest {
+  position: relative;
+  width: min(calc(100% - 3rem), 1240px);
+  margin: 0 auto 4rem;
+  background: transparent;
+  color: #182420;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.cbt-next-dinner-card {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  border-radius: 28px;
+  padding: 2.25rem 2.5rem;
+  box-shadow: 0 6px 24px -10px rgba(24, 36, 32, 0.06);
+  box-sizing: border-box;
+}
+
+.cbt-next-dinner-container {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.cbt-next-dinner-main {
+  display: flex;
+  flex-direction: column;
+}
+
+.cbt-next-dinner-meta-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #54625e;
+  margin-bottom: 0.9rem;
+}
+
+.cbt-clock-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.cbt-clock-pulse-dot.is-live {
+  background: #287a4d;
+  animation: cbtPulse 2.4s infinite ease-in-out;
+}
+
+.cbt-clock-pulse-dot.is-upcoming {
+  background: #e55a2b;
+  animation: cbtPulse 2.4s infinite ease-in-out;
+}
+
+.cbt-clock-pulse-dot.is-standby {
+  background: #9ca7a3;
+}
+
+@keyframes cbtPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.cbt-next-dinner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #fff0e6;
+  color: #c3441b;
+  border: 1px solid #ffd9c2;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+.cbt-next-dinner-timezone {
+  color: #54625e;
+  border-left: 1px solid #d4d8d6;
+  padding-left: 0.65rem;
+  font-weight: 500;
+}
+
+.cbt-next-dinner-headline {
+  font-family: var(--font-display, "Bricolage Grotesque", "Be Vietnam Pro", sans-serif);
+  font-size: clamp(1.75rem, 2.55vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+  color: #182420;
+  margin: 0 0 0.7rem;
+}
+
+.cbt-headline-accent-time {
+  color: #e55a2b;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cbt-next-dinner-subhead {
+  font-size: 0.9375rem;
+  line-height: 1.58;
+  color: #54625e;
+  font-weight: 500;
+  margin: 0 0 1.4rem;
+  max-width: 48ch;
+}
+
+.cbt-next-dinner-clock-block {
+  margin-bottom: 1.45rem;
+}
+
+.cbt-clock-instrument-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.15rem;
+  width: 100%;
+  background: #f7f8f7;
+  border: 1px solid #e8e8e8;
+  border-radius: 20px;
+  padding: 1.1rem 1.25rem;
+  box-sizing: border-box;
+}
+
+.cbt-split-flap-display {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.38rem;
+  flex-shrink: 0;
+}
+
+.cbt-flap-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cbt-flap-unit-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #54625e;
+}
+
+.cbt-flap-group {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Tactile Ceramic White & Warm Peach Split-Flap Tiles (#C3441B Tangerine Ink) */
+.cbt-flip-card {
+  position: relative;
+  width: var(--cbt-flap-w);
+  height: var(--cbt-flap-h);
+  perspective: 450px;
+  background: #ffffff;
+  border: 1.5px solid #ffd9c2;
+  border-radius: 12px;
+  box-shadow: 0 6px 14px -6px rgba(229, 90, 43, 0.18), inset 0 1px 0 #ffffff;
+  color: #c3441b;
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+  font-size: var(--cbt-flap-fs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  user-select: none;
+}
+
+.cbt-flip-half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 50%;
+  overflow: hidden;
+}
+
+.cbt-flip-top-back,
+.cbt-flip-top-front {
+  top: 0;
+  background: #ffffff;
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+  transform-origin: bottom center;
+}
+
+.cbt-flip-bottom-back,
+.cbt-flip-bottom-front {
+  top: 50%;
+  background: #fff5ee;
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+  transform-origin: top center;
+}
+
+.cbt-flip-top-back .cbt-digit-glyph,
+.cbt-flip-top-front .cbt-digit-glyph {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--cbt-flap-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.cbt-flip-bottom-back .cbt-digit-glyph,
+.cbt-flip-bottom-front .cbt-digit-glyph {
+  position: absolute;
+  top: calc(-1 * var(--cbt-flap-h) / 2);
+  left: 0;
+  width: 100%;
+  height: var(--cbt-flap-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.cbt-flip-split-line {
+  position: absolute;
+  top: calc(50% - 0.5px);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(229, 90, 43, 0.2);
+  z-index: 10;
+  pointer-events: none;
+}
+
+.cbt-flip-hinge-left,
+.cbt-flip-hinge-right {
+  position: absolute;
+  top: calc(50% - 4px);
+  width: 3px;
+  height: 8px;
+  background: #f2a93b;
+  border-radius: 1px;
+  z-index: 11;
+  pointer-events: none;
+}
+
+.cbt-flip-hinge-left { left: 2px; }
+.cbt-flip-hinge-right { right: 2px; }
+
+.cbt-flip-card.is-flipping .cbt-flip-top-front {
+  animation: cbtFlipTop 0.22s cubic-bezier(0.37, 0, 0.63, 1) forwards;
+  backface-visibility: hidden;
+  z-index: 5;
+}
+
+.cbt-flip-card.is-flipping .cbt-flip-bottom-front {
+  animation: cbtFlipBottom 0.22s cubic-bezier(0.37, 0, 0.63, 1) 0.2s forwards;
+  transform: rotateX(90deg);
+  backface-visibility: hidden;
+  z-index: 6;
+}
+
+@keyframes cbtFlipTop {
+  0% { transform: rotateX(0deg); }
+  100% { transform: rotateX(-90deg); }
+}
+
+@keyframes cbtFlipBottom {
+  0% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0deg); }
+}
+
+.cbt-flap-separator {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.45rem;
+  height: var(--cbt-flap-h);
+  padding: 0 0.1rem;
+}
+
+@keyframes cbtBreathingDot {
+  0%, 100% { opacity: 0.45; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+.cbt-colon-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e55a2b;
+  display: block;
+  transform-origin: center center;
+  animation: cbtBreathingDot 2.8s ease-in-out infinite;
+}
+
+.cbt-colon-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.cbt-clock-tray-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 0.2rem 0;
+  background: #d4d8d6;
+  flex-shrink: 0;
+}
+
+.cbt-clock-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.cbt-clock-store-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #182420;
+  line-height: 1.3;
+}
+
+.cbt-clock-shift-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  font-size: 11px;
+  font-weight: 700;
+  color: #182420;
+}
+
+.cbt-clock-caption-window {
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #c3441b;
+  line-height: 1.35;
+}
+
+.cbt-clock-caption-detail {
+  font-size: 0.75rem;
+  color: #54625e;
+  line-height: 1.4;
+}
+
+.cbt-next-dinner-cta-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.cbt-next-dinner-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  background: #c3441b;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  padding: 0.75rem 1.35rem;
+  border-radius: 16px;
+  text-decoration: none;
+  box-shadow: 0 6px 16px -6px rgba(195, 68, 27, 0.35);
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.cbt-next-dinner-btn-primary:hover {
+  background: #a63612;
+  transform: translateY(-1px);
+}
+
+.cbt-next-dinner-link-catalog {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0.75rem 1.25rem;
+  border-radius: 16px;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #c3441b;
+  text-decoration: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.cbt-next-dinner-link-catalog:hover {
+  background: #ffe3d1;
+  border-color: #ff884d;
+  color: #a63612;
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+/* Right Directory Tray (#F7F8F7) + Selectable White Partner Rows */
+.cbt-editorial-directory {
+  background: #f7f8f7;
+  border: 1px solid #e8e8e8;
+  border-radius: 24px;
+  padding: 1.25rem;
+  box-sizing: border-box;
+}
+
+.cbt-directory-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0 0.25rem 0.85rem;
+}
+
+.cbt-directory-title {
+  font-family: var(--font-display, "Bricolage Grotesque", "Be Vietnam Pro", sans-serif);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #182420;
+  margin: 0;
+}
+
+.cbt-directory-meta {
+  display: inline-flex;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  color: #182420;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.cbt-directory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cbt-directory-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.8rem 0.9rem;
+  background: #ffffff;
+  border: 1.5px solid #e8e8e8;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px -2px rgba(24, 36, 32, 0.05);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.cbt-directory-row-wrap:hover {
+  border-color: #d4d8d6;
+  transform: translateY(-1px);
+}
+
+.cbt-directory-row-wrap[data-active="true"] {
+  border-color: #e55a2b;
+  box-shadow: 0 10px 24px -10px rgba(229, 90, 43, 0.24), 0 0 0 3px rgba(229, 90, 43, 0.14);
+  transform: translateY(-1px);
+}
+
+.cbt-directory-row-btn {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.cbt-directory-col-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: #fff6e3;
+  border: 1px solid #f3d8a0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #7c4a05;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cbt-dir-time-icon {
+  color: #c3441b;
+  flex-shrink: 0;
+}
+
+.cbt-directory-col-store {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.cbt-dir-store-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.cbt-dir-store-name {
+  font-weight: 700;
+  font-size: 0.875rem;
+  color: #182420;
+  line-height: 1.25;
+}
+
+.cbt-dir-shift-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #f7f8f7;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #54625e;
+  white-space: nowrap;
+}
+
+.cbt-dir-district {
+  font-size: 0.74rem;
+  color: #54625e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cbt-directory-col-status {
+  display: flex;
+  align-items: center;
+}
+
+.cbt-dir-status-text {
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cbt-dir-status-text.is-active {
+  background: #e8f3ec;
+  border: 1px solid #cce3d4;
+  color: #287a4d;
+}
+
+.cbt-dir-status-text.is-upcoming,
+.cbt-dir-status-text.is-urgent {
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  color: #c3441b;
+}
+
+.cbt-dir-status-text.is-ended-subtle {
+  background: #f7f8f7;
+  border: 1px solid #e8e8e8;
+  color: #54625e;
+  font-weight: 600;
+}
+
+.cbt-status-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #287a4d;
+  display: inline-block;
+}
+
+.cbt-status-pulse-dot.is-urgent-dot {
+  background: #e55a2b;
+}
+
+.cbt-dir-row-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  color: #54625e;
+  background: transparent;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.cbt-directory-row-wrap[data-active="true"] .cbt-dir-row-link {
+  background: #fff0e6;
+  color: #c3441b;
+}
+
+.cbt-dir-row-link:hover {
+  background: #fff0e6;
+  color: #c3441b;
+  transform: translate(1px, -1px);
+}
+
+.cbt-directory-footer-area {
+  margin-top: 0.95rem;
+  padding-top: 0.9rem;
+  border-top: 1px dashed #d4d8d6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.cbt-directory-footer-note {
+  font-size: 0.76rem;
+  color: #54625e;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 310px;
+  line-height: 1.45;
+}
+
+.cbt-note-icon {
+  color: #e55a2b;
+  font-size: 0.78rem;
+}
+
+.cbt-reminder-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #d4d8d6;
+  color: #182420;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.cbt-reminder-cta-btn:hover {
+  background: #fff0e6;
+  border-color: #ff884d;
+  color: #c3441b;
+}
+
+.cbt-reminder-bell-icon {
+  color: #e55a2b;
+}
+
+/* Reminder Modal */
+.cbt-reminder-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background-color: rgba(24, 36, 32, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.cbt-reminder-modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  border-radius: 20px;
+  padding: 1.5rem;
+  box-shadow: 0 20px 48px -12px rgba(24, 36, 32, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cbt-reminder-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cbt-reminder-modal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #c3441b;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  padding: 0.25rem 0.6rem;
+  border-radius: 8px;
+}
+
+.cbt-reminder-modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: transparent;
+  border: none;
+  color: #54625e;
+  cursor: pointer;
+}
+
+.cbt-reminder-modal-close:hover {
+  background: #f7f8f7;
+  color: #182420;
+}
+
+.cbt-reminder-modal-title {
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #182420;
+  margin: 0;
+}
+
+.cbt-reminder-modal-desc {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: #54625e;
+  margin: 0;
+}
+
+.cbt-reminder-modal-info-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 12px;
+  background: #fff6e3;
+  border: 1px solid #f3d8a0;
+  font-size: 0.8125rem;
+  color: #182420;
+}
+
+.cbt-reminder-info-icon {
+  color: #c3441b;
+}
+
+.cbt-reminder-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cbt-reminder-modal-btn-dismiss {
+  padding: 0.6rem 1.35rem;
+  border-radius: 12px;
+  background: #c3441b;
+  color: #ffffff;
+  border: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cbt-reminder-modal-btn-dismiss:hover {
+  background: #a63612;
+}
+
+/* ==========================================================================
+   SIGNATURE EXPERIENCE 02: THE DINNER GALLERY (Clean 20px Shared Geometry)
+   ========================================================================== */
+.v6-unified-main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.cbt-dinner-gallery-root {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+.cbt-gallery-two-zone-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2.25rem;
+  align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .cbt-gallery-two-zone-grid {
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 3.5rem;
+  }
+}
+
+.cbt-gallery-left-visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cbt-visual-backdrop,
+.cbt-visual-glow {
+  display: none;
+}
+
+.cbt-gallery-photo-card {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 520px;
+}
+
+.cbt-gallery-photo-inner {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #e8e8e8;
+  box-shadow: var(--cbt-shadow-arch);
+  background: #f7f8f7;
+}
+
+.cbt-gallery-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.55s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.cbt-gallery-photo-card:hover .cbt-gallery-hero-img {
+  transform: scale(1.02);
+}
+
+.cbt-gallery-cycle-nav {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.85rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.cbt-gallery-photo-card:hover .cbt-gallery-cycle-nav {
+  opacity: 1;
+}
+
+.cbt-cycle-btn {
+  pointer-events: auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #182420;
+  border: 1px solid #e8e8e8;
+  font-size: 1.35rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(24, 36, 32, 0.14);
+  transition: all 0.15s ease;
+}
+
+.cbt-cycle-btn:hover {
+  background: #c3441b;
+  color: #ffffff;
+  border-color: #c3441b;
+}
+
+.cbt-gallery-right-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  text-align: left;
+}
+
+.cbt-info-merchant-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #c3441b;
+}
+
+.cbt-merchant-name {
+  color: #182420;
+  font-weight: 700;
+}
+
+.cbt-merchant-sep {
+  color: #d4d8d6;
+}
+
+.cbt-merchant-district {
+  color: #c3441b;
+}
+
+.cbt-info-dish-title {
+  font-family: var(--font-display, "Bricolage Grotesque", "Be Vietnam Pro", sans-serif);
+  font-size: clamp(1.85rem, 3.2vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.14;
+  color: #182420;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
+.cbt-info-dish-desc {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #54625e;
+  margin: 0;
+}
+
+.cbt-gallery-price-block {
+  padding: 0.15rem 0;
+}
+
+.cbt-price-main-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.cbt-price-val {
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #e55a2b;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.cbt-original-price {
+  font-size: 1.05rem;
+  color: #7c8783;
+  text-decoration: line-through;
+  font-variant-numeric: tabular-nums;
+}
+
+.cbt-savings-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #c3441b;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+}
+
+.cbt-gallery-logistics-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  background: #f7f8f7;
+  border: 1px solid #e8e8e8;
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+}
+
+.cbt-logistics-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cbt-logistics-label {
+  color: #54625e;
+}
+
+.cbt-pickup-time {
+  font-weight: 700;
+  color: #182420;
+  font-variant-numeric: tabular-nums;
+}
+
+.cbt-status-chip {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+}
+
+.cbt-status-chip.status-open {
+  background: #e8f3ec;
+  color: #287a4d;
+}
+
+.cbt-status-chip.status-waiting {
+  background: #fff6e3;
+  color: #7c4a05;
+}
+
+.cbt-logistics-sep {
+  color: #d4d8d6;
+}
+
+.cbt-cta-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.cbt-primary-explore-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.9rem 1.5rem;
+  background: #c3441b;
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--cbt-shadow-btn);
+  transition: background-color 0.16s ease, transform 0.16s ease;
+  text-decoration: none;
+}
+
+.cbt-primary-explore-btn:hover {
+  background: #a63612;
+  transform: translateY(-1px);
+}
+
+.cbt-cta-reassurance {
+  font-size: 0.8125rem;
+  color: #54625e;
+  text-align: center;
+  margin: 0;
+}
+
+/* Filmstrip Carousel */
+.cbt-filmstrip-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #e8e8e8;
+}
+
+.cbt-filmstrip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.cbt-filmstrip-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.cbt-filmstrip-kicker { color: #c3441b; }
+.cbt-filmstrip-sep { color: #d4d8d6; }
+.cbt-filmstrip-count { color: #54625e; }
+
+.cbt-filmstrip-track {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.9rem;
+}
+
+.cbt-filmstrip-item {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  border-radius: 16px;
+  padding: 0.65rem;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.cbt-filmstrip-item:hover {
+  border-color: #ff884d;
+  transform: translateY(-2px);
+}
+
+.cbt-filmstrip-item.is-selected {
+  background: #fff0e6;
+  border: 1.5px solid #e55a2b;
+}
+
+.cbt-filmstrip-item.is-muted-availability {
+  opacity: 0.72;
+}
+
+.cbt-thumb-frame {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #f7f8f7;
+}
+
+.cbt-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cbt-thumb-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #c3441b;
+  color: #ffffff;
+  font-size: 0.625rem;
+  text-align: center;
+  padding: 0.15rem 0;
+  font-weight: 700;
+}
+
+.cbt-thumb-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.cbt-thumb-title {
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #182420;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cbt-thumb-store {
+  font-size: 0.75rem;
+  color: #54625e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cbt-thumb-price-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.cbt-thumb-price {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #e55a2b;
+  font-variant-numeric: tabular-nums;
+}
+
+.cbt-thumb-stock {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #287a4d;
+}
+
+/* Roulette button */
+.dinner-roulette-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.dinner-roulette-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #fff0e6;
+  color: #c3441b;
+  border: 1px solid #ffd9c2;
+  border-radius: 12px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.dinner-roulette-button:hover:not(:disabled) {
+  background: #c3441b;
+  color: #ffffff;
+  border-color: #c3441b;
+}
+
+.dinner-roulette-button.is-rolling { opacity: 0.75; }
+.dinner-roulette-symbol { color: #e55a2b; }
+.dinner-roulette-button:hover:not(:disabled) .dinner-roulette-symbol { color: #ffffff; }
+.dinner-roulette-announcement { font-size: 0.75rem; color: #54625e; font-weight: 500; }
+
+/* ==========================================================================
+   BEHIND THE DINNER — BALANCED 3-COLUMN PARTNER GRID ON #F7F8F7
+   ========================================================================== */
+.v6-kitchen-section {
+  margin-top: 2rem;
+}
+
+.v6-kitchen-split-container {
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+}
+
+.v6-kitchen-editorial-aside {
+  position: static;
+}
+
+.v6-kitchen-sticky-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  max-width: 720px;
+}
+
+.v6-kitchen-eyebrow {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+  color: #c3441b;
+}
+
+.v6-kitchen-display-title {
+  font-family: var(--font-display, "Bricolage Grotesque", "Be Vietnam Pro", sans-serif);
+  font-size: clamp(1.75rem, 2.8vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #182420;
+  margin: 0.45rem 0 0;
+}
+
+.v6-kitchen-champagne-sep {
+  width: 44px;
+  height: 3px;
+  background: #e55a2b;
+  margin: 0.9rem 0;
+  border-radius: 99px;
+}
+
+.v6-kitchen-narrative-lead {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: #54625e;
+  margin: 0 0 1rem 0;
+}
+
+.v6-kitchen-roster-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.85rem;
+  background: #e8f3ec;
+  border: 1px solid #cce3d4;
+  border-radius: 999px;
+}
+
+.v6-kitchen-roster-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #287a4d;
+}
+
+.v6-kitchen-roster-count {
+  font-weight: 700;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: #287a4d;
+}
+
+.v6-kitchen-roster-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #287a4d;
+}
+
+.v6-kitchen-editorial-directory {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.35rem;
+}
+
+.v6-kitchen-entry {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  border-radius: 20px;
+  padding: 1.35rem 1.4rem;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.v6-kitchen-entry:hover {
+  border-color: #ff884d;
+  transform: translateY(-2px);
+}
+
+.v6-kitchen-entry-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #e8e8e8;
+  margin-bottom: 0.85rem;
+}
+
+.v6-kitchen-district {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #54625e;
+}
+
+.v6-kitchen-pickup-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #7c4a05;
+  background: #fff6e3;
+  border: 1px solid #f3d8a0;
+  padding: 0.22rem 0.6rem;
+  border-radius: 8px;
+}
+
+.v6-kitchen-name-group {
+  margin-bottom: 0.5rem;
+}
+
+.v6-kitchen-store-name {
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #182420;
+  margin: 0 0 0.2rem 0;
+  line-height: 1.25;
+}
+
+.v6-kitchen-category {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #c3441b;
+}
+
+.v6-kitchen-note {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: #54625e;
+  margin: 0;
+  flex: 1 1 auto;
+}
+
+.v6-kitchen-signature-box {
+  margin-top: 1rem;
+  padding: 0.65rem 0.85rem;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  border-radius: 12px;
+}
+
+.v6-kitchen-signature-label {
+  display: block;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  color: #c3441b;
+  margin-bottom: 0.15rem;
+}
+
+.v6-kitchen-signature-text {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #182420;
+  font-weight: 600;
+  margin: 0;
+}
+
+.v6-kitchen-cta-link {
+  margin-top: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #c3441b;
+  text-decoration: none;
+  align-self: flex-start;
+  transition: color 0.16s ease, transform 0.16s ease;
+}
+
+.v6-kitchen-cta-link:hover {
+  color: #a63612;
+  transform: translateX(2px);
+}
+
+.v6-kitchen-status-panel {
+  border: 1px solid #e8e8e8;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 1.75rem;
+  color: #182420;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.v6-kitchen-status-title {
+  margin: 0;
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.v6-kitchen-status-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #54625e;
+}
+
+.v6-kitchen-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.55rem 1.2rem;
+  border-radius: 12px;
+  border: none;
+  background: #c3441b;
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.v6-kitchen-retry-btn:hover { background: #a63612; }
+
+/* Standalone /v10 Footer */
+.v6-unified-footer {
+  border-top: 1px solid #e8e8e8;
+  background: #f7f8f7;
+  padding: 2.5rem 1.5rem;
+}
+
+.v6-footer-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.v6-footer-col-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 480px;
+}
+
+.v6-footer-brand-title {
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 1rem;
+  font-weight: 700;
+  color: #182420;
+}
+
+.v6-footer-statement {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: #54625e;
+  margin: 0;
+}
+
+.v6-footer-col-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.v6-footer-catalog-link {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #c3441b;
+  text-decoration: none;
+}
+
+.v6-footer-catalog-link:hover { text-decoration: underline; }
+.v6-footer-copyright { font-size: 0.75rem; color: #54625e; }
+
+/* Responsive adjustments (320px, 390px, 430px, 768px, 1024px) */
+@media (max-width: 1024px) {
+  .cbt-next-dinner-container {
+    grid-template-columns: 1fr;
+    gap: 1.85rem;
+  }
+
+  .cbt-clock-instrument-wrap {
+    flex-wrap: wrap;
+  }
+
+  .v6-kitchen-editorial-directory {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .cbt-flip-clock-bar.is-variant-forest {
+    width: calc(100% - 1.5rem);
+    margin: 0 auto 3rem;
+  }
+
+  .cbt-next-dinner-card {
+    padding: 1.5rem 1.25rem;
+    border-radius: 22px;
+  }
+
+  .v6-footer-col-right { align-items: flex-start; }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --cbt-flap-h: 48px;
+    --cbt-flap-w: 36px;
+    --cbt-flap-fs: 1.45rem;
+  }
+
+  .cbt-embedded-gallery-wrap { padding: 1.75rem 1rem 2.25rem; }
+  .v6-unified-main.cbt-embedded-kitchen-wrap { padding: 2.75rem 1rem 3.25rem; }
+
+  .cbt-clock-instrument-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1rem;
+    gap: 0.85rem;
+  }
+
+  .cbt-clock-tray-divider {
+    width: 100%;
+    height: 1px;
+    margin: 0;
+  }
+
+  .cbt-next-dinner-cta-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .v6-kitchen-editorial-directory {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .cbt-directory-row-btn {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    gap: 0.4rem;
+  }
+
+  .cbt-directory-col-time { justify-self: start; }
+  .cbt-directory-col-status { justify-self: start; }
+
+  .cbt-directory-footer-area {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .cbt-reminder-cta-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 42px;
+  }
+
+  .cbt-filmstrip-track {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 360px) {
+  :root {
+    --cbt-flap-h: 42px;
+    --cbt-flap-w: 31px;
+    --cbt-flap-fs: 1.25rem;
+  }
+
+  .cbt-flip-clock-bar.is-variant-forest {
+    width: calc(100% - 1rem);
+  }
+
+  .cbt-next-dinner-card {
+    padding: 1.15rem 0.9rem;
+    border-radius: 18px;
+  }
+
+  .cbt-info-dish-title { font-size: 1.5rem; }
+  .cbt-price-val { font-size: 1.65rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cbt-flip-card.is-flipping .cbt-flip-top-front,
+  .cbt-flip-card.is-flipping .cbt-flip-bottom-front,
+  .cbt-clock-pulse-dot.is-live,
+  .cbt-colon-dot {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .cbt-colon-dot { opacity: 0.9 !important; }
+}

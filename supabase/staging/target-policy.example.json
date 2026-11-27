@@ -1,0 +1,10 @@
+{
+  "productionProjectRefs": ["REPLACE_WITH_REVIEWED_PRODUCTION_PROJECT_REF"],
+  "approvedTargets": [
+    {
+      "environment": "staging",
+      "origin": "https://YOUR_STAGING_PROJECT_REF.supabase.co",
+      "projectRef": "YOUR_STAGING_PROJECT_REF"
+    }
+  ]
+}

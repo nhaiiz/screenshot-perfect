@@ -14,4 +14,15 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it.each(["/my-reservations", "/my-reservations/"])("matches %s to the static ticket route", (path) => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes(path).at(-1)?.routeId).toBe("/my-reservations");
+  });
+
+  it("still matches a bag ID to the dynamic product route", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const match = router.matchRoutes("/bags/20000000-0000-4000-8000-000000000001").at(-1);
+    expect(match?.routeId).toBe("/bags/$id");
+  });
 });

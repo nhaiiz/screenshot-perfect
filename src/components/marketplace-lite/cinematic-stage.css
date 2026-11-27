@@ -1,0 +1,455 @@
+/* ==========================================================================
+   Vừa Ngon Vừa Hời — Fresh & Warm Gen Z Expressive Minimalism Stage
+   Pure White #FFFFFF Canvas | Tangerine Orange #E55A2B / #C3441B | Charcoal #182420
+   ========================================================================== */
+
+.cinematic-stage-wrap {
+  position: relative;
+  width: 100%;
+  height: 152vh;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.cinematic-stage {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 68px);
+  height: calc(100dvh - 68px);
+  min-height: 560px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+}
+
+.cinematic-progress-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: #f0f2f1;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.cinematic-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: #e55a2b;
+  transition: width 0.06s linear;
+}
+
+.cinematic-beat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.25rem, 3vw, 2.5rem) 1.5rem;
+  box-sizing: border-box;
+}
+
+.cinematic-beat--1 {
+  opacity: 1;
+  visibility: visible;
+  z-index: 2;
+}
+
+.cinematic-beat--2 {
+  opacity: 0;
+  visibility: hidden;
+  z-index: 1;
+}
+
+.cinematic-shell,
+.cinematic-story-shell {
+  width: min(100%, 1240px);
+  margin-inline: auto;
+}
+
+.cinematic-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: clamp(1.75rem, 4vw, 3.5rem);
+  align-items: center;
+}
+
+.cinematic-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.cinematic-eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  color: #c3441b;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  margin-bottom: 14px;
+}
+
+.cinematic-eyebrow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e55a2b;
+  flex-shrink: 0;
+}
+
+.cinematic-heading-hero {
+  font-family: var(--font-display, "Bricolage Grotesque", "Be Vietnam Pro", sans-serif);
+  font-size: clamp(2.15rem, 4.2vw, 3.45rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: #182420;
+  margin: 0 0 14px;
+}
+
+.cinematic-heading-story {
+  font-family: var(--font-display, "Bricolage Grotesque", "Be Vietnam Pro", sans-serif);
+  font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: #182420;
+  margin: 0 0 14px;
+}
+
+.cinematic-lead {
+  font-size: clamp(0.95rem, 1.25vw, 1.0625rem);
+  line-height: 1.6;
+  color: #54625e;
+  max-width: 52ch;
+  margin: 0 0 20px;
+}
+
+.cinematic-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.cinematic-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: #c3441b;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.cinematic-cta-primary:hover {
+  background: #a63612;
+  transform: translateY(-1px);
+}
+
+.cinematic-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  color: #c3441b;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.cinematic-cta-secondary:hover {
+  background: #ffe3d1;
+  border-color: #ff884d;
+}
+
+.cinematic-proof-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #e8e8e8;
+}
+
+.cinematic-proof-item {
+  background: #f7f8f7;
+  border: 1px solid #e8e8e8;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.cinematic-proof-item strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c3441b;
+  margin-bottom: 3px;
+}
+
+.cinematic-proof-item span {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #54625e;
+}
+
+/* Visual Food Showcase */
+.cinematic-hero-visual {
+  width: 100%;
+}
+
+.cinematic-photo-card {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #e8e8e8;
+  background: #f7f8f7;
+  aspect-ratio: 4 / 3;
+  box-shadow: 0 16px 40px -16px rgba(24, 36, 32, 0.12);
+}
+
+.cinematic-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cinematic-photo-badge-top {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.cinematic-discount-tag {
+  background: #c3441b;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+}
+
+.cinematic-pickup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e8e8e8;
+  color: #182420;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+}
+
+.cinematic-photo-caption {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e8e8e8;
+  border-radius: 16px;
+  padding: 12px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cinematic-caption-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #287a4d;
+  margin-bottom: 2px;
+}
+
+.cinematic-caption-title {
+  display: block;
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 15px;
+  font-weight: 700;
+  color: #182420;
+}
+
+.cinematic-caption-price {
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  color: #c3441b;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+/* Beat 2 layout */
+.cinematic-story-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 3rem;
+  align-items: center;
+}
+
+.cinematic-trio-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cinematic-trio-card {
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  border-radius: 16px;
+  overflow: hidden;
+  padding: 8px;
+}
+
+.cinematic-trio-card img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+}
+
+.cinematic-trio-card span {
+  display: block;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #182420;
+  padding-top: 8px;
+}
+
+/* Mobile & Compact (zero scroll pinning trap, immediate usability) */
+@media (max-width: 767px) {
+  .cinematic-stage-wrap {
+    height: auto;
+  }
+
+  .cinematic-stage {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    display: block;
+  }
+
+  .cinematic-progress-track,
+  .cinematic-beat--2 {
+    display: none;
+  }
+
+  .cinematic-beat {
+    position: static;
+    height: auto;
+    padding: 20px 16px 28px;
+  }
+
+  .cinematic-shell {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .cinematic-heading-hero {
+    font-size: 1.9rem;
+  }
+
+  .cinematic-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cinematic-cta-primary,
+  .cinematic-cta-secondary {
+    width: 100%;
+  }
+
+  .cinematic-proof-strip {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 14px;
+  }
+
+  .cinematic-photo-caption {
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .cinematic-beat {
+    padding: 16px 12px 24px;
+  }
+
+  .cinematic-heading-hero {
+    font-size: 1.65rem;
+  }
+
+  .cinematic-photo-caption {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-stage-wrap {
+    height: auto !important;
+  }
+
+  .cinematic-stage {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  .cinematic-progress-track,
+  .cinematic-beat--2 {
+    display: none !important;
+  }
+
+  .cinematic-beat {
+    position: static !important;
+    height: auto !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+}

@@ -1,0 +1,116 @@
+name: VNVH CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - feat/v10-3-warm-genz-design-lab
+  push:
+    branches:
+      - main
+      - feat/v10-3-warm-genz-design-lab
+      - ci/vnvh-foundation-v1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  classify:
+    name: Classify Release Track
+    runs-on: ubuntu-latest
+    outputs:
+      track: ${{ steps.classify.outputs.track }}
+      label: ${{ steps.classify.outputs.label }}
+      frontend_fast_track: ${{ steps.classify.outputs.frontend_fast_track }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Classify changed files
+        id: classify
+        env:
+          CI_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_REF: ${{ github.sha }}
+        run: node scripts/ci/classify-changes.mjs
+
+  verify:
+    name: Typecheck, Vitest & Cloudflare Build
+    needs: classify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest regression suite
+        run: npm run test
+
+      - name: Verify Cloudflare Worker production build
+        env:
+          NITRO_PRESET: cloudflare_module
+        run: |
+          npm run build
+          test -f .output/server/index.mjs
+          test -d .output/public
+          node scripts/ci/generate-staging-wrangler.mjs
+
+  e2e:
+    name: Playwright Browser Regression (Isolated Fixtures)
+    needs: classify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright browser regression suite
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

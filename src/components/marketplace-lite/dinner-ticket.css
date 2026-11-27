@@ -1,0 +1,684 @@
+/* ============================================================================
+   VỪA NGON VỪA HỜI — RESERVATION FLOW & DINNER TICKET
+   Pure White Canvas #FFFFFF | Secondary #F7F8F7 | Tangerine #E55A2B / #C3441B
+   Charcoal Ink #182420 | Soft Peach #FFF0E6 | Honey Cream #FFF6E3 | Success #287A4D
+   ============================================================================ */
+
+:root {
+  --cbt-forest: #182420;
+  --cbt-forest-deep: #111a17;
+  --cbt-coral: #e55a2b;
+  --cbt-coral-strong: #c3441b;
+  --cbt-coral-hover: #a63612;
+  --cbt-coral-soft: #fff0e6;
+  --cbt-cream: #ffffff;
+  --cbt-cream-light: #f7f8f7;
+  --cbt-ink: #182420;
+  --cbt-ink-muted: #54625e;
+  --cbt-line: #e8e8e8;
+  --cbt-line-strong: #d4d8d6;
+  --cbt-success: #287a4d;
+  --cbt-success-surface: #e8f3ec;
+}
+
+.cbt-reservation-root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-color: #ffffff;
+  color: #182420;
+  font-family: var(--font-sans, "Be Vietnam Pro", sans-serif);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: clip;
+  box-sizing: border-box;
+}
+
+.cbt-reservation-root *,
+.cbt-reservation-root *::before,
+.cbt-reservation-root *::after {
+  box-sizing: border-box;
+}
+
+/* Header */
+.cbt-reservation-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid #e8e8e8;
+}
+
+.cbt-reservation-header-inner {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.cbt-res-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #182420;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cbt-res-back-link:hover { color: #c3441b; }
+
+.cbt-res-brand-badge {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  color: #182420;
+  min-width: 0;
+}
+
+.cbt-res-brand-title {
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.cbt-res-step-counter {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #c3441b;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Main Grid */
+.cbt-reservation-main {
+  flex: 1;
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 28px 24px 72px;
+}
+
+.cbt-ticket-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+}
+
+@media (min-width: 1024px) {
+  .cbt-ticket-grid {
+    grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+}
+
+/* Progress Rail */
+.cbt-progress-rail {
+  margin-bottom: 22px;
+  padding: 14px 18px;
+  background: #f7f8f7;
+  border: 1px solid #e8e8e8;
+  border-radius: 16px;
+}
+
+.cbt-progress-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.cbt-progress-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cbt-node-disc {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cbt-node-label {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cbt-progress-node.is-completed .cbt-node-disc {
+  background: #287a4d;
+  color: #ffffff;
+}
+.cbt-progress-node.is-completed .cbt-node-label { color: #287a4d; }
+
+.cbt-progress-node.is-current .cbt-node-disc {
+  background: #c3441b;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px #fff0e6;
+}
+.cbt-progress-node.is-current .cbt-node-label {
+  color: #c3441b;
+  font-weight: 700;
+}
+
+.cbt-progress-node.is-upcoming .cbt-node-disc {
+  background: #ffffff;
+  color: #54625e;
+  border: 1px solid #d4d8d6;
+}
+.cbt-progress-node.is-upcoming .cbt-node-label { color: #54625e; }
+
+.cbt-rail-divider {
+  flex: 1;
+  height: 2px;
+  background: #e8e8e8;
+  margin: 0 10px;
+}
+
+.cbt-rail-divider.is-active { background: #287a4d; }
+
+/* Step Card */
+.cbt-step-card {
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: 0 10px 28px -16px rgba(24, 36, 32, 0.08);
+}
+
+.cbt-step-header { margin-bottom: 22px; }
+
+.cbt-step-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c3441b;
+  margin-bottom: 6px;
+}
+
+.cbt-step-title {
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: clamp(24px, 3vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #182420;
+  line-height: 1.15;
+  margin: 0 0 6px 0;
+}
+
+.cbt-step-desc {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #54625e;
+  margin: 0;
+}
+
+/* Quantity Selector */
+.cbt-quantity-fieldset { margin: 22px 0; }
+
+.cbt-qty-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.cbt-qty-label { font-size: 14px; font-weight: 700; color: #182420; }
+
+.cbt-qty-stock-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #287a4d;
+  background: #e8f3ec;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.cbt-quantity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.cbt-qty-card {
+  padding: 15px 16px;
+  border-radius: 16px;
+  border: 1.5px solid #e8e8e8;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.cbt-qty-card:hover:not(:disabled) {
+  border-color: #ff884d;
+}
+
+.cbt-qty-card.is-selected {
+  border-color: #e55a2b;
+  background: #fff0e6;
+  box-shadow: 0 0 0 1px #e55a2b;
+}
+
+.cbt-qty-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cbt-qty-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.cbt-qty-number { font-size: 14px; font-weight: 700; color: #182420; }
+
+.cbt-qty-radio-indicator {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid #d4d8d6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cbt-qty-card.is-selected .cbt-qty-radio-indicator {
+  border-color: #c3441b;
+  background: #c3441b;
+}
+
+.cbt-qty-radio-inner {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.cbt-qty-card-price {
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: #e55a2b;
+  font-variant-numeric: tabular-nums;
+}
+
+.cbt-qty-savings-badge {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #c3441b;
+}
+
+/* Reassurance Box */
+.cbt-reassurance-box {
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 20px 0;
+}
+
+.cbt-reassurance-icon { color: #c3441b; flex-shrink: 0; margin-top: 2px; }
+.cbt-reassurance-copy { font-size: 13px; line-height: 1.55; color: #182420; margin: 0; }
+.cbt-reassurance-copy strong { color: #c3441b; }
+
+/* Form Inputs (Zero icons inside input wrapper — keeps test invariant) */
+.cbt-input-group { margin-bottom: 18px; width: 100%; }
+
+.cbt-input-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #182420;
+  margin-bottom: 7px;
+}
+
+.cbt-text-input {
+  width: 100%;
+  height: 48px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #d4d8d6;
+  background: #ffffff;
+  font-size: 16px;
+  color: #182420;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cbt-text-input::placeholder { color: #8c9693; }
+
+.cbt-text-input:focus {
+  border-color: #e55a2b;
+  box-shadow: 0 0 0 3px rgba(229, 90, 43, 0.14);
+}
+
+.cbt-input-helper { font-size: 12px; color: #54625e; margin-top: 6px; }
+.cbt-input-error { font-size: 12px; font-weight: 600; color: #dc2626; margin-top: 6px; }
+
+/* Summary Stub */
+.cbt-summary-stub {
+  background: #ffffff;
+  border: 1px solid #e8e8e8;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 12px 30px -16px rgba(24, 36, 32, 0.1);
+  position: sticky;
+  top: 88px;
+}
+
+.cbt-stub-header {
+  padding: 14px 20px;
+  background: #182420;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cbt-stub-header-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f2a93b;
+}
+
+.cbt-stub-header-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #c3441b;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: #ffffff;
+}
+
+.cbt-stub-photo-frame {
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  overflow: hidden;
+  background: #f7f8f7;
+}
+
+.cbt-stub-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cbt-stub-content { padding: 20px; }
+
+.cbt-stub-dish-title {
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 19px;
+  font-weight: 700;
+  color: #182420;
+  margin: 0 0 3px 0;
+}
+
+.cbt-stub-merchant-row { font-size: 13px; color: #c3441b; font-weight: 600; margin-bottom: 14px; }
+
+.cbt-stub-logistics-list {
+  padding: 12px 0;
+  border-top: 1px solid #e8e8e8;
+  border-bottom: 1px solid #e8e8e8;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.cbt-stub-logistics-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #182420;
+}
+
+.cbt-stub-logistics-item svg { color: #e55a2b; margin-top: 2px; flex-shrink: 0; }
+
+.cbt-stub-totals-breakdown {
+  padding: 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.cbt-totals-row { display: flex; align-items: center; justify-content: space-between; color: #54625e; }
+.cbt-totals-row.is-grand-total {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1.5px dashed #d4d8d6;
+  color: #182420;
+}
+
+.cbt-grand-total-amount {
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: #e55a2b;
+}
+
+.cbt-stub-footer-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #7c4a05;
+  background: #fff6e3;
+  border: 1px solid #f3d8a0;
+  text-align: center;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+/* Ticket Success Header */
+.cbt-dinner-ticket-wrapper { max-width: 600px; margin: 0 auto; }
+.cbt-ticket-success-header { text-align: center; margin-bottom: 22px; }
+
+.cbt-ticket-success-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #287a4d;
+  background: #e8f3ec;
+  padding: 5px 12px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+
+.cbt-ticket-main-headline {
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: clamp(26px, 4vw, 34px);
+  font-weight: 700;
+  color: #182420;
+  margin: 0 0 6px 0;
+}
+
+.cbt-ticket-subheadline {
+  font-size: 14px;
+  color: #54625e;
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+/* Buttons */
+.cbt-btn-row { display: flex; gap: 12px; margin-top: 22px; }
+
+.cbt-btn-primary {
+  flex: 1;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: #c3441b;
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.cbt-btn-primary:hover:not(:disabled) {
+  background: #a63612;
+  transform: translateY(-1px);
+}
+
+.cbt-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.cbt-btn-secondary {
+  min-height: 48px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #d4d8d6;
+  color: #182420;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.cbt-btn-secondary:hover { background: #fff0e6; border-color: #ff884d; color: #c3441b; }
+
+/* Referral Card */
+.cbt-referral-pill-card {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+@media (min-width: 640px) {
+  .cbt-referral-pill-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.cbt-ref-text-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #c3441b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cbt-ref-text-desc { font-size: 12.5px; color: #182420; margin: 2px 0 0 0; }
+
+.cbt-ref-copy-btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #ffd9c2;
+  color: #c3441b;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cbt-ref-copy-btn:hover { background: #c3441b; color: #ffffff; border-color: #c3441b; }
+
+/* Mobile Summary Accordion */
+.cbt-mobile-summary-trigger { display: none; }
+
+@media (max-width: 1023px) {
+  .cbt-mobile-summary-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: #f7f8f7;
+    border: 1px solid #e8e8e8;
+    border-radius: 14px;
+    margin-bottom: 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+@media (max-width: 640px) {
+  .cbt-reservation-header-inner { padding: 0 12px; height: 56px; gap: 6px; }
+  .cbt-res-back-link { font-size: 12px; gap: 4px; }
+  .cbt-res-brand-title { font-size: 14.5px; }
+  .cbt-res-step-counter { font-size: 10.5px; padding: 3px 8px; }
+  .cbt-reservation-main { padding: 16px 12px 56px; }
+  .cbt-progress-rail { padding: 10px 8px; margin-bottom: 16px; }
+  .cbt-progress-track { align-items: flex-start; }
+  .cbt-progress-node { flex-direction: column; gap: 4px; flex: 1; min-width: 0; text-align: center; }
+  .cbt-node-disc { width: 22px; height: 22px; font-size: 10px; }
+  .cbt-node-label { font-size: 10px; }
+  .cbt-rail-divider { align-self: flex-start; margin: 10px 2px 0; min-width: 4px; }
+  .cbt-step-card { padding: 18px 14px; border-radius: 16px; }
+  .cbt-quantity-grid { grid-template-columns: 1fr; }
+  .cbt-btn-row { flex-direction: column-reverse; gap: 10px; }
+  .cbt-btn-primary, .cbt-btn-secondary { width: 100%; }
+}
+
+@media print {
+  body * { visibility: hidden; }
+  .vnvh-dinner-ticket, .vnvh-dinner-ticket * { visibility: visible; }
+  .vnvh-dinner-ticket {
+    position: absolute; left: 0; top: 0;
+    width: 100% !important; margin: 0 !important;
+    box-shadow: none !important; border: 1px solid #182420 !important;
+  }
+}

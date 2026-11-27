@@ -1,4 +1,25 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { Customer } from '@/components/cbt/customer';
-import { meta } from '@/lib/cbt';
-export const Route = createFileRoute('/')({ head: () => meta('Túi ngon hôm nay', 'Giải cứu túi bánh, cơm tối và đồ ăn trong ngày từ quán gần bạn. Bữa tối ngon, giá dễ thương.'), component: Customer });
+import { createFileRoute } from "@tanstack/react-router";
+import { Marketplace } from "@/components/marketplace-lite/marketplace";
+
+const title = "Túi ngon hôm nay — Vừa Ngon Vừa Hời";
+const description = "Xem danh mục túi cơm, bánh và món chay cuối ngày ở TP. Hồ Chí Minh.";
+
+export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { bag?: string | undefined } => {
+    const bagParam = search["bag"];
+    return {
+      bag: typeof bagParam === "string" ? bagParam : undefined,
+    };
+  },
+  head: () => ({
+    meta: [
+      { title },
+      { name: "description", content: description },
+      { property: "og:title", content: title },
+      { property: "og:description", content: description },
+    ],
+  }),
+  component: function IndexRoute() {
+    return <Marketplace embeddedDinnerEdition={true} />;
+  },
+});

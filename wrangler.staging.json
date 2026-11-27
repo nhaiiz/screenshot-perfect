@@ -1,0 +1,39 @@
+{
+  "compatibility_date": "2026-11-24",
+  "main": "index.mjs",
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "..\\public"
+  },
+  "name": "vnvh-staging",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "staging.vuangonvuahoi.id.vn", "custom_domain": true }
+  ],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "no_bundle": true,
+  "rules": [
+    {
+      "type": "ESModule",
+      "globs": [
+        "**/*.mjs",
+        "**/*.js"
+      ]
+    }
+  ],
+  "vars": {
+    "BFF_APP_ENV": "staging",
+    "BFF_APP_ORIGIN": "https://staging.vuangonvuahoi.id.vn",
+    "BFF_SUPABASE_URL": "https://hcwojuuunylyevedibsw.supabase.co",
+    "BFF_SUPABASE_PROJECT_REF": "hcwojuuunylyevedibsw",
+    "BFF_COOKIE_SECURE": "true",
+    "BFF_CUSTOMER_AUTH_ENABLED": "true",
+    "BFF_RESERVATIONS_ENABLED": "false",
+    "BFF_PICKUP_ENABLED": "false",
+    "BFF_ADMIN_LITE_ENABLED": "false",
+    "BFF_AUTHORIZATION_RPC_ENABLED": "true",
+    "BFF_TARGET_POLICY": "{\"productionProjectRefs\":[\"avyotdmwfxwqnjtplxuj\"],\"approvedTargets\":[{\"environment\":\"staging\",\"origin\":\"https://hcwojuuunylyevedibsw.supabase.co\",\"projectRef\":\"hcwojuuunylyevedibsw\"}]}"
+  }
+}

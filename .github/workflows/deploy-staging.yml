@@ -1,0 +1,387 @@
+name: VNVH Controlled Staging Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: "Immutable 40-char commit SHA on a trusted release branch to deploy"
+        required: true
+      confirm_target:
+        description: "Type vnvh-staging to confirm Staging-only deployment (Production prohibited)"
+        required: true
+      baseline_sha:
+        description: "Optional: deployed baseline 40-char SHA for diff classification (defaults to origin/main; fail-closed if invalid)"
+        required: false
+        default: ""
+      allow_protected_deploy:
+        description: "Required ONLY when release classifier marks the commit as Protected Track"
+        type: boolean
+        required: false
+        default: false
+      rollback_version_id:
+        description: "Optional: existing vnvh-staging Worker Version ID UUID to rollback to"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vnvh-staging
+  cancel-in-progress: false
+
+jobs:
+  validate-and-build:
+    name: Validate SHA, CI Checks & Build Bundle (Unprivileged)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+    outputs:
+      commit_sha: ${{ steps.validate_sha.outputs.commit_sha }}
+      track: ${{ steps.classify.outputs.track }}
+      rollback_version_id: ${{ steps.validate_rollback.outputs.rollback_version_id }}
+      bundle_archive: ${{ steps.package_bundle.outputs.bundle_archive }}
+      bundle_checksum: ${{ steps.package_bundle.outputs.bundle_checksum }}
+    steps:
+      - name: Verify trusted workflow ref and validate inputs
+        id: validate_sha
+        env:
+          WORKFLOW_REF: ${{ github.ref }}
+          INPUT_COMMIT_SHA: ${{ inputs.commit_sha }}
+          INPUT_CONFIRM_TARGET: ${{ inputs.confirm_target }}
+          INPUT_BASELINE_SHA: ${{ inputs.baseline_sha }}
+          INPUT_ROLLBACK_VERSION_ID: ${{ inputs.rollback_version_id }}
+        run: |
+          if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
+            echo "::error::Deployment aborted. Controlled Staging Deploy must run from trusted ref refs/heads/main (got $WORKFLOW_REF)."
+            exit 1
+          fi
+          if [ "$INPUT_CONFIRM_TARGET" != "vnvh-staging" ]; then
+            echo "::error::Deployment aborted. confirm_target must equal 'vnvh-staging'."
+            exit 1
+          fi
+          if ! [[ "$INPUT_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Deployment aborted. commit_sha must be a 40-character lowercase hex SHA."
+            exit 1
+          fi
+          if [ -n "$INPUT_BASELINE_SHA" ] && ! [[ "$INPUT_BASELINE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Deployment aborted. baseline_sha must be empty or a 40-character lowercase hex SHA."
+            exit 1
+          fi
+          if [ -n "$INPUT_ROLLBACK_VERSION_ID" ] && ! [[ "$INPUT_ROLLBACK_VERSION_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+            echo "::error::Rollback aborted. rollback_version_id must be a valid UUID."
+            exit 1
+          fi
+          echo "commit_sha=$INPUT_COMMIT_SHA" >> "$GITHUB_OUTPUT"
+          echo "baseline_sha=$INPUT_BASELINE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Export validated rollback version id
+        id: validate_rollback
+        env:
+          INPUT_ROLLBACK_VERSION_ID: ${{ inputs.rollback_version_id }}
+        run: echo "rollback_version_id=$INPUT_ROLLBACK_VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout trusted refs and verify commit ancestry
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          clean: true
+
+      - name: Verify commit belongs to an explicitly trusted release branch
+        env:
+          TARGET_SHA: ${{ steps.validate_sha.outputs.commit_sha }}
+        run: |
+          git cat-file -e "${TARGET_SHA}^{commit}"
+          TRUSTED=false
+          for branch in origin/main origin/feat/v10-3-warm-genz-design-lab; do
+            if git rev-parse --verify "$branch" >/dev/null 2>&1; then
+              if git merge-base --is-ancestor "$TARGET_SHA" "$branch"; then
+                echo "Verified $TARGET_SHA is an ancestor of trusted ref $branch"
+                TRUSTED=true
+                break
+              fi
+            fi
+          done
+          if [ "$TRUSTED" != "true" ]; then
+            echo "::error::Commit $TARGET_SHA is not on an explicitly trusted release branch (main or feat/v10-3-warm-genz-design-lab)."
+            exit 1
+          fi
+
+      - name: Verify all 3 required jobs passed in the SAME trusted VNVH CI run for exact SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ steps.validate_sha.outputs.commit_sha }}
+        run: |
+          node -e '
+            const repo = process.env.REPO;
+            const sha = process.env.TARGET_SHA;
+            const token = process.env.GH_TOKEN;
+            const headers = {
+              Authorization: `Bearer ${token}`,
+              Accept: "application/vnd.github+json",
+              "User-Agent": "vnvh-deploy-guard"
+            };
+            const requiredJobs = [
+              "Classify Release Track",
+              "Typecheck, Vitest & Cloudflare Build",
+              "Playwright Browser Regression (Isolated Fixtures)",
+            ];
+            (async () => {
+              const wfRes = await fetch(`https://api.github.com/repos/${repo}/actions/runs?head_sha=${sha}&status=completed&per_page=50`, { headers });
+              if (!wfRes.ok) {
+                console.error("Failed to query workflow runs:", wfRes.status);
+                process.exit(1);
+              }
+              const wfData = await wfRes.json();
+              const candidateRuns = (wfData.workflow_runs || []).filter(
+                (w) => w.path === ".github/workflows/ci.yml" && w.head_sha === sha && w.conclusion === "success"
+              );
+              if (candidateRuns.length === 0) {
+                console.error(`Missing passing .github/workflows/ci.yml workflow run for exact SHA ${sha}`);
+                process.exit(1);
+              }
+
+              let verifiedRun = null;
+              for (const run of candidateRuns) {
+                const jobsRes = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`, { headers });
+                if (!jobsRes.ok) continue;
+                const jobsData = await jobsRes.json();
+                const jobs = jobsData.jobs || [];
+                const allPassed = requiredJobs.every((jobName) =>
+                  jobs.some(
+                    (j) =>
+                      j.name === jobName &&
+                      j.head_sha === sha &&
+                      j.status === "completed" &&
+                      j.conclusion === "success"
+                  )
+                );
+                if (allPassed) {
+                  verifiedRun = run;
+                  break;
+                }
+              }
+
+              if (!verifiedRun) {
+                console.error(`No single .github/workflows/ci.yml run had all 3 required jobs passing for ${sha}`);
+                process.exit(1);
+              }
+              console.log(`Verified single trusted CI run ${verifiedRun.id} with all 3 passing jobs for ${sha}`);
+            })();
+          '
+
+      - name: Classify full diff between deployed baseline and target SHA (fail closed)
+        id: classify
+        env:
+          TARGET_SHA: ${{ steps.validate_sha.outputs.commit_sha }}
+          EXPLICIT_BASELINE: ${{ steps.validate_sha.outputs.baseline_sha }}
+          ALLOW_PROTECTED: ${{ inputs.allow_protected_deploy }}
+          ROLLBACK_ID: ${{ steps.validate_rollback.outputs.rollback_version_id }}
+        run: |
+          BASE_SHA=""
+          if [ -n "$EXPLICIT_BASELINE" ]; then
+            if git cat-file -e "${EXPLICIT_BASELINE}^{commit}" 2>/dev/null && git merge-base --is-ancestor "$EXPLICIT_BASELINE" "$TARGET_SHA"; then
+              BASE_SHA="$EXPLICIT_BASELINE"
+            fi
+          elif git rev-parse --verify origin/main >/dev/null 2>&1; then
+            CANDIDATE_BASE=$(git rev-parse origin/main)
+            if git merge-base --is-ancestor "$CANDIDATE_BASE" "$TARGET_SHA"; then
+              BASE_SHA="$CANDIDATE_BASE"
+            fi
+          fi
+
+          if [ -z "$BASE_SHA" ]; then
+            echo "Baseline cannot be reliably established; failing closed to Protected Track."
+            TRACK="protected"
+            echo "track=protected" >> "$GITHUB_OUTPUT"
+          else
+            CI_REQUIRE_BASE=true CI_BASE_REF="$BASE_SHA" CI_HEAD_REF="$TARGET_SHA" node scripts/ci/classify-changes.mjs
+            TRACK=$(grep '^track=' "$GITHUB_OUTPUT" | tail -n1 | cut -d= -f2)
+          fi
+
+          if [ -z "$ROLLBACK_ID" ] && [ "$TRACK" = "protected" ] && [ "$ALLOW_PROTECTED" != "true" ]; then
+            echo "::error::Protected Track (or unresolved baseline) requires allow_protected_deploy=true after manual security/DB review. Database migrations are never auto-deployed."
+            exit 1
+          fi
+
+      - name: Checkout exact immutable commit SHA cleanly
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.validate_sha.outputs.commit_sha }}
+          fetch-depth: 1
+          clean: true
+
+      - name: Setup Bun
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Build clean Cloudflare Worker bundle (no Cloudflare secrets)
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        env:
+          NITRO_PRESET: cloudflare_module
+        run: |
+          bun install --frozen-lockfile
+          npm run build
+          node scripts/ci/generate-staging-wrangler.mjs
+
+      - name: Package .output into checksummed archive
+        id: package_bundle
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        env:
+          TARGET_SHA: ${{ steps.validate_sha.outputs.commit_sha }}
+        run: |
+          mkdir -p dist-artifact
+          ARCHIVE_NAME="vnvh-staging-bundle-${TARGET_SHA}.tar.gz"
+          CHECKSUM_NAME="${ARCHIVE_NAME}.sha256"
+          tar -czf "dist-artifact/${ARCHIVE_NAME}" -C .output .
+          (cd dist-artifact && sha256sum "${ARCHIVE_NAME}" > "${CHECKSUM_NAME}")
+          echo "bundle_archive=${ARCHIVE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "bundle_checksum=${CHECKSUM_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload verified staging bundle archive and checksum
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vnvh-staging-bundle-${{ steps.validate_sha.outputs.commit_sha }}
+          path: dist-artifact/
+          retention-days: 3
+
+  deploy:
+    name: Deploy Artifact to vnvh-staging
+    needs: validate-and-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Record pre-deploy vnvh-staging Worker version (rollback target)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "### Pre-deploy Worker state (vnvh-staging)" >> "$GITHUB_STEP_SUMMARY"
+          npx --yes wrangler@4.168.0 deployments list --name vnvh-staging | tail -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate and execute non-interactive rollback
+        if: ${{ needs.validate-and-build.outputs.rollback_version_id != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ROLLBACK_ID: ${{ needs.validate-and-build.outputs.rollback_version_id }}
+        run: |
+          npx --yes wrangler@4.168.0 versions view "$ROLLBACK_ID" --name vnvh-staging >/dev/null
+          npx --yes wrangler@4.168.0 rollback "$ROLLBACK_ID" --name vnvh-staging --message "CI Staging rollback to $ROLLBACK_ID" --yes
+
+      - name: Download verified staging bundle archive
+        if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: vnvh-staging-bundle-${{ needs.validate-and-build.outputs.commit_sha }}
+          path: dist-artifact/
+
+      - name: Verify archive checksum, inspect contents, and validate Staging config independently
+        if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
+        env:
+          ARCHIVE_NAME: ${{ needs.validate-and-build.outputs.bundle_archive }}
+          CHECKSUM_NAME: ${{ needs.validate-and-build.outputs.bundle_checksum }}
+        run: |
+          (cd dist-artifact && sha256sum -c "$CHECKSUM_NAME")
+          tar -tzf "dist-artifact/${ARCHIVE_NAME}" > archive-contents.txt
+          if grep -E '(^/|\.\.)' archive-contents.txt; then
+            echo "::error::Archive contains unsafe paths."
+            exit 1
+          fi
+          grep -qE '^(\./)?server/index\.mjs$' archive-contents.txt
+          grep -qE '^(\./)?server/wrangler\.staging\.ci\.json$' archive-contents.txt
+          grep -qE '^(\./)?public/' archive-contents.txt
+          mkdir -p .output
+          tar -xzf "dist-artifact/${ARCHIVE_NAME}" -C .output
+          test -f .output/server/index.mjs
+          test -d .output/public
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync(".output/server/wrangler.staging.ci.json", "utf8"));
+            const policy = JSON.parse(cfg.vars.BFF_TARGET_POLICY);
+            const expectedRoutes = [{ pattern: "staging.vuangonvuahoi.id.vn", custom_domain: true }];
+            const checks = [
+              cfg.name === "vnvh-staging",
+              cfg.main === "index.mjs",
+              cfg.assets?.binding === "ASSETS",
+              cfg.assets?.directory === "../public",
+              cfg.workers_dev === true,
+              JSON.stringify(cfg.routes) === JSON.stringify(expectedRoutes),
+              cfg.no_bundle === true,
+              cfg.vars.BFF_APP_ENV === "staging",
+              cfg.vars.BFF_APP_ORIGIN === "https://staging.vuangonvuahoi.id.vn",
+              cfg.vars.BFF_SUPABASE_URL === "https://hcwojuuunylyevedibsw.supabase.co",
+              cfg.vars.BFF_SUPABASE_PROJECT_REF === "hcwojuuunylyevedibsw",
+              cfg.vars.BFF_COOKIE_SECURE === "true",
+              cfg.vars.BFF_CUSTOMER_AUTH_ENABLED === "true",
+              cfg.vars.BFF_AUTHORIZATION_RPC_ENABLED === "true",
+              cfg.vars.BFF_ADMIN_LITE_ENABLED === "true",
+              cfg.vars.BFF_PICKUP_ENABLED === "true",
+              cfg.vars.BFF_RESERVATIONS_ENABLED === "false",
+              cfg.vars.BFF_RESERVATION_EMAIL_ENABLED === "false",
+              !cfg.triggers,
+              Array.isArray(policy.productionProjectRefs) && policy.productionProjectRefs.includes("avyotdmwfxwqnjtplxuj"),
+              Array.isArray(policy.approvedTargets) &&
+                policy.approvedTargets.length === 1 &&
+                policy.approvedTargets[0].environment === "staging" &&
+                policy.approvedTargets[0].projectRef === "hcwojuuunylyevedibsw" &&
+                policy.approvedTargets[0].origin === "https://hcwojuuunylyevedibsw.supabase.co",
+            ];
+            if (!checks.every(Boolean)) {
+              console.error("Staging bundle config validation failed.");
+              process.exit(1);
+            }
+            console.log("Verified vnvh-staging bundle integrity, routes, bindings, entrypoint, and safety flags.");
+          '
+
+      - name: Deploy clean bundle to vnvh-staging
+        if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET_SHA: ${{ needs.validate-and-build.outputs.commit_sha }}
+          TRACK: ${{ needs.validate-and-build.outputs.track }}
+        run: |
+          npx --yes wrangler@4.168.0 deploy \
+            --config .output/server/wrangler.staging.ci.json \
+            --tag "$TARGET_SHA" \
+            --message "Controlled CI Staging deploy ($TARGET_SHA, track=$TRACK)"
+
+      - name: Verify Cloudflare Access redirect on both Staging hosts
+        env:
+          TARGET_SHA: ${{ needs.validate-and-build.outputs.commit_sha }}
+        run: |
+          echo "### Post-deploy Cloudflare Access verification (commit $TARGET_SHA)" >> "$GITHUB_STEP_SUMMARY"
+          for HOST in "https://staging.vuangonvuahoi.id.vn/" "https://vnvh-staging.namhair14.workers.dev/"; do
+            HEADERS=$(curl -sS -D - -o /dev/null "$HOST")
+            STATUS_CODE=$(printf '%s\n' "$HEADERS" | head -n 1 | awk '{print $2}')
+            LOCATION=$(printf '%s\n' "$HEADERS" | grep -i '^location:' | head -n 1 | sed 's/^[Ll]ocation:[[:space:]]*//; s/\r$//')
+            echo "- ${HOST}: HTTP ${STATUS_CODE} -> ${LOCATION}" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$STATUS_CODE" != "302" ]; then
+              echo "::error::Expected HTTP 302 from ${HOST}, got ${STATUS_CODE}"
+              exit 1
+            fi
+            if [[ "$LOCATION" != https://tight-glitter-478c.cloudflareaccess.com/cdn-cgi/access/login/* ]]; then
+              echo "::error::Unexpected Cloudflare Access redirect destination for ${HOST}: ${LOCATION}"
+              exit 1
+            fi
+          done
