@@ -379,7 +379,8 @@ jobs:
             console.log("Verified vnvh-staging bundle integrity, routes, bindings, entrypoint, and safety flags.");
           '
 
-      - name: Deploy clean bundle to vnvh-staging
+      - name: Upload Worker version and promote 100% traffic (version-only, no triggers deploy)
+        id: version_deploy
         if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -387,10 +388,33 @@ jobs:
           TARGET_SHA: ${{ needs.validate-and-build.outputs.commit_sha }}
           TRACK: ${{ needs.validate-and-build.outputs.track }}
         run: |
-          npx --yes wrangler@4.168.0 deploy \
+          UPLOAD_LOG=$(mktemp)
+          npx --yes wrangler@4.168.0 versions upload \
             --config .output/server/wrangler.staging.ci.json \
             --tag "$TARGET_SHA" \
-            --message "Controlled CI Staging deploy ($TARGET_SHA, track=$TRACK)"
+            --message "Controlled CI Staging deploy ($TARGET_SHA, track=$TRACK)" | tee "$UPLOAD_LOG"
+
+          UPLOADED_VERSION_ID=$(grep -Eo '(Worker )?Version ID:[[:space:]]*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' "$UPLOAD_LOG" | grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | tail -n 1)
+          if ! [[ "$UPLOADED_VERSION_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+            echo "::error::Failed to capture a valid uploaded Worker Version ID."
+            exit 1
+          fi
+
+          npx --yes wrangler@4.168.0 versions view "$UPLOADED_VERSION_ID" --name vnvh-staging
+          npx --yes wrangler@4.168.0 versions deploy "${UPLOADED_VERSION_ID}@100" \
+            --name vnvh-staging \
+            --message "Controlled CI Staging deploy ($TARGET_SHA, track=$TRACK)" \
+            --yes
+
+          PREVIEW_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+-vnvh-staging\.namhair14\.workers\.dev' "$UPLOAD_LOG" | head -n 1 || true)
+          echo "uploaded_version_id=${UPLOADED_VERSION_ID}" >> "$GITHUB_OUTPUT"
+          echo "### Post-deploy Worker state (commit $TARGET_SHA)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Promoted Version ID (100%): \`${UPLOADED_VERSION_ID}\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$PREVIEW_URL" ]; then
+            PREVIEW_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$PREVIEW_URL" || echo "ERR")
+            echo "- Version Preview URL: ${PREVIEW_URL} (HTTP ${PREVIEW_STATUS})" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          npx --yes wrangler@4.168.0 deployments list --name vnvh-staging | tail -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Verify Cloudflare Access redirect on both Staging hosts
         env:
