@@ -1,0 +1,247 @@
+name: VNVH Controlled Staging Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: "Immutable 40-char commit SHA on a trusted release branch to deploy"
+        required: true
+      confirm_target:
+        description: "Type vnvh-staging to confirm Staging-only deployment (Production prohibited)"
+        required: true
+      allow_protected_deploy:
+        description: "Required ONLY when release classifier marks the commit as Protected Track"
+        type: boolean
+        required: false
+        default: false
+      rollback_version_id:
+        description: "Optional: existing vnvh-staging Worker Version ID UUID to rollback to"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vnvh-staging
+  cancel-in-progress: false
+
+jobs:
+  validate-and-build:
+    name: Validate SHA, CI Checks & Build Bundle (Unprivileged)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      commit_sha: ${{ steps.validate_sha.outputs.commit_sha }}
+      track: ${{ steps.classify.outputs.track }}
+      rollback_version_id: ${{ steps.validate_rollback.outputs.rollback_version_id }}
+    steps:
+      - name: Validate workflow inputs without shell interpolation
+        id: validate_sha
+        env:
+          INPUT_COMMIT_SHA: ${{ inputs.commit_sha }}
+          INPUT_CONFIRM_TARGET: ${{ inputs.confirm_target }}
+          INPUT_ROLLBACK_VERSION_ID: ${{ inputs.rollback_version_id }}
+        run: |
+          if [ "$INPUT_CONFIRM_TARGET" != "vnvh-staging" ]; then
+            echo "::error::Deployment aborted. confirm_target must equal 'vnvh-staging'."
+            exit 1
+          fi
+          if ! [[ "$INPUT_COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Deployment aborted. commit_sha must be a 40-character lowercase hex SHA."
+            exit 1
+          fi
+          if [ -n "$INPUT_ROLLBACK_VERSION_ID" ] && ! [[ "$INPUT_ROLLBACK_VERSION_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+            echo "::error::Rollback aborted. rollback_version_id must be a valid UUID."
+            exit 1
+          fi
+          echo "commit_sha=$INPUT_COMMIT_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Export validated rollback version id
+        id: validate_rollback
+        env:
+          INPUT_ROLLBACK_VERSION_ID: ${{ inputs.rollback_version_id }}
+        run: echo "rollback_version_id=$INPUT_ROLLBACK_VERSION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout trusted refs and verify commit ancestry
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          clean: true
+
+      - name: Verify commit belongs to an explicitly trusted release branch
+        env:
+          TARGET_SHA: ${{ steps.validate_sha.outputs.commit_sha }}
+        run: |
+          git cat-file -e "${TARGET_SHA}^{commit}"
+          TRUSTED=false
+          for branch in origin/main origin/feat/v10-3-warm-genz-design-lab; do
+            if git rev-parse --verify "$branch" >/dev/null 2>&1; then
+              if git merge-base --is-ancestor "$TARGET_SHA" "$branch"; then
+                echo "Verified $TARGET_SHA is an ancestor of trusted ref $branch"
+                TRUSTED=true
+                break
+              fi
+            fi
+          done
+          if [ "$TRUSTED" != "true" ]; then
+            echo "::error::Commit $TARGET_SHA is not on an explicitly trusted release branch (main or feat/v10-3-warm-genz-design-lab)."
+            exit 1
+          fi
+
+      - name: Verify required VNVH CI checks passed on exact commit SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ steps.validate_sha.outputs.commit_sha }}
+        run: |
+          node -e '
+            const repo = process.env.REPO;
+            const sha = process.env.TARGET_SHA;
+            const token = process.env.GH_TOKEN;
+            const required = [
+              "Classify Release Track",
+              "Typecheck, Vitest & Cloudflare Build",
+            ];
+            (async () => {
+              const res = await fetch(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100`, {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  Accept: "application/vnd.github+json",
+                  "User-Agent": "vnvh-deploy-guard"
+                }
+              });
+              if (!res.ok) {
+                console.error("Failed to query check-runs:", res.status);
+                process.exit(1);
+              }
+              const data = await res.json();
+              const runs = data.check_runs || [];
+              for (const name of required) {
+                const match = runs.find((r) => r.name === name && r.status === "completed" && r.conclusion === "success");
+                if (!match) {
+                  console.error(`Missing passing CI check run "${name}" for ${sha}`);
+                  process.exit(1);
+                }
+              }
+              console.log(`All required CI checks passed for ${sha}`);
+            })();
+          '
+
+      - name: Checkout exact immutable commit SHA cleanly
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.validate_sha.outputs.commit_sha }}
+          fetch-depth: 2
+          clean: true
+
+      - name: Enforce Release Track classification
+        id: classify
+        env:
+          CI_BASE_REF: ${{ steps.validate_sha.outputs.commit_sha }}~1
+          CI_HEAD_REF: ${{ steps.validate_sha.outputs.commit_sha }}
+          ALLOW_PROTECTED: ${{ inputs.allow_protected_deploy }}
+          ROLLBACK_ID: ${{ steps.validate_rollback.outputs.rollback_version_id }}
+        run: |
+          node scripts/ci/classify-changes.mjs
+          TRACK=$(grep '^track=' "$GITHUB_OUTPUT" | tail -n1 | cut -d= -f2)
+          if [ -z "$ROLLBACK_ID" ] && [ "$TRACK" = "protected" ] && [ "$ALLOW_PROTECTED" != "true" ]; then
+            echo "::error::Protected Track changes detected. Re-run with allow_protected_deploy=true after manual security/DB review. Database migrations are never auto-deployed."
+            exit 1
+          fi
+
+      - name: Setup Bun
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Build clean Cloudflare Worker bundle (no Cloudflare secrets)
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        env:
+          NITRO_PRESET: cloudflare_module
+        run: |
+          bun install --frozen-lockfile
+          npm run build
+          node scripts/ci/generate-staging-wrangler.mjs
+
+      - name: Upload verified staging bundle artifact
+        if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vnvh-staging-bundle-${{ steps.validate_sha.outputs.commit_sha }}
+          path: .output/
+          retention-days: 3
+
+  deploy:
+    name: Deploy Artifact to vnvh-staging
+    needs: validate-and-build
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Record pre-deploy vnvh-staging Worker version (rollback target)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "### Pre-deploy Worker state (vnvh-staging)" >> "$GITHUB_STEP_SUMMARY"
+          npx --yes wrangler@4 deployments list --name vnvh-staging | tail -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate and execute rollback
+        if: ${{ needs.validate-and-build.outputs.rollback_version_id != '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ROLLBACK_ID: ${{ needs.validate-and-build.outputs.rollback_version_id }}
+        run: |
+          npx --yes wrangler@4 versions view "$ROLLBACK_ID" --name vnvh-staging >/dev/null
+          npx --yes wrangler@4 rollback "$ROLLBACK_ID" --name vnvh-staging --message "CI Staging rollback to $ROLLBACK_ID"
+
+      - name: Download verified staging bundle artifact
+        if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: vnvh-staging-bundle-${{ needs.validate-and-build.outputs.commit_sha }}
+          path: .output/
+
+      - name: Deploy clean bundle to vnvh-staging
+        if: ${{ needs.validate-and-build.outputs.rollback_version_id == '' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET_SHA: ${{ needs.validate-and-build.outputs.commit_sha }}
+          TRACK: ${{ needs.validate-and-build.outputs.track }}
+        run: |
+          npx --yes wrangler@4 deploy \
+            --config .output/server/wrangler.staging.ci.json \
+            --tag "$TARGET_SHA" \
+            --message "Controlled CI Staging deploy ($TARGET_SHA, track=$TRACK)"
+
+      - name: Post-deploy verification & Cloudflare Access check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET_SHA: ${{ needs.validate-and-build.outputs.commit_sha }}
+        run: |
+          echo "### Post-deploy Worker state (commit $TARGET_SHA)" >> "$GITHUB_STEP_SUMMARY"
+          npx --yes wrangler@4 deployments list --name vnvh-staging | tail -n 12 | tee -a "$GITHUB_STEP_SUMMARY"
+          STATUS_CODE=$(curl -sS -o /dev/null -w "%{http_code}" https://staging.vuangonvuahoi.id.vn/)
+          echo "- Cloudflare Access edge HTTP status: $STATUS_CODE (expected 302 redirect to Access login)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$STATUS_CODE" != "302" ]; then
+            echo "::warning::Expected 302 Cloudflare Access redirect, observed HTTP $STATUS_CODE"
+          fi
