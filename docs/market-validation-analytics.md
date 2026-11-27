@@ -8,7 +8,7 @@ Tài liệu đặc tả và vận hành đo lường sản phẩm bằng PostHog
 - **Biến môi trường Vite cần truyền lúc `npm run build`:**
   - **Staging:** `VITE_ANALYTICS_ENV=staging`, `VITE_POSTHOG_KEY=<phc_*>`, `VITE_POSTHOG_HOST=https://us.i.posthog.com`.
   - **Production (tương lai):** `VITE_ANALYTICS_ENV=production`, `VITE_POSTHOG_KEY=<phc_*>`, `VITE_POSTHOG_HOST=https://us.i.posthog.com`.
-- **Phát hiện build-time hiện tại:** `.github/workflows/deploy-staging.yml` và `.github/workflows/ci.yml` hiện **chưa truyền** `VITE_POSTHOG_KEY` và `VITE_ANALYTICS_ENV` vào bước `npm run build`. Khi thiếu `VITE_POSTHOG_KEY`, hệ thống fail-closed (tắt tracking an toàn). Cần Product Owner duyệt bổ sung env build-time ở bước riêng.
+- **Phát hiện & cấu hình build-time:** `.github/workflows/deploy-staging.yml` truyền `VITE_ANALYTICS_ENV=staging`, `VITE_POSTHOG_HOST=https://us.i.posthog.com`, và `VITE_POSTHOG_KEY=${{ secrets.VITE_POSTHOG_KEY }}` vào đúng bước `npm run build` (kèm chốt chặn từ chối `phx_*` Personal API Key). `.github/workflows/ci.yml` cố ý **không** truyền `VITE_POSTHOG_KEY` để các bài test CI/Playwright không bao giờ gửi dữ liệu lên PostHog. Nếu chưa cấu hình Repository Secret `VITE_POSTHOG_KEY`, hệ thống tự động fail-closed (tắt tracking an toàn).
 - **Loại trừ traffic tự động & local:** `initPostHog()` và `trackAnalyticsEvent()` tự động chặn mọi sự kiện khi `env === "development"`, `navigator.webdriver === true` (Playwright/Selenium), hoặc host `127.0.0.1` / `localhost` (ngoài Vitest).
 
 ## 2. Quyền riêng tư & Consent

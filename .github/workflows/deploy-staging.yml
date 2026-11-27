@@ -231,7 +231,19 @@ jobs:
         if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
         env:
           NITRO_PRESET: cloudflare_module
+          VITE_ANALYTICS_ENV: staging
+          VITE_POSTHOG_HOST: https://us.i.posthog.com
+          VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
         run: |
+          if [ -n "$VITE_POSTHOG_KEY" ]; then
+            if [[ "$VITE_POSTHOG_KEY" == phx_* ]] || [[ "$VITE_POSTHOG_KEY" != phc_* ]]; then
+              echo "::error::VITE_POSTHOG_KEY must be a client Project API Key (phc_*), never a Personal API Key (phx_*)."
+              exit 1
+            fi
+            echo "VITE_POSTHOG_KEY configured for Staging build (phc_* client token)."
+          else
+            echo "VITE_POSTHOG_KEY is unset; Staging build will keep PostHog analytics safely disabled (fail-closed)."
+          fi
           bun install --frozen-lockfile
           npm run build
           node scripts/ci/generate-staging-wrangler.mjs
