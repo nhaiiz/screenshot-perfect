@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -185,5 +187,22 @@ describe("Marketplace Lite", () => {
       "href",
       "/explore?store_id=10000000-0000-4000-8000-000000000077",
     );
+  });
+
+  it("keeps sticky header CSS free of global html/body overflow-x: hidden regressions", async () => {
+    render(<Marketplace initialView="catalog" />);
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(4));
+    const header = document.querySelector("header.marketplace-header");
+    expect(header).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Vừa Ngon Vừa Hời Trang chủ" })).toBeInTheDocument();
+    expect(screen.getByText("TP. Hồ Chí Minh")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Xem danh sách Vé của tôi" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Khám phá tất cả túi phần ăn hôm nay" })).toBeInTheDocument();
+
+    const dinnerTicketCss = readFileSync(resolve(__dirname, "dinner-ticket.css"), "utf8");
+    const marketplaceCss = readFileSync(resolve(__dirname, "marketplace.css"), "utf8");
+    expect(marketplaceCss).toMatch(/\.marketplace-header\s*\{[^}]*position:\s*sticky/s);
+    expect(dinnerTicketCss).not.toMatch(/(?:html|body)[^{]*\{[^}]*overflow-x:\s*hidden/s);
+    expect(dinnerTicketCss).not.toMatch(/\.cbt-reservation-root\s*\{[^}]*overflow-x:\s*hidden/s);
   });
 });
