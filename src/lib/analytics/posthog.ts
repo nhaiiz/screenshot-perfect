@@ -45,9 +45,11 @@ const ALLOWED_PROPERTY_KEYS = new Set([
   "utm_source",
   "utm_medium",
   "utm_campaign",
+  "utm_content",
   "device_type",
   "$geoip_disable",
   "signup_surface",
+  "section_name",
   "quantity",
   "replayed",
 ]);
@@ -94,6 +96,7 @@ export function sanitizeAnalyticsProperties(
     utm_source: utm.utm_source,
     utm_medium: utm.utm_medium,
     utm_campaign: utm.utm_campaign,
+    ...(utm.utm_content ? { utm_content: utm.utm_content } : {}),
     $geoip_disable: true,
   };
 
@@ -123,6 +126,10 @@ export function sanitizeAnalyticsProperties(
       if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.includes("?")) {
         continue;
       }
+      // Enforce canonical identifier format for bag_id / store_id (never store names or free text)
+      if ((key === "bag_id" || key === "store_id") && !/^[a-zA-Z0-9_-]{1,64}$/.test(trimmed)) {
+        continue;
+      }
       sanitized[key] = trimmed.slice(0, 128);
     } else if (typeof rawVal === "number" && !Number.isNaN(rawVal)) {
       sanitized[key] = rawVal;
@@ -142,20 +149,42 @@ function permitsSensitiveRouteEvent(path: string, event: string) {
     (event === "reservation_confirmed" && /^\/reserve\/[0-9a-f-]{36}$/i.test(path));
 }
 
+export function isAutomatedOrLocalTraffic(): boolean {
+  if (typeof window === "undefined") return true;
+  if (typeof navigator !== "undefined" && navigator.webdriver === true) {
+    return true;
+  }
+  const hostname = window.location?.hostname?.toLowerCase() ?? "";
+  if (
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "[::1]" ||
+    (hostname === "localhost" && !import.meta.env["VITEST"])
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function initPostHog(): boolean {
   if (typeof window === "undefined") return false;
   if (isPostHogInitialized) return true;
+
+  // Exclude automated testing, headless browsers, and local development traffic
+  if (isAutomatedOrLocalTraffic()) {
+    return false;
+  }
 
   // Consent Gate: Zero initialization before explicit consent
   if (!hasConsent()) {
     return false;
   }
 
-  // Config Gate: Valid Project API Key (phc_*) required
+  // Config Gate: Valid Project API Key (phc_*) & non-development env required
   const config = getAnalyticsConfig();
-  if (!config.isValid || !config.posthogKey) {
+  if (!config.isValid || !config.posthogKey || config.env === "development") {
     if (config.env !== "production") {
-      console.warn(`[CBT Analytics] PostHog initialization deferred: ${config.reason}`);
+      console.warn(`[CBT Analytics] PostHog initialization deferred: ${config.reason || "development environment"}`);
     }
     return false;
   }
@@ -311,8 +340,8 @@ export function trackAnalyticsEvent(
 ): boolean {
   if (typeof window === "undefined") return false;
 
-  // 1. Consent Gate: Must be explicitly granted
-  if (!hasConsent()) {
+  // 1. Exclude automated/local traffic and verify explicit consent
+  if (isAutomatedOrLocalTraffic() || !hasConsent()) {
     return false;
   }
 

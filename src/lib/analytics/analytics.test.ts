@@ -470,14 +470,14 @@ describe("PR-MVP-03.3 PostHog Product Analytics Suite", () => {
       trackAnalyticsEvent("reminder_click", {
         placement: "next_dinner_timetable",
         clock_mode: "countdown",
-        store_id: "Quầy Cà Phê Nâu",
+        store_id: "3a732110-0412-4481-a000-000000000004",
       });
 
       expect(posthog.capture).toHaveBeenCalledWith("reminder_click", expect.objectContaining({
         page_path: "/",
         placement: "next_dinner_timetable",
         clock_mode: "countdown",
-        store_id: "Quầy Cà Phê Nâu",
+        store_id: "3a732110-0412-4481-a000-000000000004",
       }));
     });
 
@@ -582,6 +582,96 @@ describe("PR-MVP-03.3 PostHog Product Analytics Suite", () => {
       (options.loaded as any)(mockPh);
       expect(mockPh.opt_in_capturing).toHaveBeenCalled();
       expect(mockPh.register).toHaveBeenCalledWith({ $geoip_disable: true });
+    });
+  });
+
+  describe("8. Track A02 Market Validation Events & Traffic Exclusions", () => {
+    it("captures the five approved Track A02 events with allowlisted properties and sanitized utm_content", () => {
+      grantConsent();
+      captureAndPersistUtmFromLocation(
+        "?utm_source=facebook&utm_medium=paid_social&utm_campaign=dinner_launch&utm_content=reel_a",
+      );
+
+      expect(trackAnalyticsEvent("explore_cta_click", { entry_point: "header" })).toBe(true);
+      expect(
+        trackAnalyticsEvent("store_select", {
+          store_id: "3a732110-0412-4481-a000-000000000001",
+          entry_point: "behind_the_dinner",
+        }),
+      ).toBe(true);
+      expect(
+        trackAnalyticsEvent("roulette_spin", {
+          bag_id: "731dea10-0412-4481-a000-000000000001",
+          store_id: "3a732110-0412-4481-a000-000000000001",
+          category: "dinner",
+        }),
+      ).toBe(true);
+      expect(
+        trackAnalyticsEvent("bag_section_toggle", {
+          bag_id: "731dea10-0412-4481-a000-000000000001",
+          store_id: "3a732110-0412-4481-a000-000000000001",
+          section_name: "allergens",
+        }),
+      ).toBe(true);
+      expect(
+        trackAnalyticsEvent("bag_card_click", {
+          bag_id: "731dea10-0412-4481-a000-000000000001",
+          store_id: "3a732110-0412-4481-a000-000000000001",
+          category: "dinner",
+          entry_point: "explore_grid",
+        }),
+      ).toBe(true);
+
+      const calls = vi.mocked(posthog.capture).mock.calls;
+      expect(calls.map((c) => c[0])).toEqual(
+        expect.arrayContaining([
+          "explore_cta_click",
+          "store_select",
+          "roulette_spin",
+          "bag_section_toggle",
+          "bag_card_click",
+        ]),
+      );
+      expect(calls[calls.length - 1]![1]).toEqual(
+        expect.objectContaining({
+          utm_source: "facebook",
+          utm_medium: "paid_social",
+          utm_campaign: "dinner_launch",
+          utm_content: "reel_a",
+          entry_point: "explore_grid",
+          environment: "staging",
+        }),
+      );
+    });
+
+    it("strips display store names or invalid identifiers from store_id and bag_id", () => {
+      const sanitized = sanitizeAnalyticsProperties({
+        store_id: "Bếp Mâm Nhỏ",
+        bag_id: "invalid bag id with spaces",
+        section_name: "story",
+      });
+      expect(sanitized["store_id"]).toBeUndefined();
+      expect(sanitized["bag_id"]).toBeUndefined();
+      expect(sanitized["section_name"]).toBe("story");
+    });
+
+    it("blocks local development, 127.0.0.1, and webdriver automated traffic from hosted PostHog", () => {
+      grantConsent();
+
+      // 1. 127.0.0.1 isolated fixture host
+      setMockLocation("http://127.0.0.1:4174/");
+      expect(trackAnalyticsEvent("explore_cta_click", { entry_point: "header" })).toBe(false);
+
+      // 2. Webdriver automation flag
+      setMockLocation("https://staging.vuangonvuahoi.id.vn/");
+      Object.defineProperty(navigator, "webdriver", { value: true, configurable: true });
+      expect(trackAnalyticsEvent("explore_cta_click", { entry_point: "header" })).toBe(false);
+      Object.defineProperty(navigator, "webdriver", { value: false, configurable: true });
+
+      // 3. Development environment
+      __resetAnalyticsStateForTesting();
+      vi.stubEnv("VITE_ANALYTICS_ENV", "development");
+      expect(initPostHog()).toBe(false);
     });
   });
 });

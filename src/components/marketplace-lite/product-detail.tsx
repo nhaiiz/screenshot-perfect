@@ -56,6 +56,11 @@ function DetailHeaderSkeleton({
           {...(originPath === "/explore" && originStoreId
             ? { search: { store_id: originStoreId } }
             : {})}
+          onClick={() => {
+            if (originPath === "/explore") {
+              trackAnalyticsEvent("explore_cta_click", { entry_point: "detail_back" });
+            }
+          }}
           className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 text-xs font-semibold text-[#182420] hover:text-[#C3441B]"
         >
           <ArrowLeft size={15} aria-hidden="true" />
@@ -524,8 +529,16 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     }
   };
 
-  const toggleSection = (id: string) => {
-    setOpenSection(openSection === id ? null : id);
+  const toggleSection = (id: "story" | "pickup" | "allergens" | "policy") => {
+    const isOpening = openSection !== id;
+    setOpenSection(isOpening ? id : null);
+    if (isOpening && bag) {
+      trackAnalyticsEvent("bag_section_toggle", {
+        bag_id: bag.id,
+        store_id: bag.storeId,
+        section_name: id,
+      });
+    }
   };
 
   const statusText = !isAuthoritativeResolved

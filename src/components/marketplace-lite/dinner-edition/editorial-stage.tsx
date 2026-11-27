@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import gsap from "gsap";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
@@ -236,6 +237,14 @@ export function EditorialStage({
             <Link
               to="/bags/$id"
               params={{ id: currentDish.id }}
+              onClick={() =>
+                trackAnalyticsEvent("bag_card_click", {
+                  bag_id: currentDish.id,
+                  store_id: currentDish.storeId,
+                  category: currentDish.category,
+                  entry_point: "dinner_edition",
+                })
+              }
               className="v6-primary-reserve-btn"
               aria-label={`Xem chi tiết và giữ phần ăn ${currentDish.title} giá ${formatPrice(currentDish.price)}`}
             >

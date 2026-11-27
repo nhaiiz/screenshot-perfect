@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowDown, ArrowRight, Clock3, ShoppingBag } from "lucide-react";
@@ -112,7 +113,11 @@ export function CinematicStage() {
                   <span>Khám phá túi tối nay</span>
                   <ArrowDown size={16} aria-hidden="true" />
                 </a>
-                <Link to="/explore" className="cinematic-cta-secondary">
+                <Link
+                  to="/explore"
+                  onClick={() => trackAnalyticsEvent("explore_cta_click", { entry_point: "hero" })}
+                  className="cinematic-cta-secondary"
+                >
                   <span>Xem toàn bộ sàn</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </Link>
