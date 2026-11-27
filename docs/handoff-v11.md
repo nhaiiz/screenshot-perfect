@@ -1,19 +1,31 @@
-# VNVH — Handoff V11 & CI/CD Continuation
+# VNVH — Handoff V11 & CI/CD Final Acceptance
 
-- **Deployed Staging Baseline (giữ nguyên):** V10.3.2 · Commit `3a2f28e7528d6227adbbbe63173d2a27042064dd` · Worker `2ccb7fb5-db22-467b-b77d-c69e27fee512` (`vnvh-staging` / `staging.vuangonvuahoi.id.vn`).
-- **Rollback target sẵn sàng:** V10.3.1 · Worker `1494015b-f616-425a-b898-32ffb7dd10ef`.
-- **CI/CD Foundation Branch & PR:** `ci/vnvh-foundation-v1` (PR #4, chưa merge vào `main`).
+## 1. Baseline & Trạng thái nghiệm thu CI/CD Foundation V1
 
-## Các bước tiếp tục chính xác
+- **Main Commit:** `859c3ac1667355101216a6f1bd7ae70a1271714a`
+- **Active Staging Worker:** `e6c6a38a-7a85-4ced-86ed-b8f3ccf3b836` (`100%` traffic, Deploy #4 SUCCESS, PO Live Smoke Test `8/8 PASS`)
+- **Rollback Target:** `91353285-af5b-4d83-8cd1-d1445e94d95d` (`2a03654bb38cae0e057802c941b66eab1c445db0`)
+- **Preview & Staging Access Protection:** Đã xác minh cả `staging.vuangonvuahoi.id.vn`, `vnvh-staging.namhair14.workers.dev`, và Version Preview URL `e6c6a38a-vnvh-staging.namhair14.workers.dev` đều trả `HTTP 302` tới `https://tight-glitter-478c.cloudflareaccess.com/cdn-cgi/access/login/...`.
+- **Trạng thái Rollback Test qua GitHub Actions:** `NOT VERIFIED` từ CLI (môi trường không có `gh` CLI nên không thể kích hoạt `workflow_dispatch`). **CI/CD Foundation V1 chưa được tuyên bố nghiệm thu hoàn toàn cho tới khi PO chạy xong 2 bước rollback & khôi phục bên dưới.**
 
-1. **Xác nhận Hosted CI trên PR #4 (`ci/vnvh-foundation-v1`):**
-   - Đảm bảo cả 3 job `VNVH CI` (`Classify Release Track`, `Typecheck, Vitest & Cloudflare Build`, `Playwright Browser Regression (Isolated Fixtures)`) đều `success`.
-2. **Cấu hình Repository Secrets (GitHub Free private repo):**
-   - Vào **Settings → Secrets and variables → Actions → Repository secrets** (không dùng Environment Secrets trên GitHub Free private repo), thêm `CLOUDFLARE_API_TOKEN` (Account token scope riêng `vnvh-staging`) và `CLOUDFLARE_ACCOUNT_ID`.
-3. **Merge PR #4 vào `main` và chạy thử deploy CI đầu tiên:**
-   - Sau khi PO duyệt và merge PR #4 vào `main`, lấy **commit SHA mới trên `main`** đã có đủ 3 check `VNVH CI` pass (không dùng commit lịch sử V10.3.2 `3a2f28e7528d6227adbbbe63173d2a27042064dd` vì commit đó chưa có check-runs CI).
-   - Kích hoạt **Actions → VNVH Controlled Staging Deploy → Run workflow** trên nhánh `main` với `commit_sha=<SHA mới>`, `confirm_target=vnvh-staging`, và (nếu là Protected Track) `allow_protected_deploy=true`.
-4. **Quy trình Rollback không tương tác (Staging-only):**
-   - Chạy **VNVH Controlled Staging Deploy** trên `main` với `commit_sha=<SHA đã pass CI trên main>`, `confirm_target=vnvh-staging`, và `rollback_version_id=2ccb7fb5-db22-467b-b77d-c69e27fee512` (hoặc `1494015b-f616-425a-b898-32ffb7dd10ef`). Workflow tự xác thực `wrangler@4.168.0 versions view` và thực thi `wrangler@4.168.0 rollback ... --yes`.
-5. **Tạm dừng tính năng mới:**
-   - Giữ tạm dừng **PostHog audit** và **V11 Admin design lab** cho tới khi PO kích hoạt lại sau khi chốt PR #4.
+## 2. Input thủ công cho Product Owner hoàn tất Task 2 (GitHub Actions)
+
+1. **Bước 1 — Rollback về `91353285-af5b-4d83-8cd1-d1445e94d95d`:**
+   - Mở **GitHub → Actions → VNVH Controlled Staging Deploy → Run workflow** (Branch: `main`)
+   - `commit_sha`: `859c3ac1667355101216a6f1bd7ae70a1271714a`
+   - `confirm_target`: `vnvh-staging`
+   - `rollback_version_id`: `91353285-af5b-4d83-8cd1-d1445e94d95d`
+   - Sau khi chạy xong, xác nhận `91353285-af5b-4d83-8cd1-d1445e94d95d` nhận `100%` traffic, 7 secrets và Access còn nguyên vẹn.
+2. **Bước 2 — Khôi phục lại `e6c6a38a-7a85-4ced-86ed-b8f3ccf3b836`:**
+   - Chạy lại **VNVH Controlled Staging Deploy** (Branch: `main`)
+   - `commit_sha`: `859c3ac1667355101216a6f1bd7ae70a1271714a`
+   - `confirm_target`: `vnvh-staging`
+   - `rollback_version_id`: `e6c6a38a-7a85-4ced-86ed-b8f3ccf3b836`
+   - Xác nhận `e6c6a38a-7a85-4ced-86ed-b8f3ccf3b836` trở lại `100%` traffic và cả 2 domain Staging + Preview URL giữ nguyên Cloudflare Access.
+
+## 3. Hướng dẫn tiếp tục cho Antigravity & Codex (V11 & PostHog)
+
+- Sau khi PO hoàn tất kiểm tra Rollback & duyệt merge `docs/ci-cd-final-acceptance`:
+  - Luôn phát triển trên nhánh riêng (`feat/posthog-audit`, `feat/v11-admin-design-lab`, v.v.) tách từ `main`.
+  - Chạy `npm run typecheck`, `npm run test`, `npm run test:e2e` cục bộ trước khi mở PR vào `main`.
+  - Mọi deploy lên `vnvh-staging` chỉ thực hiện qua `VNVH Controlled Staging Deploy` trên `main` sau khi `VNVH CI` xanh và có phê duyệt của PO; giữ nguyên `BFF_RESERVATIONS_ENABLED="false"`, `BFF_RESERVATION_EMAIL_ENABLED="false"`, Cron OFF, Cloudflare Access ON và tuyệt đối không đụng Production.

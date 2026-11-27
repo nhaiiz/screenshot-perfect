@@ -1,33 +1,35 @@
 # VNVH — CI/CD Foundation V1
 
-Tài liệu vận hành cho nền tảng CI/CD trên GitHub Actions và Cloudflare Wrangler (`wrangler@4.168.0`).
+Tài liệu kiến trúc, vận hành và nghiệm thu nền tảng CI/CD trên GitHub Actions và Cloudflare Wrangler (`wrangler@4.168.0`).
 
-## 1. Phân loại Release Track (`scripts/ci/classify-changes.mjs`)
+## 1. Baseline & Trạng thái hiện tại
 
-- **Frontend Fast Track (`frontend_fast`)**: Chỉ thay đổi UI khách hàng, CSS, assets, docs hoặc E2E (`src/components/` trừ `admin`/`counter`, `src/styles.css`, `src/assets/`, `public/`, `tests/e2e/`, `docs/`).
-- **Standard Track (`standard`)**: Thay đổi BFF nghiệp vụ thông thường (`catalog.ts`, `reservations.ts`, `interests.ts`, `pickup.ts`, `admin-lite.ts`, `reservation-email.ts`), `src/lib/` (trừ `env.ts`), `src/routes/`, `src/hooks/`, Admin/Counter UI hoặc cấu hình build/test.
-- **Protected Track (`protected`)**: Thay đổi `supabase/`, `src/lib/env.ts`, `src/test/security/`, các module auth/authorization/config/session/crypto trong `src/server/api-v2/`, `nitro.config.ts`, `wrangler*.json`, `package.json`, `bun.lock`, `.github/`, `scripts/ci/`, hoặc **bất kỳ đường dẫn không xác định/mơ hồ nào (fail closed)**.
+- **Nhánh mặc định:** `main` (`859c3ac1667355101216a6f1bd7ae70a1271714a`)
+- **Staging Worker (`vnvh-staging`):** `e6c6a38a-7a85-4ced-86ed-b8f3ccf3b836` (100% traffic, Deploy #4 PASS, PO Live Smoke Test 8/8 PASS)
+- **Rollback Target sẵn sàng:** `91353285-af5b-4d83-8cd1-d1445e94d95d` (`2a03654bb38cae0e057802c941b66eab1c445db0`)
+- **Giới hạn GitHub Free Private Repo:** Không có Environment Required Reviewers và Environment Secrets; sử dụng **Repository Secrets** (`CLOUDFLARE_API_TOKEN` scope riêng Individual Worker Editor cho `vnvh-staging`, `CLOUDFLARE_ACCOUNT_ID`).
 
-## 2. Tương thích GitHub Free Private Repo
+## 2. Phân loại Release Track (`scripts/ci/classify-changes.mjs`)
 
-- Nhánh mặc định trên GitHub (`origin`) là `main`, repository ở trạng thái **private**.
-- Trên gói **GitHub Free cho private repository**, cả **Environment Required Reviewers** lẫn **Deployment Environment Secrets** đều **không khả dụng** (chỉ có từ gói Pro/Team/Enterprise hoặc repo public).
-- Vì vậy:
-  - Sử dụng **Repository Secrets** (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) thay vì Environment Secrets.
-  - Quy trình deploy an toàn dựa trên: `workflow_dispatch` chỉ chạy trên `refs/heads/main`, nhập `commit_sha` 40 ký tự hex bất biến, kiểm tra tổ tiên thuộc nhánh tin cậy, xác minh cả `.github/workflows/ci.yml` lẫn đủ 3 check (`Classify Release Track`, `Typecheck, Vitest & Cloudflare Build`, `Playwright Browser Regression (Isolated Fixtures)`) đã `success` trên đúng SHA đó, chặn `Protected Track` nếu không bật `allow_protected_deploy=true`, và tách 2 job cô lập (`validate-and-build` không có token Cloudflare; `deploy` chỉ tải artifact và xác thực `.output/server/wrangler.staging.ci.json` trước khi chạy `wrangler@4.168.0`).
+- **Frontend Fast Track (`frontend_fast`):** Chỉ thay đổi UI khách hàng, CSS, assets, docs hoặc E2E.
+- **Standard Track (`standard`):** Thay đổi BFF nghiệp vụ thông thường, `src/lib/` (trừ `env.ts`), `src/routes/`, `src/hooks/`, Admin/Counter UI hoặc cấu hình build/test.
+- **Protected Track (`protected`):** Thay đổi `supabase/`, `src/lib/env.ts`, `src/test/security/`, auth/authorization/config/session/crypto trong `src/server/api-v2/`, `nitro.config.ts`, `wrangler*.json`, `package.json`, `bun.lock`, `.github/`, `scripts/ci/`, hoặc **đường dẫn không xác định/mơ hồ hoặc không xác lập được baseline (fail closed)**.
 
-## 3. Cloudflare API Token tối thiểu (ưu tiên scope riêng `vnvh-staging`)
+## 3. Kiến trúc Deploy & Bảo mật
 
-Tạo **Account API Token** trên account chứa `vnvh-staging` với quyền tối thiểu:
-- `Account` → `Workers Scripts` → `Edit` (scope giới hạn riêng cho Worker `vnvh-staging`).
-- `Account` → `Account Settings` → `Read` (để `wrangler deployments list` / `versions view` hoạt động).
-- **Tránh cấp quyền `Zone -> Workers Routes -> Edit`** nếu không thật sự cần thiết: custom domain `staging.vuangonvuahoi.id.vn` đã được bind sẵn trên `vnvh-staging`. Chỉ bổ sung quyền route nếu `wrangler deploy` báo lỗi đồng bộ custom domain.
-- Tuyệt đối không đưa token vào source code hoặc log.
+- **CI (`ci.yml`):** Chạy 3 job (`Classify Release Track`, `Typecheck, Vitest & Cloudflare Build`, `Playwright Browser Regression (Isolated Fixtures)`) với `permissions: contents: read` và không có secret Cloudflare.
+- **Cổng Deploy (`deploy-staging.yml`):**
+  - Chỉ chạy qua `workflow_dispatch` trên `refs/heads/main`, bắt buộc `commit_sha` 40 ký tự hex và `confirm_target=vnvh-staging`.
+  - Xác minh cả 3 job CI đều `success` trong **cùng một run** `.github/workflows/ci.yml` cho đúng `commit_sha`.
+  - Đóng gói `.output/` thành `.tar.gz` + `.sha256`; job `deploy` (tách biệt khỏi build) xác thực checksum, chặn symlink/hardlink/path traversal `..` (cho phép `[...].mjs` của Nitro), và kiểm tra độc lập toàn bộ `wrangler.staging.ci.json` trước khi deploy.
+  - Triển khai version-only (`wrangler@4.168.0 versions upload` + `versions view` + `versions deploy <id>@100 --yes`), không gọi `triggers deploy`, không đổi DNS/routes/Cron/Access/secrets.
+  - Kiểm tra bắt buộc `HTTP 302` tới `https://tight-glitter-478c.cloudflareaccess.com/cdn-cgi/access/login/...` trên cả `staging.vuangonvuahoi.id.vn` và `vnvh-staging.namhair14.workers.dev` (cùng Version Preview URL `e6c6a38a-vnvh-staging.namhair14.workers.dev` đã xác minh đều chuyển hướng Access).
 
-## 4. Chiến lược commit đầu tiên có CI (không dùng lại commit lịch sử V10.3.2)
+## 4. Quy trình phát triển chuẩn cho Antigravity & Codex
 
-- Commit lịch sử V10.3.2 (`3a2f28e7528d6227adbbbe63173d2a27042064dd`) ra đời trước khi có `.github/workflows/ci.yml`, nên **không có check-run `VNVH CI`** trên GitHub và sẽ bị cổng `deploy-staging.yml` từ chối đúng theo thiết kế.
-- Chiến lược hợp lệ cho lần deploy CI đầu tiên:
-  1. Merge `ci/vnvh-foundation-v1` (và `feat/v10-3-warm-genz-design-lab` nếu cần) vào `main` qua Pull Request.
-  2. Lấy **commit SHA mới** trên `main` đã chạy và pass đầy đủ `.github/workflows/ci.yml` (cả Vitest + Build + Playwright E2E).
-  3. Chạy `VNVH Controlled Staging Deploy` (`workflow_dispatch` trên `main`) với `commit_sha` mới đó và `confirm_target=vnvh-staging`.
+1. **Feature Branch:** Tạo nhánh mới từ `main` mới nhất (ví dụ `feat/...` hoặc `fix/...`).
+2. **Commit & Push:** Commit tối giản theo scope và push nhánh tính năng lên `origin`.
+3. **Pull Request & CI:** Mở PR vào `main`; đợi toàn bộ 3 job của `VNVH CI` xanh.
+4. **PO Approval & Merge:** Chỉ merge vào `main` sau khi Product Owner duyệt PR.
+5. **Controlled Staging Deployment:** Lấy **commit SHA mới trên `main`** đã pass `VNVH CI`, chạy **Actions → VNVH Controlled Staging Deploy → Run workflow** trên `main` (`confirm_target=vnvh-staging`, bật `allow_protected_deploy=true` nếu là Protected Track).
+6. **Non-Interactive Rollback (Staging-only):** Chạy **VNVH Controlled Staging Deploy** trên `main` với `commit_sha` đã pass CI, `confirm_target=vnvh-staging` và `rollback_version_id=<UUID bản ổn định trước đó>` (workflow thực thi `wrangler@4.168.0 rollback ... --yes`).
