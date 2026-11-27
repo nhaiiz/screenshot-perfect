@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * CỨU BỮA TỐI — POSTHOG PRODUCT ANALYTICS CONTRACT (PR-MVP-03.3)
+ * CỨU BỮA TỐI — POSTHOG PRODUCT ANALYTICS CONTRACT (Track A02)
  * Privacy-conscious quantitative analytics taxonomy for Market Validation
  * ============================================================================
  */
@@ -10,24 +10,36 @@ export type AnalyticsEnvironment = "development" | "staging" | "production";
 export type ConsentStatus = "granted" | "denied" | null;
 
 /**
- * Approved PostHog Event Names (P0 & P1)
- * Conceptual 'page_view' maps to PostHog's native '$pageview' event.
+ * Approved PostHog Event Names
+ * - Preserved 9 existing events
+ * - Added 5 minimal Track A02 Market Validation client events
  */
 export type AllowedAnalyticsEvent =
-  | "$pageview" // P0: Conceptual page_view
-  | "explore_open" // P0: Public /explore surface opened
-  | "bag_view" // P0: Rescue bag displayed on /bags/$id
-  | "reserve_click" // P0: Intent to reserve (CTA clicked on /bags/$id)
-  | "reminder_click" // P0: The Dinner Flip Clock reminder modal opened
-  | "filter_applied" // P1: Category or sorting filter change on /explore
-  | "interest_signup" // PR-MVP-04.2: Successful interest signup for rescue bag
-  | "reservation_confirmed" // PR05.2: Successful backend-confirmed bag reservation
-  | "reservation_cancelled"; // PR05.2: Cancelled customer reservation
+  | "$pageview"
+  | "explore_open"
+  | "filter_applied"
+  | "reminder_click"
+  | "bag_view"
+  | "reserve_click"
+  | "reservation_confirmed"
+  | "reservation_cancelled"
+  | "interest_signup"
+  | "explore_cta_click"
+  | "store_select"
+  | "roulette_spin"
+  | "bag_section_toggle"
+  | "bag_card_click";
+
+export type ExploreCtaEntryPoint = "header" | "hero" | "flip_clock" | "detail_back" | "dinner_edition";
+export type StoreSelectEntryPoint = "behind_the_dinner" | "timetable" | "explore_filter";
+export type BagCardEntryPoint = "explore_grid" | "explore_index" | "dinner_edition" | "timetable";
+export type BagSectionName = "story" | "pickup" | "allergens" | "policy";
 
 export interface UtmAttribution {
   utm_source: string;
   utm_medium: string;
   utm_campaign: string;
+  utm_content?: string | undefined;
 }
 
 export type DeviceType = "mobile" | "tablet" | "desktop";
@@ -37,7 +49,7 @@ export type DeviceType = "mobile" | "tablet" | "desktop";
  * Any property not in this schema will be discarded during sanitization.
  */
 export interface AllowedEventProperties {
-  page_path?: string | undefined; // Sanitized route template (e.g. "/", "/explore", "/bags/$id")
+  page_path?: string | undefined;
   environment?: AnalyticsEnvironment | undefined;
   bag_id?: string | undefined;
   store_id?: string | undefined;
@@ -46,13 +58,15 @@ export interface AllowedEventProperties {
   category?: string | undefined;
   availability?: string | undefined;
   clock_mode?: ("live_clock" | "countdown") | undefined;
-  entry_point?: string | undefined;
+  entry_point?: (ExploreCtaEntryPoint | StoreSelectEntryPoint | BagCardEntryPoint | string) | undefined;
+  section_name?: BagSectionName | undefined;
   filter_type?: ("category" | "sort") | undefined;
   filter_value?: string | undefined;
   result_count?: number | undefined;
   utm_source?: string | undefined;
   utm_medium?: string | undefined;
   utm_campaign?: string | undefined;
+  utm_content?: string | undefined;
   device_type?: DeviceType | undefined;
   $geoip_disable?: boolean | undefined;
   [key: string]: unknown;

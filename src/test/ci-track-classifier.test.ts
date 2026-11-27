@@ -229,6 +229,15 @@ describe("CI release track classifier", () => {
     expect(deployYaml).toMatch(/wrangler@4\.168\.0 versions deploy "\$\{UPLOADED_VERSION_ID\}@100"/);
     expect(deployYaml).not.toMatch(/wrangler@4\.168\.0 deploy\b/);
     expect(deployYaml).not.toMatch(/wrangler(?:@[^\s]+)?\s+triggers\s+deploy/);
+    expect(deployYaml).toMatch(/VITE_ANALYTICS_ENV:\s*staging/);
+    expect(deployYaml).toMatch(/VITE_POSTHOG_HOST:\s*https:\/\/us\.i\.posthog\.com/);
+    expect(deployYaml).toMatch(/VITE_POSTHOG_KEY:\s*\$\{\{\s*secrets\.VITE_POSTHOG_KEY\s*\}\}/);
+    expect(deployYaml).toMatch(/phx_\*/);
+    const ciYaml = readFileSync(
+      resolve(__dirname, "../../.github/workflows/ci.yml"),
+      "utf8",
+    );
+    expect(ciYaml).not.toMatch(/VITE_POSTHOG_KEY/);
   });
 
   it("validates a real Cloudflare Nitro build archive containing [...].mjs chunks", () => {

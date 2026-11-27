@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import type { Category, Listing } from "@/lib/marketplace/catalog";
 import { formatVietnamTimeRange, type PublicPartnerStore } from "@/lib/marketplace/checkout";
@@ -177,6 +178,12 @@ export function BehindTheDinner({
                   <Link
                     to="/explore"
                     search={{ store_id: store.id }}
+                    onClick={() =>
+                      trackAnalyticsEvent("store_select", {
+                        store_id: store.id,
+                        entry_point: "behind_the_dinner",
+                      })
+                    }
                     className="v6-kitchen-cta-link"
                     aria-label={`Xem túi của ${store.name}`}
                   >

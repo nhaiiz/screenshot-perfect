@@ -342,10 +342,11 @@ export function DinnerFlipClock({
       },
     );
 
+    const activeListing = activeItem ? listingById.get(activeItem.id) : undefined;
     trackAnalyticsEvent("reminder_click", {
       placement: "next_dinner_timetable",
       clock_mode: mode === "live_clock" ? "live_clock" : "countdown",
-      store_id: targetStoreName || undefined,
+      ...(activeListing?.storeId ? { store_id: activeListing.storeId } : {}),
     });
 
     setShowReminderModal(true);
@@ -499,7 +500,13 @@ export function DinnerFlipClock({
                   <ArrowRight size={15} aria-hidden="true" />
                 </Link>
               ) : (
-                <Link to="/explore" className="cbt-next-dinner-btn-primary">
+                <Link
+                  to="/explore"
+                  onClick={() =>
+                    trackAnalyticsEvent("explore_cta_click", { entry_point: "flip_clock" })
+                  }
+                  className="cbt-next-dinner-btn-primary"
+                >
                   <span>{evalRes.primaryAction.label}</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </Link>
@@ -508,6 +515,9 @@ export function DinnerFlipClock({
               {evalRes.operationalState !== "after_pickup" && (
                 <Link
                   to="/explore"
+                  onClick={() =>
+                    trackAnalyticsEvent("explore_cta_click", { entry_point: "flip_clock" })
+                  }
                   className="cbt-next-dinner-link-catalog"
                   aria-label="Khám phá toàn bộ túi trên sàn"
                 >
@@ -624,6 +634,12 @@ export function DinnerFlipClock({
                         aria-selected={isSelected}
                         onClick={() => {
                           setSelectedRowId(item.id);
+                          if (rowListing?.storeId) {
+                            trackAnalyticsEvent("store_select", {
+                              store_id: rowListing.storeId,
+                              entry_point: "timetable",
+                            });
+                          }
                           trackEvent("shop_row_click", {
                             storeName: item.store,
                             district: item.district,
@@ -657,6 +673,14 @@ export function DinnerFlipClock({
                       <Link
                         to="/bags/$id"
                         params={{ id: item.id }}
+                        onClick={() =>
+                          trackAnalyticsEvent("bag_card_click", {
+                            bag_id: item.id,
+                            ...(rowListing?.storeId ? { store_id: rowListing.storeId } : {}),
+                            ...(rowListing?.category ? { category: rowListing.category } : {}),
+                            entry_point: "timetable",
+                          })
+                        }
                         className="cbt-dir-row-link"
                         aria-label={`Mở trang túi phần ăn của ${item.store}`}
                         title={`Xem túi tại ${item.store}`}

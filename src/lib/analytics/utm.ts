@@ -45,12 +45,14 @@ export function extractUtmFromSearch(searchStr: string): UtmAttribution | null {
     const source = sanitizeUtmValue(params.get("utm_source"));
     const medium = sanitizeUtmValue(params.get("utm_medium"));
     const campaign = sanitizeUtmValue(params.get("utm_campaign"));
+    const content = sanitizeUtmValue(params.get("utm_content"));
 
-    if (source || medium || campaign) {
+    if (source || medium || campaign || content) {
       return {
         utm_source: source || "unknown",
         utm_medium: medium || "unknown",
         utm_campaign: campaign || "unknown",
+        ...(content ? { utm_content: content } : {}),
       };
     }
   } catch {
@@ -74,10 +76,12 @@ export function getStoredUtm(): UtmAttribution {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<UtmAttribution>;
       if (parsed && typeof parsed === "object") {
+        const content = sanitizeUtmValue(parsed.utm_content);
         return {
           utm_source: sanitizeUtmValue(parsed.utm_source) || "direct",
           utm_medium: sanitizeUtmValue(parsed.utm_medium) || "direct",
           utm_campaign: sanitizeUtmValue(parsed.utm_campaign) || "direct",
+          ...(content ? { utm_content: content } : {}),
         };
       }
     }

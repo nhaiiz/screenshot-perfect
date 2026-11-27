@@ -185,6 +185,12 @@ function TableDishPlatter({
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
+    trackAnalyticsEvent("bag_card_click", {
+      bag_id: listing.id,
+      store_id: listing.storeId,
+      category: listing.category,
+      entry_point: "explore_grid",
+    });
     const seedBag = seedPublicBagPreview(listing);
     if (imgRef.current) {
       e.preventDefault();
@@ -362,6 +368,12 @@ function TableIndexRow({
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
+    trackAnalyticsEvent("bag_card_click", {
+      bag_id: listing.id,
+      store_id: listing.storeId,
+      category: listing.category,
+      entry_point: "explore_index",
+    });
     const seedBag = seedPublicBagPreview(listing);
     if (imgRef.current) {
       e.preventDefault();
@@ -578,6 +590,12 @@ export function Marketplace({
     const trimmed = nextStoreId.trim();
     if (trimmed === selectedStoreId) return;
     setSelectedStoreId(trimmed);
+    if (trimmed) {
+      trackAnalyticsEvent("store_select", {
+        store_id: trimmed,
+        entry_point: "explore_filter",
+      });
+    }
     setSpotlightDishId(null);
     setRoulettePick(null);
     if (initialView === "catalog" && router && typeof router.navigate === "function") {
@@ -639,6 +657,12 @@ export function Marketplace({
         block: "center",
       });
     }
+
+    trackAnalyticsEvent("roulette_spin", {
+      bag_id: chosen.id,
+      store_id: chosen.storeId,
+      category: chosen.category,
+    });
 
     trackEvent("click_explore", {
       dishId: chosen.id,
@@ -798,6 +822,9 @@ export function Marketplace({
               to="/explore"
               search={() => ({})}
               hash=""
+              onClick={() =>
+                trackAnalyticsEvent("explore_cta_click", { entry_point: "header" })
+              }
               className="marketplace-shortcut-btn"
               aria-label="Khám phá tất cả túi phần ăn hôm nay"
             >
