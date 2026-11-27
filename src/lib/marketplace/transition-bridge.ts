@@ -54,9 +54,9 @@ function resolveVisualBorderRadius(el: HTMLElement, explicit?: string): string {
         return parentStyle.borderRadius;
       }
     }
-    return window.innerWidth < 640 ? "56px 56px 20px 20px" : "84px 84px 28px 28px";
+    return "20px";
   }
-  return "84px 84px 28px 28px";
+  return "20px";
 }
 
 class TransitionBridgeManager {

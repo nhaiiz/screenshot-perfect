@@ -18,27 +18,27 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F7F1E5] px-6 py-16 text-[#173F35]">
-      <div className="w-full max-w-md rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-8 text-center shadow-[0_8px_30px_-12px_rgba(23,63,53,0.1)]">
-        <p className="text-[13px] font-semibold tracking-wider text-[#4E645B] uppercase">
+    <main className="flex min-h-screen items-center justify-center bg-[#FFFFFF] px-6 py-16 text-[#182420]">
+      <div className="w-full max-w-md rounded-[20px] border border-[#E8E8E8] bg-[#F7F8F7] p-8 text-center shadow-[0_8px_24px_-12px_rgba(24,36,32,0.08)]">
+        <p className="inline-block rounded-full bg-[#FFF0E6] px-3 py-1 text-[12px] font-semibold tracking-wider text-[#C3441B] uppercase">
           Vừa Ngon Vừa Hời · 404
         </p>
-        <h1 className="mt-3 font-serif text-3xl font-normal text-[#173F35]">
+        <h1 className="mt-4 font-display text-3xl font-bold tracking-[-0.02em] text-[#182420]">
           Trang này không tồn tại
         </h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-[#4E645B]">
+        <p className="mt-3 text-[15px] leading-relaxed text-[#54625E]">
           Đường dẫn bạn vừa mở không còn hiệu lực hoặc đã được chuyển sang khu vực khác.
         </p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
           <Link
             to="/explore"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#173F35] px-5 py-2.5 text-[15px] font-medium text-[#F7F1E5] transition-colors hover:bg-[#102D25] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173F35]"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] bg-[#C3441B] px-5 py-2.5 text-[15px] font-semibold text-white transition-colors hover:bg-[#A63612] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E55A2B]"
           >
             Xem thực đơn hôm nay
           </Link>
           <Link
             to="/"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#173F35]/25 px-5 py-2.5 text-[15px] font-medium text-[#173F35] transition-colors hover:bg-[#173F35]/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173F35]"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-[#D4D8D6] bg-white px-5 py-2.5 text-[15px] font-semibold text-[#182420] transition-colors hover:bg-[#FFF0E6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E55A2B]"
           >
             Về trang chủ
           </Link>
@@ -56,15 +56,15 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F7F1E5] px-6 py-16 text-[#173F35]">
-      <div className="w-full max-w-md rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-8 text-center shadow-[0_8px_30px_-12px_rgba(23,63,53,0.1)]">
-        <p className="text-[13px] font-semibold tracking-wider text-[#DF5A2E] uppercase">
+    <main className="flex min-h-screen items-center justify-center bg-[#FFFFFF] px-6 py-16 text-[#182420]">
+      <div className="w-full max-w-md rounded-[20px] border border-[#E8E8E8] bg-[#F7F8F7] p-8 text-center shadow-[0_8px_24px_-12px_rgba(24,36,32,0.08)]">
+        <p className="inline-block rounded-full bg-[#FFF0E6] px-3 py-1 text-[12px] font-semibold tracking-wider text-[#C3441B] uppercase">
           Gián đoạn tạm thời
         </p>
-        <h1 className="mt-3 font-serif text-3xl font-normal text-[#173F35]">
+        <h1 className="mt-4 font-display text-3xl font-bold tracking-[-0.02em] text-[#182420]">
           Chưa tải được trang này
         </h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-[#4E645B]">
+        <p className="mt-3 text-[15px] leading-relaxed text-[#54625E]">
           Hệ thống gặp sự cố khi hiển thị nội dung. Bạn có thể tải lại trang hoặc quay về trang chủ.
         </p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
@@ -74,13 +74,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
               router.invalidate();
               reset();
             }}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#173F35] px-5 py-2.5 text-[15px] font-medium text-[#F7F1E5] transition-colors hover:bg-[#102D25] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173F35]"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] bg-[#C3441B] px-5 py-2.5 text-[15px] font-semibold text-white transition-colors hover:bg-[#A63612] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E55A2B]"
           >
             Tải lại trang
           </button>
           <a
             href="/"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#173F35]/25 px-5 py-2.5 text-[15px] font-medium text-[#173F35] transition-colors hover:bg-[#173F35]/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173F35]"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-[#D4D8D6] bg-white px-5 py-2.5 text-[15px] font-semibold text-[#182420] transition-colors hover:bg-[#FFF0E6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E55A2B]"
           >
             Về trang chủ
           </a>
@@ -113,7 +113,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600;1,700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&display=swap",
       },
       {
         rel: "stylesheet",

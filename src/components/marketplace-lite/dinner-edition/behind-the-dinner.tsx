@@ -84,7 +84,7 @@ export function BehindTheDinner({
             =================================================================== */}
         {showLoadingState ? (
           <div className="v6-kitchen-status-panel" role="status">
-            <RefreshCw size={20} className="animate-spin text-[#173F35]" aria-hidden="true" />
+            <RefreshCw size={20} className="animate-spin text-[#E55A2B]" aria-hidden="true" />
             <h4 className="v6-kitchen-status-title">Đang tải danh sách gian bếp đối tác…</h4>
             <p className="v6-kitchen-status-desc">
               Hệ thống đang lấy danh sách cửa hàng đối tác đang hoạt động công khai từ máy chủ.
@@ -118,8 +118,7 @@ export function BehindTheDinner({
           </div>
         ) : (
           <div className="v6-kitchen-editorial-directory" role="list">
-            {stores.map((store, idx) => {
-              const indexStr = String(idx + 1).padStart(2, "0");
+            {stores.map((store) => {
               const categoryCopy = KITCHEN_CATEGORY_COPY[store.category];
               const storeListings = listings.filter(
                 (item) => item.storeId.toLowerCase() === store.id.toLowerCase(),
@@ -146,11 +145,9 @@ export function BehindTheDinner({
                   role="listitem"
                   data-partner-store-id={store.id}
                 >
-                  {/* Entry Header: Number, Address, Pickup Window */}
+                  {/* Entry Header: Address & Pickup Window */}
                   <div className="v6-kitchen-entry-meta">
                     <div className="v6-kitchen-index-district">
-                      <span className="v6-kitchen-index">{indexStr}</span>
-                      <span className="v6-kitchen-meta-sep" aria-hidden="true">/</span>
                       <span className="v6-kitchen-district">{store.address}</span>
                     </div>
 

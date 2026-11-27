@@ -1,24 +1,29 @@
 /* ============================================================================
-   CỨU BỮA TỐI — THE DINNER TICKET
-   Premium Commerce × Contemporary Editorial × Restaurant Ticket Design
+   VỪA NGON VỪA HỜI — RESERVATION FLOW & DINNER TICKET
+   Pure White Canvas #FFFFFF | Secondary #F7F8F7 | Tangerine #E55A2B / #C3441B
+   Charcoal Ink #182420 | Soft Peach #FFF0E6 | Honey Cream #FFF6E3 | Success #287A4D
    ============================================================================ */
 
 :root {
-  --cbt-forest: #173F35;
-  --cbt-forest-deep: #0e2922;
-  --cbt-coral: #F26A3D;
-  --cbt-coral-soft: rgba(242, 106, 61, 0.12);
-  --cbt-cream: #F7F1E5;
-  --cbt-cream-light: #FDFBF7;
-  --cbt-ink: #202823;
-  --cbt-ink-muted: rgba(32, 40, 35, 0.65);
-  --cbt-line: rgba(23, 63, 53, 0.12);
-  --cbt-line-strong: rgba(23, 63, 53, 0.22);
+  --cbt-forest: #182420;
+  --cbt-forest-deep: #111a17;
+  --cbt-coral: #e55a2b;
+  --cbt-coral-strong: #c3441b;
+  --cbt-coral-hover: #a63612;
+  --cbt-coral-soft: #fff0e6;
+  --cbt-cream: #ffffff;
+  --cbt-cream-light: #f7f8f7;
+  --cbt-ink: #182420;
+  --cbt-ink-muted: #54625e;
+  --cbt-line: #e8e8e8;
+  --cbt-line-strong: #d4d8d6;
+  --cbt-success: #287a4d;
+  --cbt-success-surface: #e8f3ec;
 }
 
 html,
 body {
-  background-color: var(--cbt-cream);
+  background-color: #ffffff;
   overflow-x: hidden;
   max-width: 100vw;
   width: 100%;
@@ -31,8 +36,8 @@ body {
 .cbt-reservation-root {
   min-height: 100vh;
   min-height: 100dvh;
-  background-color: var(--cbt-cream);
-  color: var(--cbt-forest);
+  background-color: #ffffff;
+  color: #182420;
   font-family: var(--font-sans, "Be Vietnam Pro", sans-serif);
   display: flex;
   flex-direction: column;
@@ -48,223 +53,116 @@ body {
   box-sizing: border-box;
 }
 
-/* ----------------------------------------------------------------------------
-   1. EDITORIAL HEADER & NAVIGATION
-   ---------------------------------------------------------------------------- */
+/* Header */
 .cbt-reservation-header {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(247, 241, 229, 0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--cbt-line);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid #e8e8e8;
 }
 
 .cbt-reservation-header-inner {
-  max-width: 1280px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 0 24px;
   height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   width: 100%;
-  box-sizing: border-box;
-}
-
-@media (max-width: 640px) {
-  .cbt-reservation-header-inner {
-    padding: 0 12px;
-    height: 56px;
-    gap: 6px;
-  }
 }
 
 .cbt-res-back-link {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--cbt-forest);
-  transition: transform 0.2s ease, color 0.2s ease;
+  color: #182420;
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-@media (max-width: 640px) {
-  .cbt-res-back-link {
-    font-size: 12px;
-    gap: 4px;
-  }
-}
-
-.cbt-res-back-link:hover {
-  color: var(--cbt-coral);
-  transform: translateX(-2px);
-}
+.cbt-res-back-link:hover { color: #c3441b; }
 
 .cbt-res-brand-badge {
   display: flex;
   align-items: center;
-  gap: 8px;
   text-decoration: none;
-  color: var(--cbt-forest);
+  color: #182420;
   min-width: 0;
 }
 
-@media (max-width: 640px) {
-  .cbt-res-brand-badge {
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1px;
-    line-height: 1.1;
-    text-align: center;
-  }
-}
-
 .cbt-res-brand-title {
-  font-family: var(--font-serif, "Playfair Display", serif);
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .cbt-res-brand-title {
-    font-size: 14.5px;
-  }
-}
-
-.cbt-res-edition-subtitle {
-  font-size: 11px;
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--cbt-coral);
-  background: var(--cbt-coral-soft);
-  padding: 3px 8px;
-  border-radius: 999px;
-  margin-left: 6px;
+  letter-spacing: -0.02em;
   white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .cbt-res-edition-subtitle {
-    font-size: 8px;
-    letter-spacing: 0.08em;
-    padding: 1px 5px;
-    margin-left: 0;
-  }
 }
 
 .cbt-res-step-counter {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  color: var(--cbt-ink-muted);
+  letter-spacing: 0.04em;
+  color: #c3441b;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
+  padding: 4px 10px;
+  border-radius: 999px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-@media (max-width: 640px) {
-  .cbt-res-step-counter {
-    font-size: 11px;
-  }
-}
-
-/* ----------------------------------------------------------------------------
-   2. 60:40 DESKTOP COMPOSITION & FLUID CONTAINER
-   ---------------------------------------------------------------------------- */
+/* Main Grid */
 .cbt-reservation-main {
   flex: 1;
-  max-width: 1240px;
+  max-width: 1200px;
   margin: 0 auto;
   width: 100%;
-  padding: 32px 24px 80px;
-  box-sizing: border-box;
-}
-
-@media (max-width: 640px) {
-  .cbt-reservation-main {
-    padding: 16px 12px 64px;
-    max-width: 100vw;
-    overflow-x: hidden;
-  }
+  padding: 28px 24px 72px;
 }
 
 .cbt-ticket-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 36px;
+  gap: 28px;
 }
 
 @media (min-width: 1024px) {
   .cbt-ticket-grid {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: 48px;
+    grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+    gap: 40px;
     align-items: start;
   }
 }
 
-/* ----------------------------------------------------------------------------
-   3. PROGRESS RAIL (REFINED 4-STAGE TRACK)
-   ---------------------------------------------------------------------------- */
+/* Progress Rail */
 .cbt-progress-rail {
-  margin-bottom: 28px;
-  padding: 16px 20px;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--cbt-line);
-  border-radius: 20px;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-@media (max-width: 640px) {
-  .cbt-progress-rail {
-    margin-bottom: 18px;
-    padding: 10px 8px;
-    border-radius: 16px;
-  }
+  margin-bottom: 22px;
+  padding: 14px 18px;
+  background: #f7f8f7;
+  border: 1px solid #e8e8e8;
+  border-radius: 16px;
 }
 
 .cbt-progress-track {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  position: relative;
   width: 100%;
-}
-
-@media (max-width: 640px) {
-  .cbt-progress-track {
-    align-items: flex-start;
-  }
 }
 
 .cbt-progress-node {
   display: flex;
   align-items: center;
   gap: 8px;
-  position: relative;
-  z-index: 2;
-  background: transparent;
-}
-
-@media (max-width: 640px) {
-  .cbt-progress-node {
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    flex: 1;
-    min-width: 0;
-    text-align: center;
-  }
+  flex-shrink: 0;
 }
 
 .cbt-node-disc {
@@ -276,162 +174,87 @@ body {
   justify-content: center;
   font-size: 11px;
   font-weight: 700;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  flex-shrink: 0;
-}
-
-@media (max-width: 640px) {
-  .cbt-node-disc {
-    width: 22px;
-    height: 22px;
-    font-size: 10px;
-  }
+  font-variant-numeric: tabular-nums;
 }
 
 .cbt-node-label {
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.02em;
   white-space: nowrap;
-  transition: color 0.25s ease;
 }
 
-@media (max-width: 640px) {
-  .cbt-node-label {
-    font-size: 10px;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-    text-align: center;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-/* State: Completed */
 .cbt-progress-node.is-completed .cbt-node-disc {
-  background: var(--cbt-forest);
+  background: #287a4d;
   color: #ffffff;
 }
+.cbt-progress-node.is-completed .cbt-node-label { color: #287a4d; }
 
-.cbt-progress-node.is-completed .cbt-node-label {
-  color: var(--cbt-forest);
-}
-
-/* State: Current Active */
 .cbt-progress-node.is-current .cbt-node-disc {
-  background: var(--cbt-coral);
+  background: #c3441b;
   color: #ffffff;
-  box-shadow: 0 0 0 4px var(--cbt-coral-soft);
+  box-shadow: 0 0 0 4px #fff0e6;
 }
-
 .cbt-progress-node.is-current .cbt-node-label {
-  color: var(--cbt-forest);
+  color: #c3441b;
   font-weight: 700;
 }
 
-/* State: Upcoming */
 .cbt-progress-node.is-upcoming .cbt-node-disc {
-  background: rgba(23, 63, 53, 0.06);
-  color: var(--cbt-ink-muted);
-  border: 1px solid var(--cbt-line);
+  background: #ffffff;
+  color: #54625e;
+  border: 1px solid #d4d8d6;
 }
-
-.cbt-progress-node.is-upcoming .cbt-node-label {
-  color: var(--cbt-ink-muted);
-}
+.cbt-progress-node.is-upcoming .cbt-node-label { color: #54625e; }
 
 .cbt-rail-divider {
   flex: 1;
-  height: 1.5px;
-  background: var(--cbt-line);
+  height: 2px;
+  background: #e8e8e8;
   margin: 0 10px;
-  transition: background 0.3s ease;
 }
 
-@media (max-width: 640px) {
-  .cbt-rail-divider {
-    align-self: flex-start;
-    margin: 10px 2px 0 2px;
-    min-width: 4px;
-  }
-}
+.cbt-rail-divider.is-active { background: #287a4d; }
 
-.cbt-rail-divider.is-active {
-  background: var(--cbt-forest);
-}
-
-/* ----------------------------------------------------------------------------
-   4. STEP INTERACTION STAGE (LEFT COLUMN ~58%)
-   ---------------------------------------------------------------------------- */
+/* Step Card */
 .cbt-step-card {
   background: #ffffff;
-  border: 1px solid var(--cbt-line);
-  border-radius: 28px;
-  padding: 36px 32px;
-  box-shadow: 0 16px 36px -12px rgba(23, 63, 53, 0.06);
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: 100%;
+  border: 1px solid #e8e8e8;
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: 0 10px 28px -16px rgba(24, 36, 32, 0.08);
 }
 
-@media (max-width: 640px) {
-  .cbt-step-card {
-    padding: 20px 14px;
-    border-radius: 18px;
-  }
-}
-
-.cbt-step-header {
-  margin-bottom: 28px;
-}
+.cbt-step-header { margin-bottom: 22px; }
 
 .cbt-step-kicker {
   display: inline-block;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--cbt-coral);
+  color: #c3441b;
   margin-bottom: 6px;
 }
 
 .cbt-step-title {
-  font-family: var(--font-serif, "Playfair Display", serif);
-  font-size: clamp(26px, 3.2vw, 34px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--cbt-forest);
-  line-height: 1.2;
-  margin: 0 0 8px 0;
-}
-
-@media (max-width: 640px) {
-  .cbt-step-title {
-    font-size: 22px;
-  }
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: clamp(24px, 3vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #182420;
+  line-height: 1.15;
+  margin: 0 0 6px 0;
 }
 
 .cbt-step-desc {
   font-size: 14px;
-  line-height: 1.6;
-  color: var(--cbt-ink-muted);
+  line-height: 1.55;
+  color: #54625e;
   margin: 0;
 }
 
-@media (max-width: 640px) {
-  .cbt-step-desc {
-    font-size: 13px;
-  }
-}
-
-/* ----------------------------------------------------------------------------
-   5. STEP 1: QUANTITY SELECTOR & REASSURANCE
-   ---------------------------------------------------------------------------- */
-.cbt-quantity-fieldset {
-  margin: 28px 0;
-}
+/* Quantity Selector */
+.cbt-quantity-fieldset { margin: 22px 0; }
 
 .cbt-qty-header {
   display: flex;
@@ -439,68 +262,51 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
-.cbt-qty-label {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--cbt-forest);
-}
+.cbt-qty-label { font-size: 14px; font-weight: 700; color: #182420; }
 
 .cbt-qty-stock-pill {
   display: inline-flex;
   align-items: center;
   font-size: 12px;
-  font-weight: 600;
-  color: #15803d;
-  background: rgba(22, 163, 74, 0.1);
-  padding: 3px 10px;
+  font-weight: 700;
+  color: #287a4d;
+  background: #e8f3ec;
+  padding: 4px 10px;
   border-radius: 999px;
 }
 
 .cbt-quantity-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 14px;
-}
-
-@media (max-width: 640px) {
-  .cbt-quantity-grid {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
 }
 
 .cbt-qty-card {
-  padding: 16px 18px;
-  border-radius: 18px;
-  border: 1.5px solid var(--cbt-line);
+  padding: 15px 16px;
+  border-radius: 16px;
+  border: 1.5px solid #e8e8e8;
   background: #ffffff;
   text-align: left;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  position: relative;
-  box-sizing: border-box;
-}
-
-@media (max-width: 640px) {
-  .cbt-qty-card {
-    padding: 14px 16px;
-    border-radius: 14px;
-  }
+  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .cbt-qty-card:hover:not(:disabled) {
-  border-color: var(--cbt-forest);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px -8px rgba(23, 63, 53, 0.12);
+  border-color: #ff884d;
 }
 
 .cbt-qty-card.is-selected {
-  border-color: var(--cbt-forest);
-  background: var(--cbt-cream-light);
-  box-shadow: 0 0 0 2px var(--cbt-forest);
+  border-color: #e55a2b;
+  background: #fff0e6;
+  box-shadow: 0 0 0 1px #e55a2b;
+}
+
+.cbt-qty-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .cbt-qty-card-top {
@@ -510,25 +316,21 @@ body {
   margin-bottom: 6px;
 }
 
-.cbt-qty-number {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--cbt-forest);
-}
+.cbt-qty-number { font-size: 14px; font-weight: 700; color: #182420; }
 
 .cbt-qty-radio-indicator {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  border: 2px solid var(--cbt-line-strong);
+  border: 2px solid #d4d8d6;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .cbt-qty-card.is-selected .cbt-qty-radio-indicator {
-  border-color: var(--cbt-coral);
-  background: var(--cbt-coral);
+  border-color: #c3441b;
+  background: #c3441b;
 }
 
 .cbt-qty-radio-inner {
@@ -539,431 +341,85 @@ body {
 }
 
 .cbt-qty-card-price {
-  font-family: var(--font-serif, "Playfair Display", serif);
-  font-size: 20px;
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: 19px;
   font-weight: 700;
-  color: var(--cbt-forest);
+  color: #e55a2b;
+  font-variant-numeric: tabular-nums;
 }
 
 .cbt-qty-savings-badge {
   display: inline-block;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--cbt-coral);
+  color: #c3441b;
 }
 
-/* Transparent Payment Notice Box */
+/* Reassurance Box */
 .cbt-reassurance-box {
-  background: var(--cbt-cream-light);
-  border: 1px solid var(--cbt-line);
-  border-radius: 18px;
-  padding: 16px 20px;
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  margin: 24px 0;
-  box-sizing: border-box;
-}
-
-@media (max-width: 640px) {
-  .cbt-reassurance-box {
-    padding: 14px;
-    gap: 10px;
-    border-radius: 14px;
-  }
-}
-
-.cbt-reassurance-icon {
-  color: var(--cbt-forest);
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.cbt-reassurance-copy {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--cbt-ink);
-  margin: 0;
-}
-
-.cbt-reassurance-copy strong {
-  color: var(--cbt-forest);
-}
-
-/* ----------------------------------------------------------------------------
-   6. STEP 2: CUSTOMER INFORMATION FORM
-   ---------------------------------------------------------------------------- */
-.cbt-auth-method-selector {
-  display: flex;
-  background: var(--cbt-cream);
-  padding: 4px;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
   border-radius: 14px;
-  gap: 4px;
-  margin-bottom: 24px;
-}
-
-.cbt-auth-method-btn {
-  flex: 1;
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  border: none;
-  background: transparent;
-  color: var(--cbt-ink-muted);
-  cursor: pointer;
+  padding: 14px 16px;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: all 0.2s ease;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 20px 0;
 }
 
-.cbt-auth-method-btn.is-active {
-  background: #ffffff;
-  color: var(--cbt-forest);
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(23, 63, 53, 0.08);
-}
+.cbt-reassurance-icon { color: #c3441b; flex-shrink: 0; margin-top: 2px; }
+.cbt-reassurance-copy { font-size: 13px; line-height: 1.55; color: #182420; margin: 0; }
+.cbt-reassurance-copy strong { color: #c3441b; }
 
-.cbt-input-group {
-  margin-bottom: 20px;
-  width: 100%;
-  box-sizing: border-box;
-}
+/* Form Inputs (Zero icons inside input wrapper — keeps test invariant) */
+.cbt-input-group { margin-bottom: 18px; width: 100%; }
 
 .cbt-input-label {
   display: block;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--cbt-forest);
-  margin-bottom: 8px;
-}
-
-.cbt-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.cbt-input-prefix {
-  position: absolute;
-  left: 16px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--cbt-forest);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  pointer-events: none;
+  color: #182420;
+  margin-bottom: 7px;
 }
 
 .cbt-text-input {
   width: 100%;
   height: 48px;
-  padding: 12px 16px;
-  border-radius: 14px;
-  border: 1.5px solid var(--cbt-line);
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid #d4d8d6;
   background: #ffffff;
-  font-size: 16px; /* Ngăn chặn Safari zoom */
-  color: var(--cbt-forest);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  font-size: 16px;
+  color: #182420;
   outline: none;
-  box-sizing: border-box;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.cbt-text-input::placeholder {
-  color: var(--cbt-ink-muted);
-  opacity: 0.65;
-}
-
-.cbt-text-input.has-prefix {
-  padding-left: 84px;
-}
+.cbt-text-input::placeholder { color: #8c9693; }
 
 .cbt-text-input:focus {
-  border-color: var(--cbt-forest);
-  box-shadow: 0 0 0 3px rgba(23, 63, 53, 0.12);
+  border-color: #e55a2b;
+  box-shadow: 0 0 0 3px rgba(229, 90, 43, 0.14);
 }
 
-.cbt-input-helper {
-  font-size: 12px;
-  color: var(--cbt-ink-muted);
-  margin-top: 6px;
-}
+.cbt-input-helper { font-size: 12px; color: #54625e; margin-top: 6px; }
+.cbt-input-error { font-size: 12px; font-weight: 600; color: #dc2626; margin-top: 6px; }
 
-.cbt-input-error {
-  font-size: 12px;
-  font-weight: 600;
-  color: #dc2626;
-  margin-top: 6px;
-}
-
-/* ----------------------------------------------------------------------------
-   7. STEP 3: THE LITTLE CONVERSATION (INTERACTIVE POSTCARD SURVEY)
-   ---------------------------------------------------------------------------- */
-.cbt-substep-rail {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px;
-  background: rgba(23, 63, 53, 0.04);
-  border: 1px solid var(--cbt-line);
-  border-radius: 14px;
-  margin-bottom: 22px;
-}
-
-.cbt-substep-dots {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.cbt-substep-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1.5px solid var(--cbt-forest);
-  background: transparent;
-  cursor: pointer;
-  padding: 0;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.cbt-substep-dot.is-active {
-  background: var(--cbt-coral);
-  border-color: var(--cbt-coral);
-  transform: scale(1.2);
-}
-
-.cbt-substep-dot.is-passed {
-  background: var(--cbt-forest);
-  border-color: var(--cbt-forest);
-}
-
-.cbt-substep-line {
-  width: 24px;
-  height: 2px;
-  background: var(--cbt-line);
-  transition: background 0.2s ease;
-}
-
-.cbt-substep-line.is-passed {
-  background: var(--cbt-forest);
-}
-
-.cbt-substep-counter {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--cbt-forest);
-}
-
-.cbt-substep-back-btn {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--cbt-coral);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 2px 8px;
-  border-radius: 6px;
-  transition: background 0.15s ease;
-}
-
-.cbt-substep-back-btn:hover {
-  background: var(--cbt-coral-soft);
-}
-
-/* Postcard Choice Grid for Question 1 */
-.cbt-postcard-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-@media (min-width: 600px) {
-  .cbt-postcard-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-.cbt-postcard-card {
-  padding: 14px 16px;
-  background: #ffffff;
-  border: 1.5px solid var(--cbt-line);
-  border-radius: 16px;
-  cursor: pointer;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  position: relative;
-  box-shadow: 0 2px 8px rgba(23, 63, 53, 0.03);
-}
-
-.cbt-postcard-card:hover {
-  border-color: var(--cbt-forest);
-  background: var(--cbt-cream-light);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(23, 63, 53, 0.08);
-}
-
-.cbt-postcard-card.is-selected {
-  border-color: var(--cbt-coral);
-  background: rgba(242, 106, 61, 0.04);
-  box-shadow: 0 0 0 2px var(--cbt-coral), 0 8px 20px rgba(242, 106, 61, 0.12);
-}
-
-.cbt-postcard-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.cbt-postcard-icon-box {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(23, 63, 53, 0.06);
-  color: var(--cbt-forest);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-}
-
-.cbt-postcard-card.is-selected .cbt-postcard-icon-box {
-  background: var(--cbt-coral);
-  color: #ffffff;
-}
-
-.cbt-postcard-radio-dot {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1.5px solid var(--cbt-line-strong);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-}
-
-.cbt-postcard-card.is-selected .cbt-postcard-radio-dot {
-  border-color: var(--cbt-coral);
-}
-
-.cbt-postcard-radio-inner {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--cbt-coral);
-}
-
-.cbt-postcard-title {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--cbt-forest);
-  line-height: 1.35;
-  margin: 0 0 3px 0;
-}
-
-.cbt-postcard-desc {
-  font-size: 11.5px;
-  line-height: 1.4;
-  color: var(--cbt-ink-muted);
-  margin: 0;
-}
-
-.cbt-auto-advance-indicator {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--cbt-coral);
-  font-weight: 700;
-  margin-top: 14px;
-}
-
-/* Question 2 Choice Row Minimal Layout */
-.cbt-pill-rows-container {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.cbt-pill-row-item {
-  padding: 14px 18px;
-  background: #ffffff;
-  border: 1.5px solid var(--cbt-line);
-  border-radius: 14px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  transition: all 0.2s ease;
-}
-
-.cbt-pill-row-item:hover {
-  border-color: var(--cbt-forest);
-  background: var(--cbt-cream-light);
-}
-
-.cbt-pill-row-item.is-selected {
-  border-color: var(--cbt-coral);
-  background: rgba(242, 106, 61, 0.04);
-  box-shadow: 0 0 0 1.5px var(--cbt-coral);
-}
-
-.cbt-pill-row-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--cbt-forest);
-}
-
-.cbt-skip-survey-link {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--cbt-ink-muted);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 6px 10px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  transition: color 0.15s ease;
-}
-
-.cbt-skip-survey-link:hover {
-  color: var(--cbt-coral);
-}
-
-/* ----------------------------------------------------------------------------
-   8. PERSISTENT ORDER SUMMARY STUB (RIGHT COLUMN ~42%)
-   ---------------------------------------------------------------------------- */
+/* Summary Stub */
 .cbt-summary-stub {
   background: #ffffff;
-  border: 1px solid var(--cbt-line);
-  border-radius: 28px;
+  border: 1px solid #e8e8e8;
+  border-radius: 20px;
   overflow: hidden;
-  box-shadow: 0 20px 48px -16px rgba(23, 63, 53, 0.08);
+  box-shadow: 0 12px 30px -16px rgba(24, 36, 32, 0.1);
   position: sticky;
-  top: 96px;
+  top: 88px;
 }
 
 .cbt-stub-header {
-  padding: 18px 24px;
-  background: var(--cbt-forest);
+  padding: 14px 20px;
+  background: #182420;
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -973,169 +429,98 @@ body {
 .cbt-stub-header-tag {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #A3D9C9;
+  color: #f2a93b;
 }
 
 .cbt-stub-header-badge {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  background: rgba(255, 255, 255, 0.15);
-  padding: 2px 8px;
+  background: #c3441b;
+  padding: 3px 9px;
   border-radius: 999px;
   color: #ffffff;
 }
 
 .cbt-stub-photo-frame {
-  height: 160px;
+  aspect-ratio: 16 / 10;
   width: 100%;
-  position: relative;
   overflow: hidden;
+  background: #f7f8f7;
 }
 
-.cbt-stub-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cbt-stub-content {
-  padding: 24px;
-}
+.cbt-stub-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cbt-stub-content { padding: 20px; }
 
 .cbt-stub-dish-title {
-  font-family: var(--font-serif, "Playfair Display", serif);
-  font-size: 22px;
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: 19px;
   font-weight: 700;
-  color: var(--cbt-forest);
-  margin: 0 0 4px 0;
+  color: #182420;
+  margin: 0 0 3px 0;
 }
 
-.cbt-stub-merchant-row {
-  font-size: 13px;
-  color: var(--cbt-ink-muted);
-  font-weight: 600;
-  margin-bottom: 18px;
-}
+.cbt-stub-merchant-row { font-size: 13px; color: #c3441b; font-weight: 600; margin-bottom: 14px; }
 
 .cbt-stub-logistics-list {
-  padding: 14px 0;
-  border-top: 1px solid var(--cbt-line);
-  border-bottom: 1px solid var(--cbt-line);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 13px;
-}
-
-.cbt-stub-logistics-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  color: var(--cbt-ink);
-}
-
-.cbt-stub-logistics-item svg {
-  color: var(--cbt-forest);
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
-.cbt-stub-totals-breakdown {
-  padding: 18px 0;
+  padding: 12px 0;
+  border-top: 1px solid #e8e8e8;
+  border-bottom: 1px solid #e8e8e8;
   display: flex;
   flex-direction: column;
   gap: 8px;
   font-size: 13px;
 }
 
-.cbt-totals-row {
+.cbt-stub-logistics-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--cbt-ink-muted);
+  align-items: flex-start;
+  gap: 8px;
+  color: #182420;
 }
 
+.cbt-stub-logistics-item svg { color: #e55a2b; margin-top: 2px; flex-shrink: 0; }
+
+.cbt-stub-totals-breakdown {
+  padding: 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.cbt-totals-row { display: flex; align-items: center; justify-content: space-between; color: #54625e; }
 .cbt-totals-row.is-grand-total {
   margin-top: 6px;
   padding-top: 10px;
-  border-top: 1.5px dashed var(--cbt-line-strong);
-  color: var(--cbt-forest);
+  border-top: 1.5px dashed #d4d8d6;
+  color: #182420;
 }
 
 .cbt-grand-total-amount {
-  font-family: var(--font-serif, "Playfair Display", serif);
-  font-size: 26px;
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: 22px;
   font-weight: 700;
-  color: var(--cbt-forest);
+  color: #e55a2b;
 }
 
 .cbt-stub-footer-note {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--cbt-ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  color: #7c4a05;
+  background: #fff6e3;
+  border: 1px solid #f3d8a0;
   text-align: center;
   margin: 0;
-  padding: 12px 16px;
-  background: var(--cbt-cream-light);
+  padding: 10px 12px;
   border-radius: 12px;
+  font-weight: 600;
 }
 
-/* ----------------------------------------------------------------------------
-   9. STEP 4: THE LIVING DINNER TICKET & SUCCESS CHOREOGRAPHY
-   ---------------------------------------------------------------------------- */
-.cbt-dinner-ticket-wrapper {
-  max-width: 640px;
-  margin: 0 auto;
-}
-
-.cbt-ticket-success-header {
-  text-align: center;
-  margin-bottom: 28px;
-}
-
-/* Subtle SVG Stroke-Drawn Checkmark */
-.cbt-success-checkmark-svg {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  display: block;
-  margin: 0 auto 12px auto;
-}
-
-.cbt-checkmark-circle {
-  stroke-dasharray: 166;
-  stroke-dashoffset: 166;
-  stroke-width: 2.5;
-  stroke: #16a34a;
-  fill: rgba(22, 163, 74, 0.06);
-  animation: strokeCircle 0.35s cubic-bezier(0.65, 0, 0.45, 1) forwards;
-}
-
-.cbt-checkmark-check {
-  stroke-dasharray: 48;
-  stroke-dashoffset: 48;
-  stroke-width: 3.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke: #16a34a;
-  animation: strokeCheck 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.22s forwards;
-}
-
-@keyframes strokeCircle {
-  100% {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes strokeCheck {
-  100% {
-    stroke-dashoffset: 0;
-  }
-}
+/* Ticket Success Header */
+.cbt-dinner-ticket-wrapper { max-width: 600px; margin: 0 auto; }
+.cbt-ticket-success-header { text-align: center; margin-bottom: 22px; }
 
 .cbt-ticket-success-pill {
   display: inline-flex;
@@ -1143,608 +528,87 @@ body {
   gap: 6px;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #15803d;
-  background: rgba(22, 163, 74, 0.1);
-  border: 1px solid rgba(22, 163, 74, 0.2);
-  padding: 5px 14px;
+  color: #287a4d;
+  background: #e8f3ec;
+  padding: 5px 12px;
   border-radius: 999px;
   margin-bottom: 10px;
 }
 
 .cbt-ticket-main-headline {
-  font-family: var(--font-serif, "Playfair Display", serif);
-  font-size: clamp(28px, 4vw, 36px);
+  font-family: var(--font-display, "Bricolage Grotesque", sans-serif);
+  font-size: clamp(26px, 4vw, 34px);
   font-weight: 700;
-  color: var(--cbt-forest);
+  color: #182420;
   margin: 0 0 6px 0;
 }
 
 .cbt-ticket-subheadline {
-  font-size: 13.5px;
-  color: var(--cbt-ink-muted);
-  max-width: 480px;
-  margin: 0 auto;
-}
-
-/* Printer Slot Container: Simulating the Physical Receipt Extrusion */
-.cbt-printer-slot {
-  position: relative;
-  max-width: 580px;
-  margin: 0 auto;
-}
-
-.cbt-printer-lip {
-  height: 8px;
-  background: #0e2922;
-  border-radius: 6px 6px 0 0;
-  margin: 0 20px;
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(255, 255, 255, 0.1);
-  position: relative;
-  z-index: 20;
-}
-
-/* Crafted Living Dinner Ticket Card with Side Notches */
-.cbt-restaurant-ticket {
-  background: #ffffff;
-  border: 1px solid var(--cbt-line-strong);
-  border-radius: 0 0 28px 28px;
-  position: relative;
-  box-shadow: 0 24px 64px -16px rgba(23, 63, 53, 0.16);
-  overflow: hidden;
-  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease;
-}
-
-.cbt-restaurant-ticket.stage-1 {
-  transform: translateY(-24px);
-  opacity: 0.1;
-  pointer-events: none;
-}
-
-.cbt-restaurant-ticket.stage-2,
-.cbt-restaurant-ticket.stage-3 {
-  transform: translateY(0);
-  opacity: 1;
-}
-
-.cbt-ticket-top-stub {
-  padding: 22px 28px;
-  background: var(--cbt-forest);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.cbt-ticket-watermark-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.cbt-ticket-demo-tag {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  background: var(--cbt-coral);
-  color: #ffffff;
-  padding: 3px 10px;
-  border-radius: 999px;
-}
-
-.cbt-ticket-verified-tag {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  background: var(--cbt-forest);
-  color: var(--cbt-cream);
-  padding: 3px 10px;
-  border-radius: 999px;
-}
-
-.cbt-ticket-cancelled-tag {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  background: #b91c1c;
-  color: #ffffff;
-  padding: 3px 10px;
-  border-radius: 999px;
-}
-
-/* Perforation Notch System */
-.cbt-ticket-perforation-divider {
-  position: relative;
-  height: 24px;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  margin: 0;
-}
-
-.cbt-perforation-notch-left,
-.cbt-perforation-notch-right {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--cbt-cream);
-  border: 1px solid var(--cbt-line-strong);
-  z-index: 10;
-}
-
-.cbt-perforation-notch-left {
-  left: -13px;
-}
-
-.cbt-perforation-notch-right {
-  right: -13px;
-}
-
-.cbt-perforation-dashed-line {
-  width: calc(100% - 32px);
-  margin: 0 auto;
-  border-top: 2px dashed rgba(23, 63, 53, 0.2);
-}
-
-/* Ticket Code Center Area */
-.cbt-ticket-body-stub {
-  padding: 24px 28px 20px 28px;
-  text-align: center;
-}
-
-.cbt-ticket-code-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--cbt-ink-muted);
-  margin-bottom: 6px;
-}
-
-.cbt-ticket-pickup-code {
-  font-family: var(--font-mono, "SF Mono", "Roboto Mono", monospace);
-  font-size: clamp(38px, 6vw, 52px);
-  font-weight: 900;
-  letter-spacing: 0.15em;
-  color: var(--cbt-forest);
-  margin: 4px 0 14px 0;
-  line-height: 1;
-}
-
-.cbt-ticket-copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 18px;
-  border-radius: 999px;
-  border: 1.5px solid var(--cbt-line);
-  background: var(--cbt-cream-light);
-  color: var(--cbt-forest);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.cbt-ticket-copy-btn:hover {
-  border-color: var(--cbt-forest);
-  background: #ffffff;
-  transform: translateY(-1px);
-}
-
-/* Deterministic Countdown & Pickup Window Status Banner */
-.cbt-ticket-countdown-banner {
-  margin: 20px 24px 0 24px;
-  padding: 12px 18px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.cbt-ticket-countdown-banner.is-active {
-  background: rgba(22, 163, 74, 0.08);
-  border: 1px solid rgba(22, 163, 74, 0.25);
-  color: #15803d;
-}
-
-.cbt-ticket-countdown-banner.is-before {
-  background: rgba(242, 106, 61, 0.08);
-  border: 1px solid rgba(242, 106, 61, 0.25);
-  color: #c2410c;
-}
-
-.cbt-ticket-countdown-banner.is-ended {
-  background: rgba(32, 40, 35, 0.06);
-  border: 1px solid rgba(32, 40, 35, 0.15);
-  color: var(--cbt-ink-muted);
-}
-
-.cbt-countdown-status-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.cbt-live-pulse-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #16a34a;
-  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7);
-  animation: pulseGreen 1.8s infinite;
-}
-
-@keyframes pulseGreen {
-  0% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7);
-  }
-  70% {
-    transform: scale(1);
-    box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
-  }
-  100% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
-  }
-}
-
-.cbt-countdown-time-pill {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #ffffff;
-  border: 1px solid currentColor;
-  font-weight: 700;
-  font-size: 11px;
-}
-
-.cbt-countdown-disclaimer {
-  font-size: 11px;
-  color: var(--cbt-ink-muted);
-  margin: 6px 24px 0 24px;
-  text-align: left;
-  line-height: 1.4;
-}
-
-/* Demo QR Section */
-.cbt-ticket-qr-block {
-  margin: 18px 24px 0 24px;
-  padding: 14px 16px;
-  background: var(--cbt-cream-light);
-  border: 1px solid var(--cbt-line);
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.cbt-qr-matrix-box {
-  width: 72px;
-  height: 72px;
-  flex-shrink: 0;
-  background: #ffffff;
-  border: 1px solid var(--cbt-line);
-  border-radius: 10px;
-  padding: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-.cbt-qr-info {
-  text-align: left;
-}
-
-.cbt-qr-tag {
-  display: inline-block;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--cbt-forest);
-  background: rgba(23, 63, 53, 0.08);
-  padding: 2px 8px;
-  border-radius: 999px;
-  margin-bottom: 4px;
-}
-
-.cbt-qr-caption {
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--cbt-ink-muted);
-  margin: 0;
-}
-
-/* Compact Ticket Action Bar */
-.cbt-ticket-action-bar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin: 18px 24px 0 24px;
-}
-
-@media (max-width: 640px) {
-  .cbt-dinner-ticket-wrapper {
-    width: 100%;
-    padding: 0;
-    box-sizing: border-box;
-  }
-  .cbt-restaurant-ticket {
-    border-radius: 20px;
-    width: 100%;
-    box-sizing: border-box;
-  }
-  .cbt-ticket-pickup-code {
-    font-size: clamp(26px, 7vw, 42px);
-    letter-spacing: 0.08em;
-    word-break: break-all;
-  }
-  .cbt-ticket-countdown-banner,
-  .cbt-ticket-qr-block,
-  .cbt-ticket-impact-note {
-    margin-left: 12px;
-    margin-right: 12px;
-  }
-  .cbt-ticket-action-bar {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    margin: 14px 12px 0 12px;
-  }
-  .cbt-ticket-action-btn {
-    padding: 8px 4px;
-    font-size: 11px;
-    gap: 4px;
-  }
-  .cbt-ticket-action-btn span {
-    font-size: 11px;
-  }
-  .cbt-ticket-instruction-card {
-    padding: 16px 14px;
-  }
-}
-
-.cbt-ticket-action-btn {
-  padding: 10px 8px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1.5px solid var(--cbt-line);
-  color: var(--cbt-forest);
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.cbt-ticket-action-btn:hover {
-  border-color: var(--cbt-forest);
-  background: var(--cbt-cream-light);
-  transform: translateY(-1px);
-}
-
-/* Qualitative Impact Note */
-.cbt-ticket-impact-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 18px;
-  margin: 18px 24px 0 24px;
-  background: rgba(23, 63, 53, 0.04);
-  border-radius: 12px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--cbt-forest);
-  text-align: left;
-}
-
-/* Ticket Logistics Table */
-.cbt-ticket-metadata-ledger {
-  margin: 20px 0 0 0;
-  padding: 18px;
-  background: var(--cbt-cream-light);
-  border: 1px solid var(--cbt-line);
-  border-radius: 18px;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-  text-align: left;
-}
-
-@media (min-width: 640px) {
-  .cbt-ticket-metadata-ledger {
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-  }
-}
-
-.cbt-ledger-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cbt-ledger-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--cbt-ink-muted);
-}
-
-.cbt-ledger-value {
   font-size: 14px;
-  font-weight: 700;
-  color: var(--cbt-forest);
+  color: #54625e;
+  max-width: 460px;
+  margin: 0 auto;
 }
 
-.cbt-ledger-subvalue {
-  font-size: 12px;
-  color: var(--cbt-ink-muted);
-}
-
-.cbt-ticket-instruction-card {
-  padding: 22px 28px;
-  background: rgba(23, 63, 53, 0.03);
-  border-top: 1px solid var(--cbt-line);
-  text-align: left;
-}
-
-.cbt-instruction-heading {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--cbt-forest);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.cbt-instruction-p {
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--cbt-ink);
-  margin: 0;
-}
-
-/* Print Styles */
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  .vnvh-dinner-ticket,
-  .vnvh-dinner-ticket *,
-  .cbt-restaurant-ticket,
-  .cbt-restaurant-ticket * {
-    visibility: visible;
-  }
-  .vnvh-dinner-ticket,
-  .cbt-restaurant-ticket {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100% !important;
-    margin: 0 !important;
-    box-shadow: none !important;
-    border: 1px solid #173f35 !important;
-  }
-}
-
-/* ----------------------------------------------------------------------------
-   10. COMMON ACTION BUTTONS & MOTION
-   ---------------------------------------------------------------------------- */
-.cbt-btn-row {
-  display: flex;
-  gap: 14px;
-  margin-top: 28px;
-}
-
-@media (max-width: 640px) {
-  .cbt-btn-row {
-    flex-direction: column-reverse;
-    gap: 10px;
-    margin-top: 20px;
-  }
-}
+/* Buttons */
+.cbt-btn-row { display: flex; gap: 12px; margin-top: 22px; }
 
 .cbt-btn-primary {
   flex: 1;
-  padding: 16px 24px;
-  border-radius: 16px;
-  background: var(--cbt-forest);
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: #c3441b;
   color: #ffffff;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 14.5px;
+  font-weight: 600;
   border: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 4px 14px rgba(23, 63, 53, 0.16);
-  box-sizing: border-box;
-}
-
-@media (max-width: 640px) {
-  .cbt-btn-primary {
-    width: 100%;
-    min-height: 48px;
-    padding: 14px 18px;
-  }
+  text-decoration: none;
+  transition: background-color 0.16s ease, transform 0.16s ease;
 }
 
 .cbt-btn-primary:hover:not(:disabled) {
-  background: var(--cbt-forest-deep);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(23, 63, 53, 0.25);
+  background: #a63612;
+  transform: translateY(-1px);
 }
 
-.cbt-btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+.cbt-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .cbt-btn-secondary {
-  padding: 16px 22px;
-  border-radius: 16px;
+  min-height: 48px;
+  padding: 12px 18px;
+  border-radius: 12px;
   background: #ffffff;
-  border: 1.5px solid var(--cbt-line);
-  color: var(--cbt-forest);
+  border: 1px solid #d4d8d6;
+  color: #182420;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
-  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 
-@media (max-width: 640px) {
-  .cbt-btn-secondary {
-    width: 100%;
-    min-height: 48px;
-    padding: 14px 18px;
-    text-align: center;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-}
+.cbt-btn-secondary:hover { background: #fff0e6; border-color: #ff884d; color: #c3441b; }
 
-.cbt-btn-secondary:hover {
-  background: var(--cbt-cream-light);
-  border-color: var(--cbt-forest);
-}
-
-/* Referral Pill Card */
+/* Referral Card */
 .cbt-referral-pill-card {
-  margin-top: 24px;
-  padding: 18px 22px;
-  border-radius: 18px;
-  background: rgba(242, 106, 61, 0.06);
-  border: 1px solid rgba(242, 106, 61, 0.2);
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #fff0e6;
+  border: 1px solid #ffd9c2;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   text-align: left;
 }
 
@@ -1759,73 +623,74 @@ body {
 .cbt-ref-text-title {
   font-size: 13px;
   font-weight: 700;
-  color: var(--cbt-coral);
+  color: #c3441b;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.cbt-ref-text-desc {
-  font-size: 12px;
-  color: var(--cbt-ink);
-  margin: 2px 0 0 0;
-}
+.cbt-ref-text-desc { font-size: 12.5px; color: #182420; margin: 2px 0 0 0; }
 
 .cbt-ref-copy-btn {
   padding: 8px 14px;
   border-radius: 10px;
   background: #ffffff;
-  border: 1px solid rgba(242, 106, 61, 0.3);
-  color: var(--cbt-coral);
-  font-size: 12px;
+  border: 1px solid #ffd9c2;
+  color: #c3441b;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.2s ease;
 }
 
-.cbt-ref-copy-btn:hover {
-  background: var(--cbt-coral);
-  color: #ffffff;
-}
+.cbt-ref-copy-btn:hover { background: #c3441b; color: #ffffff; border-color: #c3441b; }
 
-/* Mobile Sticky Summary Drawer Trigger */
-.cbt-mobile-summary-trigger {
-  display: none;
-}
+/* Mobile Summary Accordion */
+.cbt-mobile-summary-trigger { display: none; }
 
 @media (max-width: 1023px) {
   .cbt-mobile-summary-trigger {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 18px;
-    background: #ffffff;
-    border: 1px solid var(--cbt-line);
-    border-radius: 16px;
-    margin-bottom: 20px;
+    padding: 12px 16px;
+    background: #f7f8f7;
+    border: 1px solid #e8e8e8;
+    border-radius: 14px;
+    margin-bottom: 18px;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
   }
 }
 
-/* Reduced Motion */
-@media (prefers-reduced-motion: reduce) {
-  .cbt-btn-primary,
-  .cbt-btn-secondary,
-  .cbt-qty-card,
-  .cbt-postcard-card,
-  .cbt-pill-row-item,
-  .cbt-node-disc,
-  .cbt-checkmark-circle,
-  .cbt-checkmark-check,
-  .cbt-restaurant-ticket {
-    transition: none !important;
-    transform: none !important;
-    animation: none !important;
+@media (max-width: 640px) {
+  .cbt-reservation-header-inner { padding: 0 12px; height: 56px; gap: 6px; }
+  .cbt-res-back-link { font-size: 12px; gap: 4px; }
+  .cbt-res-brand-title { font-size: 14.5px; }
+  .cbt-res-step-counter { font-size: 10.5px; padding: 3px 8px; }
+  .cbt-reservation-main { padding: 16px 12px 56px; }
+  .cbt-progress-rail { padding: 10px 8px; margin-bottom: 16px; }
+  .cbt-progress-track { align-items: flex-start; }
+  .cbt-progress-node { flex-direction: column; gap: 4px; flex: 1; min-width: 0; text-align: center; }
+  .cbt-node-disc { width: 22px; height: 22px; font-size: 10px; }
+  .cbt-node-label { font-size: 10px; }
+  .cbt-rail-divider { align-self: flex-start; margin: 10px 2px 0; min-width: 4px; }
+  .cbt-step-card { padding: 18px 14px; border-radius: 16px; }
+  .cbt-quantity-grid { grid-template-columns: 1fr; }
+  .cbt-btn-row { flex-direction: column-reverse; gap: 10px; }
+  .cbt-btn-primary, .cbt-btn-secondary { width: 100%; }
+}
+
+@media print {
+  body * { visibility: hidden; }
+  .vnvh-dinner-ticket, .vnvh-dinner-ticket * { visibility: visible; }
+  .vnvh-dinner-ticket {
+    position: absolute; left: 0; top: 0;
+    width: 100% !important; margin: 0 !important;
+    box-shadow: none !important; border: 1px solid #182420 !important;
   }
 }

@@ -833,11 +833,10 @@ export function Marketplace({
               <div className="dinner-table-header">
                 <div className="dinner-table-header-intro">
                   <div className="dinner-table-eyebrow">
-                    <span className="table-eyebrow-pulsar" aria-hidden="true" />
                     <span>THỰC ĐƠN CUỐI NGÀY · TP. HỒ CHÍ MINH</span>
                   </div>
                   <h1 id="catalog-heading" className="dinner-table-headline">
-                    Bàn ăn chưa khép lại.
+                    Túi ngon mở giữ tối nay.
                   </h1>
                   <p className="dinner-table-lead">
                     Mỗi phần ăn là các món tươi ngon chuẩn bị trong ngày tại bếp đối tác. Đặt giữ
@@ -884,7 +883,7 @@ export function Marketplace({
                   aria-live="polite"
                 >
                   <div className="table-roulette-banner-inner">
-                    <Sparkles size={18} className="shrink-0 text-[#F26A3D]" aria-hidden="true" />
+                    <Sparkles size={18} className="shrink-0 text-[#E55A2B]" aria-hidden="true" />
                     <div className="table-roulette-banner-text">
                       <strong>Gợi ý cho bạn:</strong> {roulettePick.title} tại {roulettePick.store}{" "}
                       ({roulettePick.district}) · {formatPrice(roulettePick.price)}

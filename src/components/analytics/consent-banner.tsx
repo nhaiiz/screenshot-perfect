@@ -1,7 +1,8 @@
 /**
  * ============================================================================
- * CỨU BỮA TỐI — MINIMAL ACCESSIBLE PRIVACY CONSENT BANNER (V10 DESIGN)
- * Non-intrusive floating bar at bottom. Zero tracking before explicit consent.
+ * VỪA NGON VỪA HỜI — NON-BLOCKING PRIVACY CONSENT BANNER
+ * Compact floating Pure White card that stays clear of sticky mobile CTAs.
+ * Zero tracking before explicit consent.
  * ============================================================================
  */
 
@@ -16,6 +17,7 @@ export function ConsentBanner() {
     return getConsentStatus();
   });
   const [mounted, setMounted] = useState(false);
+  const [hasBottomObstruction, setHasBottomObstruction] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -24,6 +26,37 @@ export function ConsentBanner() {
       setStatus(newStatus);
     });
     return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+
+    const evaluatePlacement = () => {
+      const isNarrow = window.innerWidth < 1024;
+      const stickyBar = document.querySelector<HTMLElement>('[data-sticky-cta-bar="true"]');
+      const stickyVisible =
+        stickyBar !== null && stickyBar.getBoundingClientRect().height > 0;
+      const isBagDetailRoute = window.location.pathname.startsWith("/bags/");
+      setHasBottomObstruction(isNarrow && (stickyVisible || isBagDetailRoute));
+    };
+
+    evaluatePlacement();
+    window.addEventListener("resize", evaluatePlacement, { passive: true });
+    window.addEventListener("popstate", evaluatePlacement);
+
+    const observer =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(evaluatePlacement)
+        : null;
+    if (observer && document.body) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+
+    return () => {
+      window.removeEventListener("resize", evaluatePlacement);
+      window.removeEventListener("popstate", evaluatePlacement);
+      observer?.disconnect();
+    };
   }, []);
 
   // Do not render if not mounted or if consent has already been determined
@@ -36,98 +69,45 @@ export function ConsentBanner() {
 
   return (
     <aside
-      className="cbt-consent-banner"
+      className="cbt-consent-banner fixed z-[45] box-border rounded-[16px] border border-[#E8E8E8] bg-[#FFFFFF] px-3.5 py-3 shadow-[0_12px_32px_-8px_rgba(24,36,32,0.14)] sm:left-4 sm:right-auto sm:max-w-[440px] sm:px-4 sm:py-3.5"
       role="region"
       aria-label="Tùy chọn quyền riêng tư & phân tích"
       style={{
-        position: "fixed",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        zIndex: 9998,
-        background: "var(--cbt-surface-brand-cream, #f7f1e5)",
-        borderTop: "1px solid rgba(182, 156, 114, 0.45)",
-        boxShadow: "0 -8px 24px rgba(23, 63, 53, 0.08)",
-        padding: "0.85rem 1.25rem",
-        boxSizing: "border-box",
+        left: "12px",
+        right: "12px",
+        bottom: hasBottomObstruction
+          ? "calc(env(safe-area-inset-bottom, 0px) + 84px)"
+          : "calc(env(safe-area-inset-bottom, 0px) + 12px)",
         fontFamily:
           '"Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       }}
     >
-      <div
-        style={{
-          maxWidth: "1280px",
-          margin: "0 auto",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "1.25rem",
-          flexWrap: "wrap",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.75rem",
-            color: "var(--cbt-forest, #173f35)",
-            fontSize: "0.8125rem",
-            lineHeight: 1.45,
-            flex: "1 1 320px",
-          }}
-        >
-          <ShieldCheck
-            size={18}
+      <div className="flex flex-col gap-2.5 sm:gap-3">
+        <div className="flex items-start gap-2.5 text-[12px] leading-[1.45] text-[#182420] sm:text-[12.5px]">
+          <span
+            className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-[#FFF0E6] text-[#C3441B]"
             aria-hidden="true"
-            style={{ color: "var(--cbt-champagne, #b69c72)", flexShrink: 0 }}
-          />
+          >
+            <ShieldCheck size={14} />
+          </span>
           <span>
-            <strong>Quyền riêng tư:</strong> Vừa Ngon Vừa Hời sử dụng phân tích ẩn danh để đo lường nhu
-            cầu giải cứu phần ăn và tối ưu trải nghiệm. Dữ liệu tuyệt đối không định danh cá nhân.
+            <strong className="font-semibold text-[#182420]">Quyền riêng tư:</strong> Vừa Ngon Vừa
+            Hời đo lường ẩn danh để cải thiện trải nghiệm, tuyệt đối không định danh cá nhân.
           </span>
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "0.65rem",
-            flexShrink: 0,
-          }}
-        >
+        <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={denyConsent}
-            className="cbt-consent-btn-deny"
-            style={{
-              padding: "0.45rem 0.95rem",
-              borderRadius: "6px",
-              background: "transparent",
-              border: "1px solid rgba(23, 63, 53, 0.25)",
-              color: "var(--cbt-forest, #173f35)",
-              fontSize: "0.8125rem",
-              fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.16s ease",
-            }}
+            className="cbt-consent-btn-deny min-h-[36px] cursor-pointer rounded-[10px] border border-[#D4D8D6] bg-[#FFFFFF] px-3.5 py-1.5 text-[12px] font-semibold text-[#182420] transition-colors hover:bg-[#F7F8F7]"
           >
             Từ chối
           </button>
           <button
             type="button"
             onClick={grantConsent}
-            className="cbt-consent-btn-grant"
-            style={{
-              padding: "0.45rem 1.15rem",
-              borderRadius: "6px",
-              background: "var(--cbt-forest, #173f35)",
-              border: "1px solid var(--cbt-forest, #173f35)",
-              color: "#fffcf6",
-              fontSize: "0.8125rem",
-              fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.16s ease",
-            }}
+            className="cbt-consent-btn-grant min-h-[36px] cursor-pointer rounded-[10px] border border-[#C3441B] bg-[#C3441B] px-4 py-1.5 text-[12px] font-semibold text-[#FFFFFF] transition-colors hover:bg-[#A63612]"
           >
             Đồng ý
           </button>

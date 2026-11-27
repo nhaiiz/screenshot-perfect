@@ -49,24 +49,28 @@ function DetailHeaderSkeleton({
   originStoreId?: string | undefined;
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[#173F35]/10 bg-[#F7F1E5]/95 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-12">
+    <header className="sticky top-0 z-30 border-b border-[#E8E8E8] bg-[#FFFFFF]/96 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-12">
         <Link
           to={originPath}
           {...(originPath === "/explore" && originStoreId
             ? { search: { store_id: originStoreId } }
             : {})}
-          className="inline-flex min-h-[44px] items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35] uppercase hover:text-[#F26A3D]"
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 text-xs font-semibold text-[#182420] hover:text-[#C3441B]"
         >
           <ArrowLeft size={15} aria-hidden="true" />
-          <span>Khám phá túi</span>
+          <span className="hidden sm:inline">Khám phá túi</span>
+          <span className="sm:hidden">Quay lại</span>
         </Link>
-        <Link to="/" className="font-serif text-lg font-semibold text-[#173F35]">
+        <Link
+          to="/"
+          className="truncate font-display text-base font-bold tracking-[-0.02em] text-[#182420] sm:text-lg"
+        >
           Vừa Ngon Vừa Hời
         </Link>
         <Link
           to="/my-reservations"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#173F35] hover:text-[#F26A3D]"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[#E8E8E8] px-2.5 py-1.5 text-xs font-semibold text-[#182420] hover:border-[#FF884D] hover:text-[#C3441B]"
         >
           <Ticket size={14} aria-hidden="true" />
           <span>Vé của tôi</span>
@@ -337,11 +341,11 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   // Not found OR direct cold error without preview data
   if (isNotFound || (isAuthoritativeError && !displayDetails && !activeBridgeImage)) {
     return (
-      <div className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35]">
+      <div className="min-h-screen bg-[#FFFFFF] font-sans text-[#182420]">
         <DetailHeaderSkeleton originPath={originPath} originStoreId={originStoreId} />
 
         <main className="mx-auto flex max-w-lg flex-col items-center px-6 py-20 text-center">
-          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-[#DED2BE] bg-[#FFFCF6] text-[#173F35]">
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-[16px] border border-[#FFD9C2] bg-[#FFF0E6] text-[#C3441B]">
             {isAuthoritativeError ? (
               <Leaf size={22} aria-hidden="true" />
             ) : (
@@ -349,13 +353,13 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             )}
           </div>
 
-          <h1 className="font-serif text-3xl font-normal text-[#173F35]">
+          <h1 className="font-display text-3xl font-bold tracking-[-0.02em] text-[#182420]">
             {isAuthoritativeError
               ? "Chưa thể tải thông tin phần ăn"
               : "Túi phần ăn này hiện không còn mở công khai"}
           </h1>
 
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-[#4E645B]">
+          <p className="mt-3 max-w-md text-sm leading-relaxed text-[#54625E]">
             {isAuthoritativeError
               ? "Kết nối đến máy chủ tạm thời bị gián đoạn. Vui lòng thử tải lại trang hoặc xem các phần ăn khác."
               : "Liên kết có thể không đúng, suất ăn đã đóng hoặc cửa hàng đối tác đang tạm ngừng hiển thị công khai."}
@@ -366,7 +370,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               <button
                 type="button"
                 onClick={() => setAttempt((n) => n + 1)}
-                className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
+                className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-[12px] bg-[#C3441B] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#A63612]"
               >
                 <RefreshCw size={15} aria-hidden="true" />
                 <span>Thử lại</span>
@@ -375,13 +379,13 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             <Link
               to="/explore"
               {...(originStoreId ? { search: { store_id: originStoreId } } : {})}
-              className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#173F35] px-6 py-2.5 text-sm font-semibold text-[#F7F1E5] hover:bg-[#123129]"
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-[12px] bg-[#C3441B] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#A63612]"
             >
               <span>Khám phá các túi hôm nay</span>
             </Link>
             <Link
               to="/"
-              className="inline-flex min-h-[46px] items-center rounded-full border border-[#173F35]/25 bg-[#FFFCF6] px-5 py-2.5 text-sm font-semibold text-[#173F35] hover:bg-white"
+              className="inline-flex min-h-[46px] items-center rounded-[12px] border border-[#D4D8D6] bg-white px-5 py-2.5 text-sm font-semibold text-[#182420] hover:bg-[#FFF0E6]"
             >
               Về trang chủ
             </Link>
@@ -391,31 +395,31 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     );
   }
 
-  // Stable direct-entry loading shell preserving the exact 3-zone grid geometry
+  // Stable direct-entry loading shell preserving exact destination geometry (rounded-[20px])
   if (!bag || !displayDetails) {
     return (
       <div
         ref={containerRef}
-        className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35] antialiased"
+        className="min-h-screen bg-[#FFFFFF] font-sans text-[#182420] antialiased"
       >
         <DetailHeaderSkeleton originPath={originPath} originStoreId={originStoreId} />
 
-        <main className="mx-auto max-w-7xl px-4 pt-8 pb-28 sm:px-6 lg:px-12 lg:pt-14 lg:pb-28">
-          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+        <main className="mx-auto max-w-7xl px-4 pt-8 pb-28 sm:px-6 lg:px-12 lg:pt-12 lg:pb-24">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
             <div className="order-2 space-y-4 text-left lg:order-1 lg:col-span-3">
-              <div className="h-4 w-32 rounded bg-[#DED2BE]/70" aria-hidden="true" />
-              <h1 className="font-serif text-3xl leading-[1.12] font-normal tracking-tight text-[#173F35]">
+              <div className="h-4 w-32 rounded bg-[#E8E8E8]" aria-hidden="true" />
+              <h1 className="font-display text-3xl leading-[1.12] font-bold tracking-[-0.02em] text-[#182420]">
                 Đang tải thông tin phần ăn…
               </h1>
-              <p className="text-[14.5px] leading-relaxed text-[#4E645B]">
+              <p className="text-[14.5px] leading-relaxed text-[#54625E]">
                 Đang đồng bộ khung giờ nhận và số lượng khả dụng từ cửa hàng đối tác.
               </p>
             </div>
 
-            <div className="relative order-1 flex flex-col items-center justify-center py-2 lg:order-2 lg:col-span-6 lg:py-6">
+            <div className="relative order-1 flex flex-col items-center justify-center py-2 lg:order-2 lg:col-span-5 lg:py-4">
               <div
                 ref={heroContainerRef}
-                className="relative z-10 flex aspect-4/5 w-full max-w-[380px] items-center justify-center p-2 sm:max-w-[440px]"
+                className="relative z-10 flex aspect-[4/3] w-full max-w-[460px] items-center justify-center overflow-hidden rounded-[20px] border border-[#E8E8E8] bg-[#F7F8F7]"
               >
                 {activeBridgeImage ? (
                   <img
@@ -423,30 +427,30 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                     src={activeBridgeImage}
                     alt="Phần ăn đang tải"
                     fetchPriority="high"
-                    className="h-full w-full rounded-t-[72px] rounded-b-[28px] object-cover shadow-[0_28px_56px_-16px_rgba(23,63,53,0.16)] sm:rounded-t-[96px] sm:rounded-b-[36px]"
+                    className="h-full w-full rounded-[20px] object-cover"
                   />
                 ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center rounded-t-[72px] rounded-b-[28px] border border-[#DED2BE] bg-[#FFFCF6] text-[#4E645B] sm:rounded-t-[96px] sm:rounded-b-[36px]">
-                    <RefreshCw size={24} className="animate-spin" aria-hidden="true" />
+                  <div className="flex h-full w-full flex-col items-center justify-center rounded-[20px] text-[#54625E]">
+                    <RefreshCw size={24} className="animate-spin text-[#E55A2B]" aria-hidden="true" />
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="order-3 text-left lg:col-span-3">
-              <div className="space-y-5 rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-6 shadow-[0_4px_24px_-6px_rgba(23,63,53,0.06)]">
+            <div className="order-3 text-left lg:col-span-4">
+              <div className="space-y-5 rounded-[20px] border border-[#E8E8E8] bg-[#F7F8F7] p-6">
                 <div className="space-y-2">
-                  <div className="h-3.5 w-28 rounded bg-[#DED2BE]/70" aria-hidden="true" />
-                  <div className="h-9 w-36 rounded bg-[#DED2BE]/60" aria-hidden="true" />
+                  <div className="h-3.5 w-28 rounded bg-[#E8E8E8]" aria-hidden="true" />
+                  <div className="h-9 w-36 rounded bg-[#E8E8E8]" aria-hidden="true" />
                 </div>
-                <div className="space-y-3 border-y border-[#DED2BE] py-4">
-                  <div className="h-4 w-full rounded bg-[#DED2BE]/55" aria-hidden="true" />
-                  <div className="h-4 w-4/5 rounded bg-[#DED2BE]/55" aria-hidden="true" />
+                <div className="space-y-3 border-y border-[#E8E8E8] py-4">
+                  <div className="h-4 w-full rounded bg-[#E8E8E8]" aria-hidden="true" />
+                  <div className="h-4 w-4/5 rounded bg-[#E8E8E8]" aria-hidden="true" />
                 </div>
                 <button
                   disabled
                   type="button"
-                  className="min-h-[48px] w-full cursor-not-allowed rounded-xl border border-[#DED2BE] bg-[#F7F1E5] px-5 py-3.5 text-[13.5px] font-semibold text-[#4E645B]"
+                  className="min-h-[48px] w-full cursor-not-allowed rounded-[12px] border border-[#E8E8E8] bg-[#FFFFFF] px-5 py-3.5 text-[13.5px] font-semibold text-[#54625E]"
                 >
                   Đang xác nhận suất thực tế…
                 </button>
@@ -537,11 +541,11 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   return (
     <div
       ref={containerRef}
-      className="min-h-screen bg-[#F7F1E5] font-sans text-[#173F35] antialiased selection:bg-[#173F35] selection:text-[#F7F1E5]"
+      className="min-h-screen bg-[#FFFFFF] font-sans text-[#182420] antialiased selection:bg-[#E55A2B] selection:text-white"
     >
-      {/* 1. MINIMAL EDITORIAL HEADER */}
-      <header className="sticky top-0 z-30 border-b border-[#173F35]/10 bg-[#F7F1E5]/92 backdrop-blur-md transition-colors">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-12">
+      {/* 1. MINIMAL PURE WHITE HEADER */}
+      <header className="sticky top-0 z-30 border-b border-[#E8E8E8] bg-[#FFFFFF]/96 backdrop-blur-md transition-colors">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-12">
           <Link
             to={originPath}
             search={{
@@ -553,7 +557,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             {...(originPath === "/" ? { hash: "dinner-edition" } : {})}
             resetScroll={false}
             onClick={handleBack}
-            className="inline-flex min-h-[44px] items-center gap-2 text-xs font-semibold tracking-wider text-[#173F35]/85 uppercase transition-colors hover:text-[#173F35]"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 text-xs font-semibold text-[#182420] transition-colors hover:text-[#C3441B]"
           >
             <ArrowLeft size={15} aria-hidden="true" />
             <span className="hidden sm:inline">Khám phá các túi khác</span>
@@ -568,16 +572,16 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               transitionBridge.cleanup();
               window.scrollTo({ top: 0, behavior: "instant" });
             }}
-            className="font-serif text-lg font-semibold tracking-tight text-[#173F35] transition-opacity hover:opacity-90"
+            className="truncate font-display text-base font-bold tracking-[-0.02em] text-[#182420] transition-opacity hover:opacity-85 sm:text-lg"
             aria-label="Vừa Ngon Vừa Hời Trang chủ"
           >
             Vừa Ngon Vừa Hời
           </Link>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             <Link
               to="/my-reservations"
-              className="hidden min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[#173F35]/85 transition-colors hover:bg-[#173F35]/6 hover:text-[#173F35] sm:inline-flex"
+              className="hidden min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[#E8E8E8] px-3 text-xs font-semibold text-[#182420] transition-colors hover:border-[#FF884D] hover:text-[#C3441B] sm:inline-flex"
             >
               <Ticket size={14} aria-hidden="true" />
               <span>Vé của tôi</span>
@@ -585,7 +589,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             <button
               type="button"
               onClick={handleShare}
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[#173F35]/80 transition-colors hover:bg-[#173F35]/6 hover:text-[#173F35]"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] text-[#54625E] transition-colors hover:bg-[#FFF0E6] hover:text-[#C3441B] sm:h-10 sm:w-10"
               aria-label="Chia sẻ túi này"
             >
               <Share2 size={16} aria-hidden="true" />
@@ -596,12 +600,12 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                 setLiked(!liked);
                 toast.success(!liked ? "Đã lưu vào danh sách quan tâm" : "Đã bỏ lưu");
               }}
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[#173F35]/80 transition-colors hover:bg-[#173F35]/6 hover:text-[#F26A3D]"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] text-[#54625E] transition-colors hover:bg-[#FFF0E6] hover:text-[#C3441B] sm:h-10 sm:w-10"
               aria-label={liked ? "Bỏ lưu túi này" : "Lưu túi này"}
             >
               <Heart
                 size={16}
-                className={liked ? "fill-[#F26A3D] text-[#F26A3D]" : ""}
+                className={liked ? "fill-[#E55A2B] text-[#E55A2B]" : ""}
                 aria-hidden="true"
               />
             </button>
@@ -609,140 +613,133 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
         </div>
       </header>
 
-      {/* 2. THREE-ZONE DESKTOP COMPOSITION / REFINED EDITORIAL STAGE */}
-      <main className="mx-auto max-w-7xl px-4 pt-8 pb-28 sm:px-6 lg:px-12 lg:pt-14 lg:pb-28">
-        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-          {/* ZONE 1 (LEFT ~27%): PRODUCT NARRATIVE & CONTEXT */}
+      {/* 2. THREE-ZONE DESKTOP COMPOSITION / PURE WHITE EDITORIAL STAGE */}
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:px-12 lg:pt-12 lg:pb-24">
+        <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-10">
+          {/* ZONE 1 (LEFT ~25%): PRODUCT NARRATIVE & CONTEXT */}
           <div
             ref={leftNarrativeRef}
-            className="order-2 space-y-5 text-left lg:order-1 lg:col-span-3"
+            className="order-2 space-y-4 text-left lg:order-1 lg:col-span-3"
           >
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-[#4E645B]">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD9C2] bg-[#FFF0E6] px-3 py-1 text-[12px] font-semibold text-[#C3441B]">
                 <span>{categoryNameVi}</span>
                 <span>·</span>
                 <span>TP. Hồ Chí Minh</span>
               </div>
-              <h2 className="text-[15px] font-bold tracking-wide text-[#173F35]">
+              <h2 className="pt-1 text-[15px] font-bold text-[#182420]">
                 {bag.storeName}
               </h2>
             </div>
 
-            <h1 className="font-serif text-3xl leading-[1.12] font-normal tracking-tight text-[#173F35] sm:text-4xl lg:text-[42px]">
+            <h1 className="font-display text-3xl leading-[1.12] font-bold tracking-[-0.025em] text-[#182420] sm:text-4xl lg:text-[38px]">
               {bag.title}
             </h1>
 
-            <p className="text-[15px] leading-relaxed font-normal text-[#173F35]/88">
+            <p className="text-[15px] leading-relaxed font-normal text-[#54625E]">
               {bag.description}
             </p>
 
-            <div className="space-y-2.5 border-t border-[#DED2BE] pt-4 text-[13.5px] text-[#173F35]/85">
+            <div className="space-y-2.5 border-t border-[#E8E8E8] pt-4 text-[13.5px] text-[#182420]">
               <div className="flex items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#173F35]" />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E55A2B]" />
                 <span>Chế biến và chuẩn bị tươi trong ngày tại bếp đối tác</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#173F35]" />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E55A2B]" />
                 <span>Đóng gói sạch sẽ trước khung giờ nhận chiều tối</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#173F35]" />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E55A2B]" />
                 <span>Đặt giữ trực tuyến miễn phí, thanh toán trực tiếp tại quán</span>
               </div>
             </div>
 
-            <p className="pt-1 text-[13px] leading-relaxed text-[#4E645B]">
+            <p className="pt-1 text-[12.5px] leading-relaxed text-[#54625E]">
               Quán đối tác tự công bố và cam kết tiêu chuẩn an toàn vệ sinh thực phẩm.
             </p>
           </div>
 
-          {/* ZONE 2 (CENTER ~46%): ARCHED PRODUCT ART DIRECTION */}
-          <div className="relative order-1 flex flex-col items-center justify-center py-2 lg:order-2 lg:col-span-6 lg:py-6">
-            <div
-              className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden select-none"
-              aria-hidden="true"
-            >
-              <div className="h-[340px] w-[340px] rounded-full bg-radial from-white/75 via-white/25 to-transparent blur-2xl sm:h-[480px] sm:w-[480px]" />
-            </div>
-
+          {/* ZONE 2 (CENTER ~42%): EQUAL-RADIUS 20px SHARED-ELEMENT PHOTO FRAME */}
+          <div className="relative order-1 flex flex-col items-center justify-center py-1 lg:order-2 lg:col-span-5 lg:py-4">
             <div
               ref={heroContainerRef}
-              className="group relative z-10 flex aspect-4/5 w-full max-w-[380px] items-center justify-center p-2 sm:max-w-[440px]"
+              className="group relative z-10 aspect-[4/3] w-full max-w-[480px] overflow-hidden rounded-[20px] border border-[#E8E8E8] bg-[#F7F8F7] shadow-[0_18px_40px_-16px_rgba(24,36,32,0.14)]"
             >
-              <div className="relative flex h-full w-full items-center justify-center">
-                <img
-                  ref={heroImageRef}
-                  src={bag.imageUrl}
-                  alt={bag.title}
-                  fetchPriority="high"
-                  decoding="sync"
-                  className={`h-full w-full rounded-t-[72px] rounded-b-[28px] object-cover shadow-[0_28px_56px_-16px_rgba(23,63,53,0.16)] transition-transform duration-700 ease-out group-hover:scale-[1.015] sm:rounded-t-[96px] sm:rounded-b-[36px] ${
-                    isAuthoritativeResolved && !isAuthoritativeError && !canReserve
-                      ? "saturate-[0.75]"
-                      : ""
-                  }`}
-                />
+              <img
+                ref={heroImageRef}
+                src={bag.imageUrl}
+                alt={bag.title}
+                fetchPriority="high"
+                decoding="sync"
+                className={`h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02] ${
+                  isAuthoritativeResolved && !isAuthoritativeError && !canReserve
+                    ? "saturate-[0.75]"
+                    : ""
+                }`}
+              />
 
-                {isAuthoritativeResolved && !isAuthoritativeError && !canReserve && (
-                  <div className="absolute inset-x-4 bottom-4 flex justify-center">
-                    <span className="rounded-full bg-[#173F35]/92 px-4 py-2 text-[13px] font-semibold text-[#F7F1E5] shadow-md backdrop-blur-xs">
-                      {availabilityMessage(displayDetails, nowMs)}
-                    </span>
-                  </div>
-                )}
-              </div>
+              {isAuthoritativeResolved && !isAuthoritativeError && !canReserve && (
+                <div className="absolute inset-x-4 bottom-4 flex justify-center">
+                  <span className="rounded-full bg-[#182420]/90 px-4 py-2 text-[12.5px] font-semibold text-white backdrop-blur-xs">
+                    {availabilityMessage(displayDetails, nowMs)}
+                  </span>
+                </div>
+              )}
             </div>
 
-            <div className="relative z-10 mt-3 text-center text-[13px] text-[#4E645B]">
+            <div className="relative z-10 mt-2.5 text-center text-[12.5px] text-[#54625E]">
               Hình ảnh minh họa đại diện nhóm món · Thành phần cụ thể thay đổi theo thực đơn ngày
             </div>
           </div>
 
-          {/* ZONE 3 (RIGHT ~27%): RESERVATION & PURCHASING CONTROLS */}
-          <div ref={rightPurchasingRef} className="order-3 text-left lg:col-span-3">
-            <div className="space-y-5 rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-6 shadow-[0_4px_24px_-6px_rgba(23,63,53,0.06)]">
-              <div className="space-y-1">
-                <div className="text-[13px] font-semibold text-[#4E645B]">
+          {/* ZONE 3 (RIGHT ~33%): RESERVATION & PURCHASING CARD */}
+          <div ref={rightPurchasingRef} className="order-3 text-left lg:col-span-4">
+            <div className="space-y-4 rounded-[20px] border border-[#E8E8E8] bg-[#FFFFFF] p-5 shadow-[0_8px_28px_-10px_rgba(24,36,32,0.08)] sm:p-6">
+              <div className="space-y-1.5">
+                <div className="text-[12.5px] font-semibold text-[#54625E]">
                   Giá ưu đãi tại cửa hàng
                 </div>
                 <div className="flex flex-wrap items-baseline gap-3">
-                  <span className="font-serif text-3xl font-normal tracking-tight text-[#173F35] tabular-nums sm:text-4xl">
+                  <span className="font-sans text-3xl font-bold tracking-[-0.02em] text-[#E55A2B] tabular-nums sm:text-[34px]">
                     {formatPrice(bag.rescuePrice)}
                   </span>
                   {savings > 0 && (
-                    <del className="text-[15px] font-normal text-[#4E645B] tabular-nums">
+                    <del className="text-[15px] font-normal text-[#7C8783] tabular-nums">
                       <span className="sr-only">Giá gốc </span>
                       {formatPrice(bag.originalPrice)}
                     </del>
                   )}
                 </div>
                 {savings > 0 && (
-                  <div className="pt-0.5 text-[13.5px] font-semibold text-[#F26A3D]">
+                  <div className="inline-flex items-center rounded-full border border-[#FFD9C2] bg-[#FFF0E6] px-2.5 py-0.5 text-[12px] font-bold text-[#C3441B]">
                     Tiết kiệm {formatPrice(savings)}
                   </div>
                 )}
               </div>
 
-              <div className="space-y-3 border-y border-[#DED2BE] py-4 text-[13.5px]">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-[#4E645B]">Khung giờ nhận:</span>
-                  <span className="text-right font-semibold text-[#173F35] tabular-nums">
+              <div className="space-y-3 border-y border-[#E8E8E8] py-4 text-[13.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#54625E]">Khung giờ nhận:</span>
+                  <span className="rounded-[8px] border border-[#F3D8A0] bg-[#FFF6E3] px-2.5 py-1 text-right font-semibold text-[#7C4A05] tabular-nums">
                     {cleanPickupTimeRange}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4E645B]">Ngày nhận:</span>
-                  <span className="font-medium text-[#173F35]">{cleanActiveDate}</span>
+                  <span className="text-[#54625E]">Ngày nhận:</span>
+                  <span className="font-semibold text-[#182420]">{cleanActiveDate}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4E645B]">Tình trạng:</span>
+                  <span className="text-[#54625E]">Tình trạng:</span>
                   <span
-                    className={`font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 text-[12.5px] font-bold ${
                       isAuthoritativeError
-                        ? "text-[#B45309]"
+                        ? "bg-[#FFF6E3] text-[#7C4A05]"
                         : isSoldOut
-                          ? "text-stone-600"
-                          : "text-[#173F35]"
+                          ? "bg-[#F7F8F7] text-[#54625E]"
+                          : canReserve
+                            ? "bg-[#E8F3EC] text-[#287A4D]"
+                            : "bg-[#FFF0E6] text-[#C3441B]"
                     }`}
                   >
                     {statusText}
@@ -753,7 +750,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               {isAuthoritativeError && (
                 <div
                   role="alert"
-                  className="space-y-2 rounded-xl border border-[#DF5A2E]/30 bg-[#FDF1EB] p-3.5 text-[13px] text-[#173F35]"
+                  className="space-y-2 rounded-[12px] border border-[#FFD9C2] bg-[#FFF0E6] p-3.5 text-[13px] text-[#182420]"
                 >
                   <p className="leading-relaxed">
                     Chưa đồng bộ được trạng thái mới nhất từ máy chủ nên tạm khóa nút đặt giữ.
@@ -761,7 +758,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                   <button
                     type="button"
                     onClick={() => setAttempt((n) => n + 1)}
-                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#173F35] px-3.5 py-1.5 text-xs font-semibold text-[#F7F1E5] hover:bg-[#123129]"
+                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#C3441B] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#A63612]"
                   >
                     <RefreshCw size={13} aria-hidden="true" />
                     <span>Thử lại</span>
@@ -774,7 +771,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                   <button
                     disabled
                     type="button"
-                    className="min-h-[48px] w-full cursor-not-allowed rounded-xl border border-[#DED2BE] bg-[#F7F1E5] px-5 py-3.5 text-[13.5px] font-semibold text-[#4E645B]"
+                    className="min-h-[48px] w-full cursor-not-allowed rounded-[12px] border border-[#E8E8E8] bg-[#F7F8F7] px-5 py-3.5 text-[13.5px] font-semibold text-[#54625E]"
                   >
                     {ctaLabel}
                   </button>
@@ -783,22 +780,22 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                     to="/reserve/$id"
                     params={{ id: bag.id }}
                     onClick={() => handleReserveClick("detail_primary")}
-                    className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#173F35] px-6 py-4 text-center text-[15px] font-semibold tracking-wide text-[#F7F1E5] shadow-xs transition-all hover:bg-[#123129] active:scale-[0.99]"
+                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-[#C3441B] px-6 py-3.5 text-center text-[15px] font-semibold text-white transition-colors hover:bg-[#A63612] active:scale-[0.99]"
                   >
                     <span>{ctaLabel}</span>
                   </Link>
                 )}
 
-                <p className="text-center text-[13px] font-medium text-[#173F35]">
-                  Thanh toán tại cửa hàng khi nhận túi.
-                </p>
-                <p className="text-center text-[13px] text-[#4E645B]">
-                  Bạn không cần thanh toán trước · Hủy miễn phí trước giờ nhận
+                <div className="rounded-[12px] border border-[#FFD9C2] bg-[#FFF0E6] px-3 py-2 text-center text-[12.5px] font-semibold text-[#C3441B]">
+                  Thanh toán tại cửa hàng khi nhận túi · Không thu tiền trước
+                </div>
+                <p className="text-center text-[12px] text-[#54625E]">
+                  Hủy giữ túi miễn phí trực tuyến trước giờ nhận
                 </p>
               </div>
 
-              <div className="flex items-start gap-2.5 border-t border-[#DED2BE] pt-3 text-[13.5px] text-[#173F35]/90">
-                <MapPin size={15} className="mt-0.5 shrink-0 text-[#4E645B]" aria-hidden="true" />
+              <div className="flex items-start gap-2 border-t border-[#E8E8E8] pt-3 text-[13px] text-[#54625E]">
+                <MapPin size={15} className="mt-0.5 shrink-0 text-[#E55A2B]" aria-hidden="true" />
                 <span className="leading-relaxed">{bag.storeAddress}</span>
               </div>
             </div>
@@ -806,35 +803,35 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
         </div>
 
         {/* 3. ACCESSIBLE EDITORIAL DISCLOSURES & PRODUCT NOTES */}
-        <div className="mx-auto mt-16 max-w-4xl border-t border-[#DED2BE] pt-12 lg:mt-24">
-          <div className="mb-8 space-y-1 text-center">
-            <h3 className="font-serif text-2xl font-normal text-[#173F35]">
+        <div className="mx-auto mt-14 max-w-4xl border-t border-[#E8E8E8] pt-10 lg:mt-20">
+          <div className="mb-6 space-y-1 text-center">
+            <h3 className="font-display text-2xl font-bold tracking-[-0.02em] text-[#182420]">
               Thông tin chi tiết & Hướng dẫn nhận túi
             </h3>
-            <p className="text-[13px] text-[#4E645B]">
+            <p className="text-[13px] text-[#54625E]">
               Quy trình đặt giữ minh bạch tại Vừa Ngon Vừa Hời
             </p>
           </div>
 
           <div className="space-y-3">
-            <div className="border-b border-[#DED2BE]/80 pb-3">
+            <div className="border-b border-[#E8E8E8] pb-3">
               <button
                 type="button"
                 onClick={() => toggleSection("story")}
-                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#173F35] transition-opacity hover:opacity-80"
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#182420] transition-colors hover:text-[#C3441B]"
                 aria-expanded={openSection === "story"}
               >
                 <span>Về phần ăn cuối ngày & Cam kết chất lượng</span>
                 <ChevronDown
                   size={16}
-                  className={`text-[#4E645B] transition-transform duration-200 ${
-                    openSection === "story" ? "rotate-180" : ""
+                  className={`text-[#54625E] transition-transform duration-200 ${
+                    openSection === "story" ? "rotate-180 text-[#C3441B]" : ""
                   }`}
                   aria-hidden="true"
                 />
               </button>
               {openSection === "story" && (
-                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#173F35]/85">
+                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#54625E]">
                   <p>
                     Túi phần ăn gồm các món tươi ngon được bếp chuẩn bị trong ngày. Thay vì bỏ phí
                     khi đóng quầy, quán đóng gói chỉn chu để phục vụ bữa tối với mức giá ưu đãi.
@@ -847,35 +844,35 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               )}
             </div>
 
-            <div className="border-b border-[#DED2BE]/80 pb-3">
+            <div className="border-b border-[#E8E8E8] pb-3">
               <button
                 type="button"
                 onClick={() => toggleSection("pickup")}
-                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#173F35] transition-opacity hover:opacity-80"
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#182420] transition-colors hover:text-[#C3441B]"
                 aria-expanded={openSection === "pickup"}
               >
                 <span>Hướng dẫn nhận túi và thanh toán tại cửa hàng</span>
                 <ChevronDown
                   size={16}
-                  className={`text-[#4E645B] transition-transform duration-200 ${
-                    openSection === "pickup" ? "rotate-180" : ""
+                  className={`text-[#54625E] transition-transform duration-200 ${
+                    openSection === "pickup" ? "rotate-180 text-[#C3441B]" : ""
                   }`}
                   aria-hidden="true"
                 />
               </button>
               {openSection === "pickup" && (
-                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#173F35]/85">
+                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#54625E]">
                   <p>
-                    1. Đến cửa hàng trong khung giờ <strong>{cleanPickupTimeRange}</strong> ngày{" "}
-                    <strong>{cleanActiveDate}</strong> tại địa chỉ:{" "}
-                    <strong>{bag.storeAddress}</strong>.
+                    1. Đến cửa hàng trong khung giờ <strong className="text-[#182420]">{cleanPickupTimeRange}</strong> ngày{" "}
+                    <strong className="text-[#182420]">{cleanActiveDate}</strong> tại địa chỉ:{" "}
+                    <strong className="text-[#182420]">{bag.storeAddress}</strong>.
                   </p>
                   <p>
-                    2. Mở <strong>Dinner Ticket</strong> để nhân viên quán quét mã QR hoặc đọc mã
+                    2. Mở <strong className="text-[#182420]">Dinner Ticket</strong> để nhân viên quán quét mã QR hoặc đọc mã
                     nhận túi trên phiếu.
                   </p>
                   <p>
-                    3. Thanh toán trực tiếp <strong>{formatPrice(bag.rescuePrice)}</strong> cho quán
+                    3. Thanh toán trực tiếp <strong className="text-[#E55A2B]">{formatPrice(bag.rescuePrice)}</strong> cho quán
                     bằng tiền mặt hoặc chuyển khoản.
                   </p>
                 </div>
@@ -883,24 +880,24 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             </div>
 
             {bag.allergens && bag.allergens.length > 0 && (
-              <div className="border-b border-[#DED2BE]/80 pb-3">
+              <div className="border-b border-[#E8E8E8] pb-3">
                 <button
                   type="button"
                   onClick={() => toggleSection("allergens")}
-                  className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#173F35] transition-opacity hover:opacity-80"
+                  className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#182420] transition-colors hover:text-[#C3441B]"
                   aria-expanded={openSection === "allergens"}
                 >
                   <span>Lưu ý thành phần & Dị ứng thực phẩm</span>
                   <ChevronDown
                     size={16}
-                    className={`text-[#4E645B] transition-transform duration-200 ${
-                      openSection === "allergens" ? "rotate-180" : ""
+                    className={`text-[#54625E] transition-transform duration-200 ${
+                      openSection === "allergens" ? "rotate-180 text-[#C3441B]" : ""
                     }`}
                     aria-hidden="true"
                   />
                 </button>
                 {openSection === "allergens" && (
-                  <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#173F35]/85">
+                  <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#54625E]">
                     <p>{bag.allergens.join(". ")}.</p>
                     <p>
                       Nếu bạn có cơ địa dị ứng với thành phần đặc biệt, vui lòng trao đổi trực tiếp
@@ -911,28 +908,28 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               </div>
             )}
 
-            <div className="border-b border-[#DED2BE]/80 pb-3">
+            <div className="border-b border-[#E8E8E8] pb-3">
               <button
                 type="button"
                 onClick={() => toggleSection("policy")}
-                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#173F35] transition-opacity hover:opacity-80"
+                className="flex min-h-[44px] w-full cursor-pointer items-center justify-between py-2.5 text-left text-[15px] font-semibold text-[#182420] transition-colors hover:text-[#C3441B]"
                 aria-expanded={openSection === "policy"}
               >
                 <span>Chính sách hủy giữ túi trước giờ nhận</span>
                 <ChevronDown
                   size={16}
-                  className={`text-[#4E645B] transition-transform duration-200 ${
-                    openSection === "policy" ? "rotate-180" : ""
+                  className={`text-[#54625E] transition-transform duration-200 ${
+                    openSection === "policy" ? "rotate-180 text-[#C3441B]" : ""
                   }`}
                   aria-hidden="true"
                 />
               </button>
               {openSection === "policy" && (
-                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#173F35]/85">
+                <div className="space-y-2 pt-1 pb-3 text-[14px] leading-relaxed text-[#54625E]">
                   <p>
                     Bạn có thể hủy giữ túi trực tuyến miễn phí bất kỳ lúc nào{" "}
-                    <strong>trước khi khung giờ nhận bắt đầu</strong> tại mục{" "}
-                    <Link to="/my-reservations" className="font-semibold underline">
+                    <strong className="text-[#182420]">trước khi khung giờ nhận bắt đầu</strong> tại mục{" "}
+                    <Link to="/my-reservations" className="font-semibold text-[#C3441B] underline">
                       Vé của tôi
                     </Link>{" "}
                     để quán kịp phục vụ khách hàng khác.
@@ -945,15 +942,18 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
       </main>
 
       {/* 4. MOBILE STICKY BOTTOM RESERVATION BAR */}
-      <div className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-between gap-3 border-t border-[#DED2BE] bg-[#FFFCF6]/96 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-sm backdrop-blur-md lg:hidden">
+      <div
+        data-sticky-cta-bar="true"
+        className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-between gap-3 border-t border-[#E8E8E8] bg-[#FFFFFF]/96 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(24,36,32,0.12)] backdrop-blur-md lg:hidden"
+      >
         <div className="min-w-0">
-          <div className="text-[12px] font-medium text-[#4E645B]">Thanh toán tại quán</div>
+          <div className="text-[11.5px] font-medium text-[#54625E]">Thanh toán tại quán</div>
           <div className="flex items-baseline gap-2">
-            <span className="font-serif text-xl font-normal text-[#173F35] tabular-nums">
+            <span className="font-sans text-xl font-bold text-[#E55A2B] tabular-nums">
               {formatPrice(bag.rescuePrice)}
             </span>
             {savings > 0 && (
-              <del className="text-[13px] text-[#4E645B] tabular-nums">
+              <del className="text-[12.5px] text-[#7C8783] tabular-nums">
                 {formatPrice(bag.originalPrice)}
               </del>
             )}
@@ -964,7 +964,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
           <button
             disabled
             type="button"
-            className="shrink-0 cursor-not-allowed rounded-xl border border-[#DED2BE] bg-[#F7F1E5] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#4E645B]"
+            className="shrink-0 cursor-not-allowed rounded-[12px] border border-[#E8E8E8] bg-[#F7F8F7] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#54625E]"
           >
             {ctaLabel}
           </button>
@@ -973,7 +973,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             to="/reserve/$id"
             params={{ id: bag.id }}
             onClick={() => handleReserveClick("detail_sticky")}
-            className="inline-flex min-h-[46px] shrink-0 items-center justify-center rounded-xl bg-[#173F35] px-5 py-3 text-center text-[13.5px] font-semibold text-[#F7F1E5] shadow-xs transition-transform active:scale-[0.98]"
+            className="inline-flex min-h-[46px] shrink-0 items-center justify-center rounded-[12px] bg-[#C3441B] px-5 py-3 text-center text-[13.5px] font-semibold text-white transition-colors hover:bg-[#A63612] active:scale-[0.98]"
           >
             {ctaLabel}
           </Link>

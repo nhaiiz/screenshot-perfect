@@ -111,22 +111,26 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
 
   const pending = load?.id !== bagId;
   return (
-    <div className="min-h-screen bg-[#F7F1E5] text-[#173F35]">
-      <header className="border-b border-[#173F35]/12 bg-[#F7F1E5]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#182420]">
+      <header className="border-b border-[#E8E8E8] bg-[#FFFFFF]/96 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
           <Link
             to="/explore"
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#173F35] hover:text-[#F26A3D]"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#182420] hover:text-[#C3441B] sm:text-sm"
           >
             <ArrowLeft size={16} aria-hidden="true" />
-            <span>Khám phá túi</span>
+            <span className="hidden sm:inline">Khám phá túi</span>
+            <span className="sm:hidden">Quay lại</span>
           </Link>
-          <Link to="/" className="font-serif text-lg font-semibold text-[#173F35]">
+          <Link
+            to="/"
+            className="truncate font-display text-base font-bold tracking-[-0.02em] text-[#182420] sm:text-lg"
+          >
             Vừa Ngon Vừa Hời
           </Link>
           <Link
             to="/my-reservations"
-            className="text-sm font-medium text-[#173F35] underline-offset-4 hover:underline"
+            className="shrink-0 text-xs font-semibold text-[#C3441B] underline-offset-4 hover:underline sm:text-sm"
           >
             Vé của tôi
           </Link>
@@ -135,24 +139,24 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
 
       <main className="mx-auto max-w-lg px-4 py-14 sm:px-6">
         <section
-          className="rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-6 sm:p-8 shadow-xs"
+          className="rounded-[20px] border border-[#E8E8E8] bg-[#F7F8F7] p-6 sm:p-8"
           aria-live="polite"
         >
-          <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#173F35]/8 text-[#173F35]">
+          <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-[12px] bg-[#FFF0E6] text-[#C3441B]">
             {pending ? (
               <RefreshCw size={18} className="animate-spin" aria-hidden="true" />
             ) : (
               <Leaf size={18} aria-hidden="true" />
             )}
           </div>
-          <h1 className="font-serif text-2xl font-semibold text-[#173F35]">
+          <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-[#182420]">
             {pending
               ? "Đang tải thông tin phần ăn…"
               : load?.failed
                 ? "Chưa thể tải thông tin phần ăn"
                 : "Túi phần ăn hiện không khả dụng"}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#4E645B]">
+          <p className="mt-2 text-sm leading-relaxed text-[#54625E]">
             {pending
               ? "Hệ thống đang kiểm tra số lượng và lịch nhận thực tế tại cửa hàng."
               : load?.failed
@@ -165,7 +169,7 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
                 <button
                   type="button"
                   onClick={() => setAttempt((value) => value + 1)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#173F35] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#123129]"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] bg-[#C3441B] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#A63612]"
                 >
                   <RefreshCw size={15} aria-hidden="true" />
                   <span>Thử lại</span>
@@ -173,13 +177,13 @@ export function ReservationFlow({ bagId }: ReservationFlowProps) {
               )}
               <Link
                 to="/explore"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#173F35]/25 bg-white px-4 py-2.5 text-sm font-semibold text-[#173F35] hover:bg-[#173F35]/5"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[#D4D8D6] bg-white px-4 py-2.5 text-sm font-semibold text-[#182420] hover:bg-[#FFF0E6]"
               >
                 <span>Xem các túi khác</span>
               </Link>
               <Link
                 to="/my-reservations"
-                className="inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-medium text-[#4E645B] underline underline-offset-4 hover:text-[#173F35]"
+                className="inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-semibold text-[#C3441B] underline underline-offset-4"
               >
                 Vé của tôi
               </Link>
@@ -588,13 +592,13 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
             aria-expanded={mobileSummaryOpen}
           >
             <div className="flex min-w-0 items-center gap-2">
-              <ShoppingBag size={15} className="shrink-0 text-[#173F35]" aria-hidden="true" />
-              <span className="truncate">
+              <ShoppingBag size={15} className="shrink-0 text-[#E55A2B]" aria-hidden="true" />
+              <span className="truncate text-[#182420]">
                 {quantity} × {bag.title}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="font-bold text-[#173F35] tabular-nums">
+              <span className="font-bold text-[#E55A2B] tabular-nums">
                 {formatPrice(totalPayable)}
               </span>
               {mobileSummaryOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -604,28 +608,28 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
 
         {/* Mobile Expandable Drawer Content */}
         {currentStep !== "success" && mobileSummaryOpen && (
-          <div className="mb-6 space-y-3 rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] p-4 text-[13px] lg:hidden">
+          <div className="mb-6 space-y-3 rounded-[16px] border border-[#E8E8E8] bg-[#F7F8F7] p-4 text-[13px] lg:hidden">
             <div>
-              <div className="font-semibold text-[#173F35]">{bag.storeName}</div>
-              <div className="mt-0.5 text-[#4E645B]">{bag.storeAddress}</div>
+              <div className="font-bold text-[#182420]">{bag.storeName}</div>
+              <div className="mt-0.5 text-[#54625E]">{bag.storeAddress}</div>
             </div>
-            <div className="flex items-center justify-between text-[#173F35]/85">
+            <div className="flex items-center justify-between text-[#182420]">
               <span>Khung giờ nhận:</span>
-              <span className="font-semibold">{bag.pickupWindow}</span>
+              <span className="font-semibold tabular-nums">{bag.pickupWindow}</span>
             </div>
             {formattedActiveDate && (
-              <div className="flex items-center justify-between text-[#173F35]/85">
+              <div className="flex items-center justify-between text-[#182420]">
                 <span>Ngày nhận:</span>
                 <span className="font-medium">{formattedActiveDate}</span>
               </div>
             )}
-            <div className="flex items-center justify-between text-[#173F35]/85">
+            <div className="flex items-center justify-between text-[#182420]">
               <span>Số lượng giữ:</span>
               <span className="font-semibold">{quantity} phần</span>
             </div>
-            <div className="flex items-center justify-between border-t border-[#DED2BE] pt-2.5 text-sm font-bold text-[#173F35]">
+            <div className="flex items-center justify-between border-t border-[#E8E8E8] pt-2.5 text-sm font-bold text-[#182420]">
               <span>Thanh toán tại cửa hàng:</span>
-              <span className="tabular-nums">{formatPrice(totalPayable)}</span>
+              <span className="text-[#C3441B] tabular-nums">{formatPrice(totalPayable)}</span>
             </div>
           </div>
         )}
@@ -688,7 +692,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                           <span className="cbt-qty-stock-pill">
                             {isSoldOut ? "Đã hết phần ăn" : `Còn ${bag.stock} phần`}
                           </span>
-                          <span className="inline-flex items-center rounded-full border border-[#173F35]/15 bg-[#F7F1E5] px-2.5 py-0.5 text-[12px] font-medium text-[#173F35]">
+                          <span className="inline-flex items-center rounded-full border border-[#FFD9C2] bg-[#FFF0E6] px-2.5 py-0.5 text-[12px] font-semibold text-[#C3441B]">
                             {availabilityMessage(bag, nowMs)}
                           </span>
                         </div>
@@ -734,7 +738,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                         })}
                       </div>
 
-                      <p className="mt-3 text-[13px] text-[#4E645B]">
+                      <p className="mt-3 text-[13px] text-[#54625E]">
                         Tối đa 3 túi/khách/ngày để chia sẻ cơ hội giữ bữa tối cho nhiều khách hàng.
                       </p>
                     </div>
@@ -860,8 +864,8 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                           void handleVerifyOtp();
                         }}
                       >
-                        <div className="flex items-start gap-2.5 rounded-xl border border-[#DED2BE] bg-[#F7F1E5]/80 p-3.5 text-[13px] text-[#173F35]">
-                          <Info size={16} className="mt-0.5 shrink-0 text-[#173F35]" aria-hidden="true" />
+                        <div className="flex items-start gap-2.5 rounded-[12px] border border-[#E8E8E8] bg-[#F7F8F7] p-3.5 text-[13px] text-[#182420]">
+                          <Info size={16} className="mt-0.5 shrink-0 text-[#C3441B]" aria-hidden="true" />
                           <div>
                             Mã 6 chữ số đã được gửi tới <strong>{email}</strong>. Vui lòng kiểm tra
                             hộp thư đến hoặc mục Thư rác.
@@ -886,7 +890,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                             }}
                             aria-invalid={Boolean(otpError)}
                             placeholder="000000"
-                            className="h-14 w-full rounded-xl border border-[#173F35]/25 bg-white px-4 text-center font-mono text-2xl font-bold tracking-[0.35em] text-[#173F35] placeholder:tracking-[0.25em] placeholder:text-stone-300 focus:border-[#173F35] focus:ring-2 focus:ring-[#173F35]/15 focus:outline-hidden"
+                            className="h-14 w-full rounded-[12px] border border-[#D4D8D6] bg-white px-4 text-center font-mono text-2xl font-bold tracking-[0.35em] text-[#182420] placeholder:tracking-[0.25em] placeholder:text-stone-300 focus:border-[#E55A2B] focus:ring-3 focus:ring-[#E55A2B]/15 focus:outline-hidden"
                           />
                           {otpError ? (
                             <p className="cbt-input-error text-center" role="alert">
@@ -907,7 +911,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                               setOtpCode("");
                               setOtpError(null);
                             }}
-                            className="font-medium text-[#4E645B] underline underline-offset-4 hover:text-[#173F35]"
+                            className="font-semibold text-[#54625E] underline underline-offset-4 hover:text-[#C3441B]"
                           >
                             Đổi email khác
                           </button>
@@ -919,7 +923,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                             className={`font-semibold ${
                               resendCountdown > 0
                                 ? "cursor-not-allowed text-stone-400"
-                                : "text-[#173F35] underline-offset-4 hover:underline"
+                                : "text-[#C3441B] underline-offset-4 hover:underline"
                             }`}
                           >
                             {resendCountdown > 0
@@ -972,11 +976,11 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
 
                     <div className="space-y-4">
                       {authenticatedUser && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 text-[13px] text-emerald-900">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#CCE3D4] bg-[#E8F3EC] px-3.5 py-3 text-[13px] text-[#287A4D]">
                           <div className="flex items-center gap-2">
                             <CheckCircle2
                               size={16}
-                              className="shrink-0 text-emerald-700"
+                              className="shrink-0 text-[#287A4D]"
                               aria-hidden="true"
                             />
                             <span>
@@ -984,7 +988,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                               {authenticatedUser.email ? `: ${authenticatedUser.email}` : ""}
                             </span>
                           </div>
-                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                          <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold text-[#287A4D]">
                             Đã đăng nhập
                           </span>
                         </div>
@@ -992,13 +996,13 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
 
                       {pendingIntent && (
                         <div
-                          className="rounded-xl border border-[#DED2BE] bg-[#F7F1E5] p-4 text-[13px] text-[#173F35]"
+                          className="rounded-[12px] border border-[#F3D8A0] bg-[#FFF6E3] p-4 text-[13px] text-[#182420]"
                           role="status"
                         >
-                          <p className="font-semibold text-[#173F35]">
+                          <p className="font-semibold text-[#182420]">
                             Yêu cầu giữ túi đang được xác minh.
                           </p>
-                          <p className="mt-1 leading-relaxed text-[#4E645B]">
+                          <p className="mt-1 leading-relaxed text-[#7C4A05]">
                             Bạn có thể kiểm tra lại yêu cầu đã lưu ({pendingIntent.quantity} phần) mà
                             không tạo thêm lượt giữ túi trùng lặp.
                           </p>
@@ -1007,7 +1011,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
 
                       <div className="cbt-input-group">
                         <label htmlFor={phoneInputId} className="cbt-input-label">
-                          Số điện thoại nhận túi <span className="text-[#F26A3D]">*</span>
+                          Số điện thoại nhận túi <span className="text-[#C3441B]">*</span>
                         </label>
                         <input
                           id={phoneInputId}
@@ -1029,7 +1033,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
 
                       <div className="cbt-input-group">
                         <label htmlFor={nameInputId} className="cbt-input-label">
-                          Tên xưng hô tại quầy <span className="text-[#F26A3D]">*</span>
+                          Tên xưng hô tại quầy <span className="text-[#C3441B]">*</span>
                         </label>
                         <input
                           id={nameInputId}
@@ -1152,9 +1156,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
             <aside className="cbt-summary-stub" aria-label="Tóm tắt phần ăn đang giữ">
               <div className="cbt-stub-header">
                 <span className="cbt-stub-header-tag">TÓM TẮT ĐẶT GIỮ</span>
-                <span className="cbt-stub-header-badge">
-                  {formattedActiveDate || "HÔM NAY"}
-                </span>
+                <span className="cbt-stub-header-badge">TRẢ TẠI QUẦY</span>
               </div>
 
               <div className="cbt-stub-photo-frame">
@@ -1168,7 +1170,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                 <div className="cbt-stub-logistics-list">
                   <div className="cbt-stub-logistics-item">
                     <Clock3 size={15} aria-hidden="true" />
-                    <span>
+                    <span className="tabular-nums">
                       Khung giờ nhận: <strong>{bag.pickupWindow}</strong>
                       {formattedActiveDate ? ` · ${formattedActiveDate}` : ""}
                     </span>
@@ -1189,7 +1191,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                     <span className="font-bold">{quantity} phần</span>
                   </div>
                   {totalSavings > 0 && (
-                    <div className="cbt-totals-row text-[#F26A3D]">
+                    <div className="cbt-totals-row text-[#C3441B]">
                       <span>Tiết kiệm được:</span>
                       <span className="font-semibold tabular-nums">
                         {formatPrice(totalSavings)}
@@ -1285,23 +1287,23 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
 
               {/* Customer Cancellation Action Bar (Only before pickupStartsAt) */}
               {reservationResult.status === "confirmed" && (
-                <div className="mx-auto mt-5 max-w-[540px] space-y-3 rounded-xl border border-[#DED2BE] bg-[#FFFCF6] p-4 text-center print:hidden">
+                <div className="mx-auto mt-5 max-w-[540px] space-y-3 rounded-[16px] border border-[#E8E8E8] bg-[#F7F8F7] p-4 text-center print:hidden">
                   {canCancelReservation ? (
                     !showCancelConfirm ? (
                       <div className="flex flex-wrap items-center justify-between gap-3 text-[13px]">
-                        <span className="text-left text-[#4E645B]">
+                        <span className="text-left text-[#54625E]">
                           Bận đột xuất không thể ghé quán đúng hẹn?
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowCancelConfirm(true)}
-                          className="cursor-pointer rounded-lg border border-red-200 px-3.5 py-2 text-[13px] font-medium text-red-700 hover:bg-red-50"
+                          className="cursor-pointer rounded-[10px] border border-red-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-red-700 hover:bg-red-50"
                         >
                           Hủy giữ túi
                         </button>
                       </div>
                     ) : (
-                      <div className="space-y-2.5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-left text-[13px] text-red-900">
+                      <div className="space-y-2.5 rounded-[12px] border border-red-200 bg-red-50 p-3.5 text-left text-[13px] text-red-900">
                         <p className="font-semibold">Xác nhận hủy giữ phần ăn này?</p>
                         <p className="leading-relaxed text-red-800">
                           Phần ăn sẽ được hoàn lại ngay cho cửa hàng để phục vụ khách khác. Bạn chỉ
@@ -1313,7 +1315,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                             type="button"
                             disabled={isCancelling}
                             onClick={() => void handleCancelReservation()}
-                            className="cursor-pointer rounded-lg bg-red-700 px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-red-800"
+                            className="cursor-pointer rounded-[10px] bg-red-700 px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-red-800"
                           >
                             {isCancelling ? "Đang hủy…" : "Đồng ý hủy"}
                           </button>
@@ -1321,7 +1323,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                             type="button"
                             disabled={isCancelling}
                             onClick={() => setShowCancelConfirm(false)}
-                            className="cursor-pointer rounded-lg border border-red-300 bg-white px-3.5 py-2 text-[13px] font-medium text-red-800 hover:bg-red-100"
+                            className="cursor-pointer rounded-[10px] border border-red-300 bg-white px-3.5 py-2 text-[13px] font-medium text-red-800 hover:bg-red-100"
                           >
                             Giữ lại phần ăn
                           </button>
@@ -1329,7 +1331,7 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
                       </div>
                     )
                   ) : (
-                    <p className="text-[13px] text-[#4E645B]">
+                    <p className="text-[13px] text-[#54625E]">
                       Đã bước vào khung giờ nhận túi tại quán nên không thể hủy trực tuyến.
                     </p>
                   )}

@@ -278,50 +278,48 @@ export function AdminWorkspace() {
   type _UnusedCompat = CustomerReservation;
 
   return (
-    <div className="min-h-screen bg-stone-100 text-stone-900 flex flex-col">
-      {/* Top Header */}
-      <header className="sticky top-0 z-40 bg-[#173F35] text-white h-16 px-4 md:px-6 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#F7F8F7] font-sans text-[#182420] antialiased selection:bg-[#E55A2B] selection:text-white flex flex-col">
+      {/* Top Header (Unified Pure White + Tangerine Brand) */}
+      <header className="sticky top-0 z-40 border-b border-[#E8E8E8] bg-white/95 backdrop-blur-md text-[#182420] h-16 px-4 md:px-6 flex items-center justify-between">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="md:hidden w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center text-white hover:bg-white/20"
+            className="md:hidden w-9 h-9 rounded-lg border border-[#E8E8E8] bg-[#F7F8F7] flex items-center justify-center text-[#182420] hover:border-[#FF884D] hover:text-[#C3441B]"
             aria-label="Toggle menu"
           >
             {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
 
-          <Link to="/admin" className="flex items-center gap-2 font-serif font-bold text-lg">
-            <span className="w-8 h-8 rounded-lg bg-[#F26A3D] text-white flex items-center justify-center shadow-xs">
+          <Link to="/admin" className="flex items-center gap-2 font-display font-bold text-base sm:text-lg tracking-[-0.02em] text-[#182420] truncate">
+            <span className="w-8 h-8 rounded-lg bg-[#E55A2B] text-white flex items-center justify-center shrink-0">
               <Leaf size={16} />
             </span>
-            <span>Vừa Ngon Vừa Hời · Admin</span>
+            <span className="truncate">Vừa Ngon Vừa Hời · Admin</span>
           </Link>
 
-          <span className="hidden lg:inline-flex text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/10 text-emerald-200">
+          <span className="hidden lg:inline-flex text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#FFF0E6] border border-[#FFD9C2] text-[#C3441B]">
             Trung tâm điều hành
           </span>
         </div>
 
-        <div className="flex items-center gap-4 text-xs">
-          <div className="hidden sm:flex items-center gap-2 text-emerald-200 font-mono">
-            <Clock3 size={14} />
+        <div className="flex items-center gap-3 text-xs shrink-0">
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E8E8E8] bg-[#F7F8F7] text-[#54625E] font-mono tabular-nums">
+            <Clock3 size={13} className="text-[#E55A2B]" />
             <span>{vietnamTime || "Asia/Ho_Chi_Minh"}</span>
           </div>
 
-          <div className="h-4 w-px bg-white/20 hidden sm:block" />
-
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-emerald-700 border border-emerald-500 text-white flex items-center justify-center font-bold text-xs">
+            <div className="w-7 h-7 rounded-full bg-[#FFF0E6] border border-[#FFD9C2] text-[#C3441B] flex items-center justify-center font-bold text-xs">
               AD
             </div>
-            <span className="hidden md:inline font-semibold">Quản trị viên</span>
+            <span className="hidden md:inline font-semibold text-[#182420]">Quản trị viên</span>
           </div>
 
           <Link
             to="/"
             target="_blank"
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-xs font-medium text-white"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#E8E8E8] bg-white hover:border-[#FF884D] hover:text-[#C3441B] transition-colors text-xs font-semibold text-[#182420]"
           >
             <span>Trang khách hàng</span>
             <ArrowRight size={13} />
@@ -331,7 +329,7 @@ export function AdminWorkspace() {
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white font-medium text-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-semibold text-xs transition-colors cursor-pointer"
             title="Đăng xuất"
           >
             <LogOut size={13} />
@@ -343,18 +341,18 @@ export function AdminWorkspace() {
       <div className="flex-1 flex overflow-hidden">
         {/* Responsive Sidebar */}
         <aside
-          className={`fixed md:static inset-y-16 left-0 z-30 w-64 bg-white border-r border-stone-200 flex flex-col transition-transform duration-200 md:translate-x-0 ${
+          className={`fixed md:static inset-y-16 left-0 z-30 w-64 bg-white border-r border-[#E8E8E8] flex flex-col transition-transform duration-200 md:translate-x-0 ${
             sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
           }`}
         >
-          <div className="p-4 border-b border-stone-100">
-            <div className="text-xs font-bold text-stone-500 uppercase tracking-wider">
+          <div className="p-4 border-b border-[#E8E8E8]">
+            <div className="text-[11px] font-bold text-[#54625E] uppercase tracking-wider">
               Phân hệ điều hành
             </div>
-            <div className="text-xs text-stone-700 mt-0.5">Quyền: Quản trị viên (Admin)</div>
+            <div className="text-xs font-medium text-[#182420] mt-0.5">Quyền: Quản trị viên (Admin)</div>
           </div>
 
-          <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
+          <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -366,18 +364,18 @@ export function AdminWorkspace() {
                     setActiveTab(item.id);
                     setSidebarOpen(false);
                   }}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer ${
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors text-left cursor-pointer border ${
                     isActive
-                      ? "bg-[#173F35] text-white shadow-xs"
-                      : "text-stone-700 hover:bg-stone-100 hover:text-stone-900"
+                      ? "bg-[#FFF0E6] text-[#C3441B] border-[#FFD9C2]"
+                      : "bg-transparent text-[#54625E] border-transparent hover:bg-[#F7F8F7] hover:text-[#182420]"
                   }`}
                 >
-                  <Icon size={16} className={isActive ? "text-[#FBBF24]" : "text-stone-500"} />
+                  <Icon size={16} className={isActive ? "text-[#E55A2B]" : "text-[#54625E]"} />
                   <span className="flex-1 truncate">{item.label}</span>
                   {item.id === "reservations" && pendingReportsBadgeCount > 0 && (
                     <span
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                        isActive ? "bg-[#F26A3D] text-white" : "bg-amber-100 text-amber-800"
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
+                        isActive ? "bg-[#C3441B] text-white" : "bg-[#FFF6E3] border border-[#F3D8A0] text-[#7C4A05]"
                       }`}
                     >
                       {pendingReportsBadgeCount}
@@ -388,9 +386,9 @@ export function AdminWorkspace() {
             })}
           </nav>
 
-          <div className="p-3 bg-stone-50 border-t border-stone-200 text-[11px] text-stone-500">
-            <div>Vừa Ngon Vừa Hời</div>
-            <div className="text-stone-400">Dữ liệu vận hành thực tế</div>
+          <div className="p-3 bg-[#F7F8F7] border-t border-[#E8E8E8] text-[11px] text-[#54625E]">
+            <div className="font-semibold text-[#182420]">Vừa Ngon Vừa Hời</div>
+            <div>Dữ liệu vận hành thực tế</div>
           </div>
         </aside>
 
@@ -403,22 +401,22 @@ export function AdminWorkspace() {
         )}
 
         {/* Main Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-8 bg-stone-50">
+        <main className="flex-1 overflow-y-auto p-4 md:p-8 bg-[#F7F8F7]">
           <div className="max-w-6xl mx-auto space-y-6">
             {/* Top Operational Banner */}
-            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-xs text-emerald-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
+            <div className="bg-white border border-[#E8E8E8] rounded-2xl p-4 text-xs text-[#182420] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-2xs">
               <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0 mt-0.5">
+                <div className="w-8 h-8 rounded-full bg-[#E8F3EC] text-[#287A4D] flex items-center justify-center shrink-0 mt-0.5">
                   <CheckCircle2 size={18} />
                 </div>
                 <div>
-                  <div className="font-bold text-sm text-[#173F35] flex items-center gap-2">
+                  <div className="font-bold text-sm text-[#182420] flex items-center gap-2">
                     <span>Cổng Quản trị Vận hành Thực tế</span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 text-[10px] uppercase font-bold tracking-wider">
+                    <span className="px-2 py-0.5 rounded-full bg-[#E8F3EC] border border-[#CCE3D4] text-[#287A4D] text-[10px] uppercase font-bold tracking-wider">
                       Trực tiếp
                     </span>
                   </div>
-                  <p className="text-emerald-800 text-xs mt-0.5 leading-relaxed">
+                  <p className="text-[#54625E] text-xs mt-0.5 leading-relaxed">
                     Dữ liệu đối tác công bố, túi nháp, đơn giữ chỗ và đối soát được đồng bộ trực
                     tiếp từ PostgreSQL qua BFF Admin.
                   </p>
@@ -429,7 +427,7 @@ export function AdminWorkspace() {
                   type="button"
                   onClick={() => void fetchRealBoard()}
                   disabled={isLoadingBoard}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-2 rounded-xl border border-[#D4D8D6] bg-white hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] text-[#182420] font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw size={13} className={isLoadingBoard ? "animate-spin" : ""} />
                   <span>{isLoadingBoard ? "Đang tải..." : "Làm mới bảng"}</span>
@@ -463,17 +461,17 @@ export function AdminWorkspace() {
               <div className="space-y-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <h1 className="font-serif text-2xl md:text-3xl font-bold text-[#173F35]">
+                    <h1 className="font-display text-xl md:text-2xl font-bold tracking-[-0.02em] text-[#182420]">
                       Tổng quan vận hành hôm nay
                     </h1>
-                    <p className="text-stone-600 text-xs mt-1">
+                    <p className="text-[#54625E] text-xs mt-1">
                       Chỉ số tổng hợp toàn tập từ máy chủ theo bộ lọc hiện tại (không cộng từ trang
                       hiển thị).
                     </p>
                   </div>
-                  <div className="text-xs text-stone-600">
+                  <div className="text-xs text-[#54625E]">
                     Ngày vận hành (VN):{" "}
-                    <strong className="font-mono text-[#173F35]">
+                    <strong className="font-mono text-[#182420]">
                       {pickupDateFilter || `${getVietnamTodayDate()} (mặc định máy chủ)`}
                     </strong>
                   </div>
@@ -482,91 +480,91 @@ export function AdminWorkspace() {
                 {isLoadingBoard && !realBoard ? (
                   <div
                     role="status"
-                    className="flex items-center gap-2.5 rounded-2xl border border-stone-200 bg-white p-6 text-sm text-stone-600"
+                    className="flex items-center gap-2.5 rounded-2xl border border-[#E8E8E8] bg-white p-6 text-sm text-[#54625E]"
                   >
-                    <RefreshCw size={16} className="animate-spin text-[#173F35]" />
+                    <RefreshCw size={16} className="animate-spin text-[#E55A2B]" />
                     <span>Đang tải chỉ số vận hành thực tế từ máy chủ…</span>
                   </div>
                 ) : !realBoard ? (
-                  <div className="rounded-2xl border border-stone-200 bg-white p-6 text-sm text-stone-600">
+                  <div className="rounded-2xl border border-[#E8E8E8] bg-white p-6 text-sm text-[#54625E]">
                     Chưa có số liệu chỉ số vận hành. Vui lòng kiểm tra kết nối và bấm Thử lại.
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs">
-                      <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
+                    <div className="bg-white p-5 rounded-2xl border border-[#E8E8E8] shadow-2xs">
+                      <div className="text-xs font-semibold text-[#54625E] uppercase tracking-wider">
                         Tổng đơn xác nhận
                       </div>
-                      <div className="font-serif text-3xl font-bold text-[#173F35] mt-2 tabular-nums">
+                      <div className="font-display text-2xl md:text-3xl font-bold text-[#182420] mt-2 tabular-nums">
                         {realBoard.summary.confirmedReservations} đơn
                       </div>
-                      <div className="text-xs text-stone-500 mt-1">Đơn ở trạng thái confirmed</div>
+                      <div className="text-xs text-[#54625E] mt-1">Đơn ở trạng thái confirmed</div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs">
-                      <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
+                    <div className="bg-white p-5 rounded-2xl border border-[#E8E8E8] shadow-2xs">
+                      <div className="text-xs font-semibold text-[#54625E] uppercase tracking-wider">
                         Số lượng túi đã giữ
                       </div>
-                      <div className="font-serif text-3xl font-bold text-[#F26A3D] mt-2 tabular-nums">
+                      <div className="font-display text-2xl md:text-3xl font-bold text-[#E55A2B] mt-2 tabular-nums">
                         {realBoard.summary.reservedQuantity} phần
                       </div>
-                      <div className="text-xs text-stone-500 mt-1">Tổng suất thuộc đơn xác nhận</div>
+                      <div className="text-xs text-[#54625E] mt-1">Tổng suất thuộc đơn xác nhận</div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs">
-                      <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
+                    <div className="bg-white p-5 rounded-2xl border border-[#E8E8E8] shadow-2xs">
+                      <div className="text-xs font-semibold text-[#54625E] uppercase tracking-wider">
                         Chờ quầy đối soát báo cáo
                       </div>
                       <div
-                        className={`font-serif text-3xl font-bold mt-2 tabular-nums ${
+                        className={`font-display text-2xl md:text-3xl font-bold mt-2 tabular-nums ${
                           realBoard.summary.pendingPickupReports > 0
-                            ? "text-amber-600"
-                            : "text-stone-700"
+                            ? "text-amber-700"
+                            : "text-[#182420]"
                         }`}
                       >
                         {realBoard.summary.pendingPickupReports} đơn
                       </div>
-                      <div className="text-xs text-stone-500 mt-1">Đã báo cáo · chờ ADMIN đối soát</div>
+                      <div className="text-xs text-[#54625E] mt-1">Đã báo cáo · chờ ADMIN đối soát</div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs">
-                      <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
+                    <div className="bg-white p-5 rounded-2xl border border-[#E8E8E8] shadow-2xs">
+                      <div className="text-xs font-semibold text-[#54625E] uppercase tracking-wider">
                         Đã nhận món thực tế
                       </div>
-                      <div className="font-serif text-3xl font-bold text-emerald-700 mt-2 tabular-nums">
+                      <div className="font-display text-2xl md:text-3xl font-bold text-[#287A4D] mt-2 tabular-nums">
                         {realBoard.summary.officialPickupQuantity} phần
                       </div>
-                      <div className="text-xs text-stone-500 mt-1">Đối soát giao nhận chính thức</div>
+                      <div className="text-xs text-[#54625E] mt-1">Đối soát giao nhận chính thức</div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs">
-                      <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
+                    <div className="bg-white p-5 rounded-2xl border border-[#E8E8E8] shadow-2xs">
+                      <div className="text-xs font-semibold text-[#54625E] uppercase tracking-wider">
                         Đơn đã hủy
                       </div>
-                      <div className="font-serif text-3xl font-bold text-stone-600 mt-2 tabular-nums">
+                      <div className="font-display text-2xl md:text-3xl font-bold text-[#54625E] mt-2 tabular-nums">
                         {realBoard.summary.cancelledReservations} đơn
                       </div>
-                      <div className="text-xs text-stone-500 mt-1">Khách hủy trước giờ nhận</div>
+                      <div className="text-xs text-[#54625E] mt-1">Khách hủy trước giờ nhận</div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs">
-                      <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
+                    <div className="bg-white p-5 rounded-2xl border border-[#E8E8E8] shadow-2xs">
+                      <div className="text-xs font-semibold text-[#54625E] uppercase tracking-wider">
                         Đơn đã hết hạn
                       </div>
-                      <div className="font-serif text-3xl font-bold text-stone-600 mt-2 tabular-nums">
+                      <div className="font-display text-2xl md:text-3xl font-bold text-[#54625E] mt-2 tabular-nums">
                         {realBoard.summary.expiredReservations} đơn
                       </div>
-                      <div className="text-xs text-stone-500 mt-1">Quá khung giờ nhận tại quán</div>
+                      <div className="text-xs text-[#54625E] mt-1">Quá khung giờ nhận tại quán</div>
                     </div>
 
-                    <div className="bg-white p-5 rounded-2xl border border-stone-200 shadow-2xs col-span-2">
-                      <div className="text-xs font-semibold text-stone-500 uppercase tracking-wider">
+                    <div className="bg-white p-5 rounded-2xl border border-[#E8E8E8] shadow-2xs col-span-2">
+                      <div className="text-xs font-semibold text-[#54625E] uppercase tracking-wider">
                         Doanh số thu tại quầy của quán
                       </div>
-                      <div className="font-serif text-2xl font-bold text-[#173F35] mt-2 tabular-nums">
+                      <div className="font-display text-2xl font-bold text-[#182420] mt-2 tabular-nums">
                         {formatPrice(realBoard.summary.reconciledCollectedVnd)}
                       </div>
-                      <div className="text-[11px] text-amber-800 mt-1 font-medium">
+                      <div className="text-[11px] text-[#7C4A05] mt-1 font-medium">
                         *Tiền cửa hàng thực thu đã đối soát · Không tính vào doanh thu nền tảng
                       </div>
                     </div>
@@ -574,15 +572,15 @@ export function AdminWorkspace() {
                 )}
 
                 {/* Quick Actions */}
-                <div className="bg-white p-6 rounded-2xl border border-stone-200 space-y-4">
-                  <div className="font-serif text-lg font-bold text-[#173F35]">
+                <div className="bg-white p-6 rounded-2xl border border-[#E8E8E8] space-y-4">
+                  <div className="font-display text-lg font-bold text-[#182420]">
                     Thao tác nhanh cho Admin
                   </div>
                   <div className="flex flex-wrap gap-3">
                     <button
                       type="button"
                       onClick={() => setActiveTab("reservations")}
-                      className="px-4 py-2.5 rounded-xl bg-[#F26A3D] text-white font-bold text-xs flex items-center gap-2 hover:bg-[#d8582d] transition-colors shadow-xs cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl bg-[#C3441B] text-white font-bold text-xs flex items-center gap-2 hover:bg-[#A63612] transition-colors shadow-xs cursor-pointer"
                     >
                       <Clock size={15} />
                       <span>Quản lý Đơn & Đối soát (Board)</span>
@@ -590,7 +588,7 @@ export function AdminWorkspace() {
                     <button
                       type="button"
                       onClick={() => setShowCreateStoreModal(true)}
-                      className="px-4 py-2.5 rounded-xl bg-[#173F35] text-white font-bold text-xs flex items-center gap-2 hover:bg-[#123129] transition-colors shadow-xs cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl border border-[#FFD9C2] bg-[#FFF0E6] text-[#C3441B] font-bold text-xs flex items-center gap-2 hover:bg-[#FFE3D1] transition-colors cursor-pointer"
                     >
                       <Plus size={15} />
                       <span>Thêm Cửa hàng Đối tác mới</span>
@@ -598,7 +596,7 @@ export function AdminWorkspace() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("verify_pickup")}
-                      className="px-4 py-2.5 rounded-xl border border-[#173F35] text-[#173F35] font-bold text-xs flex items-center gap-2 hover:bg-stone-50 transition-colors cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl border border-[#D4D8D6] bg-white text-[#182420] font-bold text-xs flex items-center gap-2 hover:border-[#FF884D] hover:text-[#C3441B] transition-colors cursor-pointer"
                     >
                       <QrCode size={15} />
                       <span>Đối soát / Tra cứu mã CBT</span>
@@ -629,10 +627,10 @@ export function AdminWorkspace() {
               <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                   <div>
-                    <h1 className="font-serif text-2xl md:text-3xl font-bold text-[#173F35]">
+                    <h1 className="font-display text-xl md:text-2xl font-bold tracking-[-0.02em] text-[#182420]">
                       Bảng Đơn Giữ Túi & Đối Soát (Board)
                     </h1>
-                    <p className="text-stone-600 text-xs mt-1">
+                    <p className="text-[#54625E] text-xs mt-1">
                       Theo dõi toàn bộ đơn giữ chỗ theo ngày nhận, đối soát quầy và trạng thái thanh
                       toán từ backend.
                     </p>
@@ -642,7 +640,7 @@ export function AdminWorkspace() {
                     type="button"
                     onClick={() => void fetchRealBoard()}
                     disabled={isLoadingBoard}
-                    className="px-3 py-2 rounded-xl bg-emerald-800 text-white font-bold text-xs flex items-center gap-1.5 hover:bg-emerald-900 transition-colors cursor-pointer disabled:opacity-50"
+                    className="px-3.5 py-2 rounded-xl border border-[#D4D8D6] bg-white text-[#182420] font-semibold text-xs flex items-center gap-1.5 hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw size={13} className={isLoadingBoard ? "animate-spin" : ""} />
                     <span>Làm mới bảng</span>
@@ -651,10 +649,10 @@ export function AdminWorkspace() {
 
                 <div className="space-y-4">
                   {/* Filters Toolbar */}
-                  <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs space-y-3">
+                  <div className="bg-white p-4 rounded-2xl border border-[#E8E8E8] shadow-2xs space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                       <div>
-                        <label className="block font-semibold text-stone-700 mb-1">
+                        <label className="block font-semibold text-[#182420] mb-1">
                           Ngày nhận túi (pickupDate):
                         </label>
                         <div className="flex gap-1.5">
@@ -662,13 +660,13 @@ export function AdminWorkspace() {
                             type="date"
                             value={pickupDateFilter}
                             onChange={(e) => setPickupDateFilter(e.target.value)}
-                            className="w-full p-2 rounded-xl border border-stone-300 bg-stone-50 font-mono text-xs"
+                            className="w-full p-2 rounded-xl border border-[#D4D8D6] bg-[#F7F8F7] font-mono text-xs text-[#182420] focus:border-[#E55A2B] focus:bg-white focus:outline-hidden"
                           />
                           {pickupDateFilter && (
                             <button
                               type="button"
                               onClick={() => setPickupDateFilter("")}
-                              className="px-2 rounded-xl border border-stone-300 text-stone-600 hover:bg-stone-100 cursor-pointer"
+                              className="px-2 rounded-xl border border-[#D4D8D6] text-[#54625E] hover:border-[#FF884D] hover:text-[#C3441B] cursor-pointer"
                               title="Dùng ngày mặc định theo giờ Việt Nam tại máy chủ"
                             >
                               Xóa
@@ -678,7 +676,7 @@ export function AdminWorkspace() {
                       </div>
 
                       <div>
-                        <label className="block font-semibold text-stone-700 mb-1">
+                        <label className="block font-semibold text-[#182420] mb-1">
                           Trạng thái đơn:
                         </label>
                         <select
@@ -688,7 +686,7 @@ export function AdminWorkspace() {
                               e.target.value as "all" | "confirmed" | "cancelled" | "expired",
                             )
                           }
-                          className="w-full p-2 rounded-xl border border-stone-300 bg-stone-50 text-xs"
+                          className="w-full p-2 rounded-xl border border-[#D4D8D6] bg-[#F7F8F7] text-xs text-[#182420] focus:border-[#E55A2B] focus:bg-white focus:outline-hidden"
                         >
                           <option value="all">Tất cả trạng thái</option>
                           <option value="confirmed">Đã xác nhận (confirmed)</option>
@@ -698,7 +696,7 @@ export function AdminWorkspace() {
                       </div>
 
                       <div>
-                        <label className="block font-semibold text-stone-700 mb-1">
+                        <label className="block font-semibold text-[#182420] mb-1">
                           Trạng thái đối soát:
                         </label>
                         <select
@@ -708,7 +706,7 @@ export function AdminWorkspace() {
                               e.target.value as "all" | "pending" | "partial" | "completed",
                             )
                           }
-                          className="w-full p-2 rounded-xl border border-stone-300 bg-stone-50 text-xs"
+                          className="w-full p-2 rounded-xl border border-[#D4D8D6] bg-[#F7F8F7] text-xs text-[#182420] focus:border-[#E55A2B] focus:bg-white focus:outline-hidden"
                         >
                           <option value="all">Tất cả đối soát</option>
                           <option value="pending">Chờ đối soát (pending)</option>
@@ -718,12 +716,12 @@ export function AdminWorkspace() {
                       </div>
 
                       <div className="flex items-end pb-1.5">
-                        <label className="flex items-center gap-2 cursor-pointer font-semibold text-stone-700 select-none text-xs">
+                        <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#182420] select-none text-xs">
                           <input
                             type="checkbox"
                             checked={pendingReportsOnly}
                             onChange={(e) => setPendingReportsOnly(e.target.checked)}
-                            className="rounded-sm border-stone-300 text-[#173F35] focus:ring-[#173F35] w-4 h-4"
+                            className="rounded-sm border-[#D4D8D6] accent-[#E55A2B] text-[#E55A2B] focus:ring-[#E55A2B] w-4 h-4"
                           />
                           <span>Chỉ đơn chờ đối soát quầy</span>
                         </label>
@@ -733,12 +731,12 @@ export function AdminWorkspace() {
                     {/* Search exact CBT Code */}
                     <form
                       onSubmit={handleSearchCbtCode}
-                      className="pt-2 border-t border-stone-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+                      className="pt-2 border-t border-[#E8E8E8] flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
                     >
                       <div className="relative flex-1">
                         <Search
                           size={14}
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-[#54625E]"
                         />
                         <input
                           type="text"
@@ -748,13 +746,13 @@ export function AdminWorkspace() {
                             if (searchCbtError) setSearchCbtError(null);
                           }}
                           placeholder="Tra cứu chính xác mã CBT (Ví dụ: CBT-0123456789AB)..."
-                          className="w-full pl-9 pr-3 py-2 rounded-xl border border-stone-300 text-xs font-mono uppercase bg-stone-50 focus:bg-white"
+                          className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#D4D8D6] text-xs font-mono uppercase bg-[#F7F8F7] text-[#182420] focus:border-[#E55A2B] focus:bg-white focus:outline-hidden"
                         />
                       </div>
                       <button
                         type="submit"
                         disabled={isSearchingCbt}
-                        className="px-4 py-2 rounded-xl bg-[#173F35] hover:bg-[#123129] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                        className="px-4 py-2 rounded-xl bg-[#C3441B] hover:bg-[#A63612] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                       >
                         {isSearchingCbt ? (
                           <RefreshCw size={12} className="animate-spin" />
@@ -770,7 +768,7 @@ export function AdminWorkspace() {
                             setSearchCbtResult(null);
                             setSearchCbtCode("");
                           }}
-                          className="px-3 py-2 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50 font-semibold text-xs transition-colors cursor-pointer shrink-0"
+                          className="px-3 py-2 rounded-xl border border-[#D4D8D6] text-[#54625E] hover:bg-[#F7F8F7] font-semibold text-xs transition-colors cursor-pointer shrink-0"
                         >
                           Xóa kết quả
                         </button>
@@ -786,18 +784,18 @@ export function AdminWorkspace() {
 
                     {/* Search result card if found */}
                     {searchCbtResult && (
-                      <div className="p-4 bg-emerald-50/80 border border-emerald-200 rounded-2xl text-xs space-y-3 animate-in fade-in duration-150">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-200/60 pb-2">
+                      <div className="p-4 bg-[#E8F3EC]/70 border border-[#CCE3D4] rounded-2xl text-xs space-y-3 animate-in fade-in duration-150">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#CCE3D4] pb-2">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-sm text-[#173F35] bg-emerald-100 px-2 py-0.5 rounded-md">
+                            <span className="font-mono font-bold text-sm text-[#182420] bg-white border border-[#E8E8E8] px-2 py-0.5 rounded-md">
                               {searchCbtResult.pickupCode}
                             </span>
-                            <span className="font-semibold text-stone-800">
+                            <span className="font-semibold text-[#182420]">
                               {searchCbtResult.bagTitle}
                             </span>
-                            <span className="text-stone-500">· {searchCbtResult.storeName}</span>
+                            <span className="text-[#54625E]">· {searchCbtResult.storeName}</span>
                           </div>
-                          <span className="font-bold text-[#F26A3D] text-sm">
+                          <span className="font-bold text-[#E55A2B] text-sm tabular-nums">
                             {formatPrice(searchCbtResult.committedAmountVnd)} (
                             {searchCbtResult.quantity} phần)
                           </span>
@@ -805,8 +803,8 @@ export function AdminWorkspace() {
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                           <div>
-                            <span className="text-stone-500 block">Khung giờ:</span>
-                            <span className="font-medium text-stone-800">
+                            <span className="text-[#54625E] block">Khung giờ:</span>
+                            <span className="font-medium text-[#182420] tabular-nums">
                               {new Date(searchCbtResult.pickupStartsAt).toLocaleTimeString("vi-VN", {
                                 timeZone: "Asia/Ho_Chi_Minh",
                                 hour: "2-digit",
@@ -821,21 +819,21 @@ export function AdminWorkspace() {
                             </span>
                           </div>
                           <div>
-                            <span className="text-stone-500 block">Báo cáo quầy:</span>
+                            <span className="text-[#54625E] block">Báo cáo quầy:</span>
                             <span className="font-semibold">
                               {searchCbtResult.reportedAt ? (
-                                <span className="text-emerald-700">Đã báo giao túi</span>
+                                <span className="text-[#287A4D]">Đã báo giao túi</span>
                               ) : (
-                                <span className="text-stone-500">Chưa báo</span>
+                                <span className="text-[#54625E]">Chưa báo</span>
                               )}
                             </span>
                           </div>
                           <div>
-                            <span className="text-stone-500 block">Đối soát nhận món:</span>
+                            <span className="text-[#54625E] block">Đối soát nhận món:</span>
                             <span
                               className={`font-semibold ${
                                 searchCbtResult.pickup.state === "confirmed"
-                                  ? "text-emerald-700"
+                                  ? "text-[#287A4D]"
                                   : "text-amber-700"
                               }`}
                             >
@@ -844,11 +842,11 @@ export function AdminWorkspace() {
                             </span>
                           </div>
                           <div>
-                            <span className="text-stone-500 block">Đối soát tiền mặt:</span>
+                            <span className="text-[#54625E] block">Đối soát tiền mặt:</span>
                             <span
                               className={`font-semibold ${
                                 searchCbtResult.payment.state === "reconciled"
-                                  ? "text-emerald-700"
+                                  ? "text-[#287A4D]"
                                   : "text-amber-700"
                               }`}
                             >
@@ -866,7 +864,7 @@ export function AdminWorkspace() {
                               setReconcileKind("pickup");
                               setReconcileTarget(searchCbtResult);
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-[#173F35] text-white font-bold text-xs hover:bg-[#123129] cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg border border-[#CCE3D4] bg-[#E8F3EC] text-[#287A4D] font-bold text-xs hover:bg-[#d7ebdf] cursor-pointer"
                           >
                             Đối soát nhận món
                           </button>
@@ -876,14 +874,14 @@ export function AdminWorkspace() {
                               setReconcileKind("payment");
                               setReconcileTarget(searchCbtResult);
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-[#F26A3D] text-white font-bold text-xs hover:bg-[#d8582d] cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-[#C3441B] text-white font-bold text-xs hover:bg-[#A63612] cursor-pointer"
                           >
                             Đối soát tiền thu
                           </button>
                           <button
                             type="button"
                             onClick={() => setSelectedDetailId(searchCbtResult.id)}
-                            className="px-3 py-1.5 rounded-lg border border-stone-300 text-stone-700 font-semibold text-xs hover:bg-white cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg border border-[#D4D8D6] bg-white text-[#182420] font-semibold text-xs hover:border-[#FF884D] hover:text-[#C3441B] cursor-pointer"
                           >
                             Xem chi tiết & Lịch sử
                           </button>
@@ -893,10 +891,10 @@ export function AdminWorkspace() {
                   </div>
 
                   {/* Authoritative Table */}
-                  <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-2xs">
+                  <div className="bg-white rounded-2xl border border-[#E8E8E8] overflow-hidden shadow-2xs">
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-stone-50 border-b border-stone-200 font-bold text-stone-600 uppercase tracking-wider">
+                        <thead className="bg-[#F7F8F7] border-b border-[#E8E8E8] font-bold text-[#54625E] uppercase tracking-wider">
                           <tr>
                             <th className="p-3.5 pl-5">Mã CBT (Code)</th>
                             <th className="p-3.5">Túi & Quán</th>
@@ -908,12 +906,12 @@ export function AdminWorkspace() {
                             <th className="p-3.5 pr-5 text-right">Thao tác</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-stone-100">
+                        <tbody className="divide-y divide-[#E8E8E8]">
                           {isLoadingBoard ? (
                             <tr>
-                              <td colSpan={8} className="p-8 text-center text-stone-500">
+                              <td colSpan={8} className="p-8 text-center text-[#54625E]">
                                 <div className="flex items-center justify-center gap-2">
-                                  <RefreshCw size={16} className="animate-spin text-stone-400" />
+                                  <RefreshCw size={16} className="animate-spin text-[#E55A2B]" />
                                   <span>Đang đồng bộ dữ liệu thực tế từ cơ sở dữ liệu...</span>
                                 </div>
                               </td>
@@ -926,30 +924,30 @@ export function AdminWorkspace() {
                             </tr>
                           ) : !realBoard || realBoard.items.length === 0 ? (
                             <tr>
-                              <td colSpan={8} className="p-8 text-center text-stone-400">
+                              <td colSpan={8} className="p-8 text-center text-[#54625E]">
                                 Không có đơn giữ túi nào phù hợp với bộ lọc hiện tại.
                               </td>
                             </tr>
                           ) : (
                             realBoard.items.map((r) => (
-                              <tr key={r.id} className="hover:bg-stone-50/80 transition-colors">
-                                <td className="p-3.5 pl-5 font-mono font-bold text-[#173F35] text-xs">
+                              <tr key={r.id} className="hover:bg-[#F7F8F7]/80 transition-colors">
+                                <td className="p-3.5 pl-5 font-mono font-bold text-[#C3441B] text-xs whitespace-nowrap">
                                   <button
                                     type="button"
                                     onClick={() => setSelectedDetailId(r.id)}
-                                    className="underline hover:text-emerald-700 cursor-pointer font-bold"
+                                    className="underline hover:text-[#A63612] cursor-pointer font-bold whitespace-nowrap"
                                     title="Nhấp để xem chi tiết đầy đủ và lịch sử kiểm toán"
                                   >
                                     {r.pickupCode}
                                   </button>
                                 </td>
                                 <td className="p-3.5">
-                                  <div className="font-semibold text-stone-800">{r.bagTitle}</div>
-                                  <div className="text-[11px] text-stone-500">{r.storeName}</div>
+                                  <div className="font-semibold text-[#182420]">{r.bagTitle}</div>
+                                  <div className="text-[11px] text-[#54625E]">{r.storeName}</div>
                                 </td>
                                 <td className="p-3.5">
-                                  <div className="font-bold text-stone-900">{r.quantity} phần</div>
-                                  <div className="text-[11px] text-[#F26A3D] font-semibold">
+                                  <div className="font-bold text-[#182420] tabular-nums">{r.quantity} phần</div>
+                                  <div className="text-[11px] text-[#E55A2B] font-semibold tabular-nums">
                                     {formatPrice(r.committedAmountVnd)}
                                   </div>
                                 </td>
@@ -1032,7 +1030,7 @@ export function AdminWorkspace() {
                                     <button
                                       type="button"
                                       onClick={() => setSelectedDetailId(r.id)}
-                                      className="px-2 py-1 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 font-semibold text-[11px] transition-colors cursor-pointer"
+                                      className="px-2 py-1 rounded-lg border border-[#D4D8D6] bg-white text-[#182420] hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] font-semibold text-[11px] transition-colors cursor-pointer whitespace-nowrap"
                                       title="Xem chi tiết & Lịch sử"
                                     >
                                       Chi tiết
@@ -1056,21 +1054,21 @@ export function AdminWorkspace() {
             {activeTab === "verify_pickup" && (
               <div className="space-y-6 max-w-xl mx-auto">
                 <div className="text-center">
-                  <h1 className="font-serif text-2xl md:text-3xl font-bold text-[#173F35]">
+                  <h1 className="font-display text-2xl md:text-3xl font-bold tracking-[-0.02em] text-[#182420]">
                     Tra cứu & Đối soát Mã Nhận Túi
                   </h1>
-                  <p className="text-stone-600 text-xs mt-1">
+                  <p className="text-[#54625E] text-xs mt-1">
                     Nhập mã nhận dạng CBT (12 ký tự hex hoa) để kiểm tra trạng thái và mở đối soát
                     chính thức (Nhận món / Tiền mặt).
                   </p>
                 </div>
 
-                <div className="bg-white p-6 md:p-8 rounded-3xl border border-stone-200 shadow-sm space-y-6">
+                <div className="bg-white p-6 md:p-8 rounded-3xl border border-[#E8E8E8] shadow-xs space-y-6">
                   <form onSubmit={handleSearchCbtCode} className="space-y-4">
                     <div>
                       <label
                         htmlFor="pickup-code-input"
-                        className="block text-xs font-semibold text-stone-700 mb-1.5"
+                        className="block text-xs font-semibold text-[#182420] mb-1.5"
                       >
                         Mã nhận dạng Dinner Ticket (CBT-XXXXXXXXXXXX) *
                       </label>
@@ -1083,7 +1081,7 @@ export function AdminWorkspace() {
                           if (searchCbtError) setSearchCbtError(null);
                         }}
                         placeholder="CBT-0123456789AB"
-                        className="w-full px-4 py-3.5 rounded-2xl border-2 border-stone-300 font-mono text-xl font-bold text-center uppercase tracking-widest focus:border-[#173F35] outline-hidden"
+                        className="w-full px-4 py-3.5 rounded-2xl border-2 border-[#D4D8D6] bg-[#F7F8F7] text-[#182420] font-mono text-xl font-bold text-center uppercase tracking-widest focus:border-[#E55A2B] focus:bg-white outline-hidden"
                       />
                     </div>
 
@@ -1097,7 +1095,7 @@ export function AdminWorkspace() {
                     <button
                       type="submit"
                       disabled={isSearchingCbt}
-                      className="w-full py-3.5 rounded-2xl bg-[#173F35] hover:bg-[#123129] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      className="w-full py-3.5 rounded-2xl bg-[#C3441B] hover:bg-[#A63612] text-white font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                       {isSearchingCbt ? (
                         <RefreshCw size={18} className="animate-spin" />
@@ -1108,12 +1106,12 @@ export function AdminWorkspace() {
                     </button>
 
                     {searchCbtResult && (
-                      <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs space-y-3 animate-in fade-in duration-200">
-                        <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                      <div className="p-5 bg-[#E8F3EC]/80 border border-[#CCE3D4] rounded-2xl text-xs space-y-3 animate-in fade-in duration-200">
+                        <div className="flex items-center gap-2 text-[#287A4D] font-bold text-sm">
                           <CheckCircle2 size={18} />
                           <span>Đã tìm thấy đơn đặt chỗ của mã {searchCbtResult.pickupCode}</span>
                         </div>
-                        <div className="text-stone-700 pt-2 border-t border-emerald-200 space-y-1.5">
+                        <div className="text-[#182420] pt-2 border-t border-[#CCE3D4] space-y-1.5">
                           <div>
                             <b>Túi:</b> {searchCbtResult.bagTitle} ({searchCbtResult.quantity} phần)
                           </div>
@@ -1137,7 +1135,7 @@ export function AdminWorkspace() {
                           </div>
                           <div>
                             <b>Số tiền phải thu:</b>{" "}
-                            <span className="font-bold text-[#F26A3D]">
+                            <span className="font-bold text-[#E55A2B] tabular-nums">
                               {formatPrice(searchCbtResult.committedAmountVnd)}
                             </span>
                           </div>
@@ -1168,7 +1166,7 @@ export function AdminWorkspace() {
                               setReconcileKind("pickup");
                               setReconcileTarget(searchCbtResult);
                             }}
-                            className="w-full py-2.5 rounded-xl bg-[#173F35] text-white font-bold text-xs hover:bg-[#123129] cursor-pointer"
+                            className="w-full py-2.5 rounded-xl border border-[#CCE3D4] bg-[#287A4D] text-white font-bold text-xs hover:bg-[#1f623d] cursor-pointer transition-colors"
                           >
                             Thực hiện Đối soát Nhận món
                           </button>
@@ -1178,14 +1176,14 @@ export function AdminWorkspace() {
                               setReconcileKind("payment");
                               setReconcileTarget(searchCbtResult);
                             }}
-                            className="w-full py-2.5 rounded-xl bg-[#F26A3D] text-white font-bold text-xs hover:bg-[#d8582d] cursor-pointer"
+                            className="w-full py-2.5 rounded-xl bg-[#C3441B] text-white font-bold text-xs hover:bg-[#A63612] cursor-pointer transition-colors"
                           >
                             Thực hiện Đối soát Tiền mặt
                           </button>
                           <button
                             type="button"
                             onClick={() => setSelectedDetailId(searchCbtResult.id)}
-                            className="w-full py-2 rounded-xl border border-stone-300 text-stone-700 font-semibold text-xs hover:bg-stone-50 cursor-pointer"
+                            className="w-full py-2 rounded-xl border border-[#D4D8D6] bg-white text-[#182420] font-semibold text-xs hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] cursor-pointer transition-colors"
                           >
                             Xem toàn bộ Lịch sử Kiểm toán
                           </button>
@@ -1234,25 +1232,25 @@ export function AdminWorkspace() {
       {/* Store PIN Rotate / Issue Modal */}
       {pinModalStore && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+          <div className="w-full max-w-md space-y-4 rounded-[20px] border border-[#E8E8E8] bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-3">
               <div className="flex items-center gap-2">
-                <Key className="h-5 w-5 text-[#173F35]" />
-                <h3 className="font-serif text-lg font-bold text-[#173F35]">
+                <Key className="h-5 w-5 text-[#E55A2B]" />
+                <h3 className="font-display text-lg font-bold text-[#182420]">
                   Phát hành mã PIN cửa hàng
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setPinModalStore(null)}
-                className="rounded-lg p-1 text-stone-400 hover:text-stone-700"
+                className="rounded-lg p-1 text-[#54625E] hover:text-[#182420]"
                 aria-label="Đóng"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs text-stone-700">
+            <div className="space-y-3 text-xs text-[#182420]">
               <p>
                 Phát hành mã PIN 6 chữ số mới cho <strong>{pinModalStore.name}</strong>. Mã PIN cũ
                 (nếu có) sẽ hết hiệu lực ngay lập tức.
@@ -1262,7 +1260,7 @@ export function AdminWorkspace() {
                 <select
                   value={pinExpirationDays}
                   onChange={(e) => setPinExpirationDays(Number(e.target.value))}
-                  className="w-full rounded-xl border border-stone-300 bg-white p-2.5 text-sm"
+                  className="w-full rounded-xl border border-[#D4D8D6] bg-white p-2.5 text-sm text-[#182420] focus:border-[#E55A2B] focus:outline-hidden"
                 >
                   <option value={7}>7 ngày</option>
                   <option value={30}>30 ngày</option>
@@ -1271,12 +1269,12 @@ export function AdminWorkspace() {
               </label>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-stone-100 pt-3 text-xs">
+            <div className="flex justify-end gap-2 border-t border-[#E8E8E8] pt-3 text-xs">
               <button
                 type="button"
                 disabled={isRotatingPin}
                 onClick={() => setPinModalStore(null)}
-                className="rounded-xl border border-stone-300 px-4 py-2 font-semibold text-stone-700"
+                className="rounded-xl border border-[#D4D8D6] bg-white px-4 py-2 font-semibold text-[#182420] hover:bg-[#F7F8F7]"
               >
                 Hủy
               </button>
@@ -1284,7 +1282,7 @@ export function AdminWorkspace() {
                 type="button"
                 disabled={isRotatingPin}
                 onClick={() => void handleExecuteRotatePin()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#173F35] px-4 py-2 font-bold text-white hover:bg-[#123129] disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#C3441B] px-4 py-2 font-bold text-white hover:bg-[#A63612] disabled:opacity-50"
               >
                 {isRotatingPin ? "Đang phát hành…" : "Xác nhận phát hành PIN"}
               </button>
@@ -1296,21 +1294,21 @@ export function AdminWorkspace() {
       {/* One-Time Issued PIN Display Modal */}
       {issuedPinData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-md space-y-4 rounded-[20px] border border-[#E8E8E8] bg-white p-6 shadow-2xl">
             <div className="space-y-1 text-center">
-              <h3 className="font-serif text-xl font-bold text-[#173F35]">
+              <h3 className="font-display text-xl font-bold text-[#182420]">
                 Mã PIN mới cho {issuedPinData.storeName}
               </h3>
-              <p className="text-xs text-amber-800">
+              <p className="text-xs text-[#7C4A05]">
                 Mã PIN chỉ hiển thị một lần duy nhất. Hãy sao chép và gửi an toàn cho quản lý quán.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#DED2BE] bg-[#F7F1E5] p-4 text-center">
-              <div className="font-mono text-3xl font-bold tracking-[0.35em] text-[#173F35]">
+            <div className="rounded-2xl border border-[#F3D8A0] bg-[#FFF6E3] p-4 text-center">
+              <div className="font-mono text-3xl font-bold tracking-[0.35em] text-[#182420]">
                 {issuedPinData.pin}
               </div>
-              <div className="mt-2 text-[11px] text-stone-600">
+              <div className="mt-2 text-[11px] text-[#54625E]">
                 Phiên bản {issuedPinData.version} · Hết hạn:{" "}
                 {new Date(issuedPinData.expiresAt).toLocaleDateString("vi-VN", {
                   timeZone: "Asia/Ho_Chi_Minh",
@@ -1322,7 +1320,7 @@ export function AdminWorkspace() {
               <button
                 type="button"
                 onClick={() => void handleCopyIssuedPin()}
-                className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#173F35] bg-white px-4 py-2.5 font-bold text-[#173F35] hover:bg-stone-50"
+                className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#FFD9C2] bg-[#FFF0E6] px-4 py-2.5 font-bold text-[#C3441B] hover:bg-[#FFE3D1]"
               >
                 <Copy size={14} />
                 <span>{hasCopiedPin ? "Đã sao chép mã PIN" : "Sao chép mã PIN"}</span>
@@ -1330,7 +1328,7 @@ export function AdminWorkspace() {
               <button
                 type="button"
                 onClick={handleCloseIssuedPinModal}
-                className="flex-1 cursor-pointer rounded-xl bg-[#173F35] px-4 py-2.5 font-bold text-white hover:bg-[#123129]"
+                className="flex-1 cursor-pointer rounded-xl bg-[#C3441B] px-4 py-2.5 font-bold text-white hover:bg-[#A63612]"
               >
                 Đã lưu & Đóng
               </button>

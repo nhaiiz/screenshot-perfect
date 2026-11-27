@@ -36,7 +36,7 @@ export function QrMatrix({
   value,
   size = 72,
   className = "",
-  fgColor = "#173F35",
+  fgColor = "#182420",
   bgColor = "#ffffff",
 }: QrMatrixProps) {
   const matrix = React.useMemo(() => {

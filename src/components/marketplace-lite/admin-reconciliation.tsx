@@ -104,22 +104,22 @@ export function AdminReservationDetailModal({
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="bg-white w-full max-w-2xl rounded-3xl p-5 sm:p-6 shadow-2xl border border-stone-200 space-y-5 my-auto max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-stone-100 shrink-0">
+        <div className="flex items-center justify-between pb-3 border-b border-[#E8E8E8] shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#173F35] text-white flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl border border-[#FFD9C2] bg-[#FFF0E6] text-[#C3441B] flex items-center justify-center">
               <FileText size={18} />
             </div>
             <div>
-              <h3 className="font-serif font-bold text-lg text-[#173F35]">
+              <h3 className="font-display font-bold text-lg text-[#182420]">
                 Chi tiết Đơn & Lịch sử Đối soát
               </h3>
-              <p className="text-[11px] text-stone-500 font-mono">ID: {reservationId}</p>
+              <p className="text-[11px] text-[#54625E] font-mono">ID: {reservationId}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+            className="p-1.5 rounded-lg text-[#54625E] hover:text-[#182420] hover:bg-[#F7F8F7] cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -128,8 +128,8 @@ export function AdminReservationDetailModal({
         {/* Content Area */}
         <div className="flex-1 overflow-y-auto space-y-5 pr-1 text-xs">
           {isLoading && (
-            <div className="py-12 flex flex-col items-center justify-center gap-2 text-stone-500">
-              <RefreshCw className="w-6 h-6 animate-spin text-[#173F35]" />
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-[#54625E]">
+              <RefreshCw className="w-6 h-6 animate-spin text-[#E55A2B]" />
               <span>Đang tải thông tin đơn và nhật ký kiểm toán...</span>
             </div>
           )}
@@ -154,12 +154,12 @@ export function AdminReservationDetailModal({
           {res && !isLoading && (
             <>
               {/* Pickup Code Banner */}
-              <div className="p-4 rounded-2xl bg-stone-900 text-white flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-[#182420] text-white flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] text-stone-400 uppercase tracking-widest block font-medium">
+                  <span className="text-[10px] text-stone-300 uppercase tracking-widest block font-medium">
                     Mã nhận túi (CBT Code)
                   </span>
-                  <div className="font-mono text-2xl font-bold tracking-widest text-[#F26A3D]">
+                  <div className="font-mono text-2xl font-bold tracking-widest text-[#FF884D]">
                     {res.pickupCode}
                   </div>
                 </div>
@@ -188,12 +188,12 @@ export function AdminReservationDetailModal({
               {/* 4 Distinct Operational Facets */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* 1. Original Reservation */}
-                <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-bold text-[#173F35]">
-                    <ShoppingBag size={14} />
+                <div className="p-3.5 bg-[#F7F8F7] rounded-2xl border border-[#E8E8E8] space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-bold text-[#182420]">
+                    <ShoppingBag size={14} className="text-[#E55A2B]" />
                     <span>Đơn giữ túi gốc</span>
                   </div>
-                  <div className="space-y-0.5 text-stone-700">
+                  <div className="space-y-0.5 text-[#182420]">
                     <div>
                       Túi: <strong>{res.bagTitle}</strong> ({res.quantity} phần)
                     </div>
@@ -204,52 +204,52 @@ export function AdminReservationDetailModal({
                       Khung giờ: <strong>{new Date(res.pickupStartsAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} – {new Date(res.pickupEndsAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</strong> ({res.pickupDate})
                     </div>
                     <div>
-                      Giá cam kết: <strong className="text-[#173F35]">{formatPrice(res.committedAmountVnd)}</strong>
+                      Giá cam kết: <strong className="text-[#E55A2B]">{formatPrice(res.committedAmountVnd)}</strong>
                     </div>
                   </div>
                 </div>
 
                 {/* 2. Store Pickup Report Proof */}
-                <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-bold text-stone-800">
-                    <Store size={14} className="text-amber-600" />
+                <div className="p-3.5 bg-[#F7F8F7] rounded-2xl border border-[#E8E8E8] space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-bold text-[#182420]">
+                    <Store size={14} className="text-[#E55A2B]" />
                     <span>Báo cáo giao túi từ quán</span>
                   </div>
                   {res.reportedAt ? (
-                    <div className="space-y-1 text-emerald-800">
+                    <div className="space-y-1 text-[#287A4D]">
                       <div className="flex items-center gap-1 font-semibold">
-                        <CheckCircle2 size={13} className="text-emerald-600" />
+                        <CheckCircle2 size={13} className="text-[#287A4D]" />
                         <span>Quán đã gửi báo cáo giao túi</span>
                       </div>
-                      <div className="text-[11px] text-stone-600">
+                      <div className="text-[11px] text-[#54625E]">
                         Thời điểm: {new Date(res.reportedAt).toLocaleString("vi-VN")}
                       </div>
                     </div>
                   ) : (
-                    <div className="text-stone-500 py-1">
+                    <div className="text-[#54625E] py-1">
                       <span className="italic">Chưa có báo cáo giao nhận từ cửa hàng qua camera.</span>
                     </div>
                   )}
                 </div>
 
                 {/* 3. Official Pickup Reconciliation */}
-                <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 space-y-2">
+                <div className="p-3.5 bg-[#F7F8F7] rounded-2xl border border-[#E8E8E8] space-y-2">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 font-bold text-[#173F35]">
-                      <ShieldCheck size={14} className="text-emerald-600" />
+                    <div className="flex items-center gap-1.5 font-bold text-[#182420]">
+                      <ShieldCheck size={14} className="text-[#287A4D]" />
                       <span>Xác nhận Nhận món (Official Pickup)</span>
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
                         res.pickup.state === "confirmed"
-                          ? "bg-emerald-100 text-emerald-800"
+                          ? "bg-[#E8F3EC] text-[#287A4D]"
                           : "bg-amber-100 text-amber-800"
                       }`}
                     >
                       {res.pickup.state === "confirmed" ? "ĐÃ XÁC NHẬN" : "CHỜ ĐỐI SOÁT"}
                     </span>
                   </div>
-                  <div className="text-[11px] text-stone-600 space-y-0.5">
+                  <div className="text-[11px] text-[#54625E] space-y-0.5">
                     <div>Phiên bản (Revision): <strong>#{res.pickup.revision}</strong></div>
                     {res.pickup.recordedAt && (
                       <div>Ghi nhận: {new Date(res.pickup.recordedAt).toLocaleString("vi-VN")}</div>
@@ -261,7 +261,7 @@ export function AdminReservationDetailModal({
                       onClose();
                       onTriggerReconcile("pickup", res);
                     }}
-                    className="w-full py-1.5 px-2.5 rounded-xl bg-white border border-stone-300 hover:border-[#173F35] font-semibold text-[#173F35] text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                    className="w-full py-1.5 px-2.5 rounded-xl bg-white border border-[#D4D8D6] hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] font-semibold text-[#182420] text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
                   >
                     <span>Điều chỉnh / Xác nhận Nhận món</span>
                     <ArrowRight size={12} />
@@ -269,27 +269,27 @@ export function AdminReservationDetailModal({
                 </div>
 
                 {/* 4. Payment Reconciliation */}
-                <div className="p-3.5 bg-stone-50 rounded-2xl border border-stone-200 space-y-2">
+                <div className="p-3.5 bg-[#F7F8F7] rounded-2xl border border-[#E8E8E8] space-y-2">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 font-bold text-[#173F35]">
-                      <DollarSign size={14} className="text-emerald-600" />
+                    <div className="flex items-center gap-1.5 font-bold text-[#182420]">
+                      <DollarSign size={14} className="text-[#E55A2B]" />
                       <span>Đối soát Tiền quầy (Payment)</span>
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
                         res.payment.state === "reconciled"
-                          ? "bg-emerald-100 text-emerald-800"
+                          ? "bg-[#E8F3EC] text-[#287A4D]"
                           : "bg-amber-100 text-amber-800"
                       }`}
                     >
                       {res.payment.state === "reconciled" ? "ĐÃ ĐỐI SOÁT" : "CHỜ THỰC THU"}
                     </span>
                   </div>
-                  <div className="text-[11px] text-stone-600 space-y-0.5">
+                  <div className="text-[11px] text-[#54625E] space-y-0.5">
                     <div>Phiên bản (Revision): <strong>#{res.payment.revision}</strong></div>
                     <div>
                       Thực thu:{" "}
-                      <strong className="text-stone-900 font-bold">
+                      <strong className="text-[#182420] font-bold">
                         {res.payment.collectedAmountVnd !== null
                           ? formatPrice(res.payment.collectedAmountVnd)
                           : "Chưa ghi nhận (null)"}
@@ -302,7 +302,7 @@ export function AdminReservationDetailModal({
                       onClose();
                       onTriggerReconcile("payment", res);
                     }}
-                    className="w-full py-1.5 px-2.5 rounded-xl bg-white border border-stone-300 hover:border-[#173F35] font-semibold text-[#173F35] text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                    className="w-full py-1.5 px-2.5 rounded-xl bg-white border border-[#D4D8D6] hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] font-semibold text-[#182420] text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
                   >
                     <span>Điều chỉnh / Đối soát Thanh toán</span>
                     <ArrowRight size={12} />
@@ -338,7 +338,7 @@ export function AdminReservationDetailModal({
                       <tbody className="divide-y divide-stone-100">
                         {history.map((h, i) => (
                           <tr key={i} className="hover:bg-stone-50/60">
-                            <td className="p-2 pl-3 font-semibold capitalize text-[#173F35]">
+                            <td className="p-2 pl-3 font-semibold capitalize text-[#C3441B]">
                               {h.kind === "pickup" ? "Nhận món" : "Thanh toán"}
                             </td>
                             <td className="p-2 font-mono">#{h.revision}</td>
@@ -510,33 +510,33 @@ export function AdminReconciliationActionModal({
   return (
     <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-stone-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+        <div className="flex items-center justify-between pb-3 border-b border-[#E8E8E8]">
           <div className="flex items-center gap-2">
             {kind === "pickup" ? (
-              <ShieldCheck className="w-5 h-5 text-emerald-600" />
+              <ShieldCheck className="w-5 h-5 text-[#287A4D]" />
             ) : (
-              <DollarSign className="w-5 h-5 text-emerald-600" />
+              <DollarSign className="w-5 h-5 text-[#E55A2B]" />
             )}
-            <h3 className="font-serif font-bold text-lg text-[#173F35]">
+            <h3 className="font-display font-bold text-lg text-[#182420]">
               {kind === "pickup" ? "Đối soát Nhận món Chính thức" : "Đối soát Thanh toán tại Quầy"}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-stone-400 hover:text-stone-700 p-1 rounded-lg"
+            className="text-[#54625E] hover:text-[#182420] p-1 rounded-lg"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Target summary banner */}
-        <div className="p-3 bg-stone-50 rounded-2xl border border-stone-200 space-y-1 text-xs">
+        <div className="p-3 bg-[#F7F8F7] rounded-2xl border border-[#E8E8E8] space-y-1 text-xs">
           <div className="flex justify-between items-center">
-            <span className="font-mono font-bold text-base text-[#173F35]">
+            <span className="font-mono font-bold text-base text-[#C3441B]">
               {reservation.pickupCode}
             </span>
-            <span className="font-mono text-[11px] text-stone-500">
+            <span className="font-mono text-[11px] text-[#54625E]">
               Revision hiện tại: #{currentRevision}
             </span>
           </div>
@@ -612,15 +612,15 @@ export function AdminReconciliationActionModal({
 
           {/* Evidence selection */}
           <div>
-            <label className="block font-semibold text-stone-700 mb-1">Bằng chứng đối soát *</label>
+            <label className="block font-semibold text-[#182420] mb-1">Bằng chứng đối soát *</label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setEvidence("report")}
-                className={`p-2.5 rounded-xl border font-semibold text-center transition-all ${
+                className={`p-2.5 rounded-xl border font-semibold text-center transition-all cursor-pointer ${
                   evidence === "report"
-                    ? "bg-[#173F35] text-white border-[#173F35]"
-                    : "bg-white text-stone-700 border-stone-200"
+                    ? "bg-[#FFF0E6] text-[#C3441B] border-[#E55A2B]"
+                    : "bg-white text-[#54625E] border-[#E8E8E8] hover:border-[#FF884D]"
                 }`}
               >
                 Báo cáo từ quầy (report)
@@ -628,10 +628,10 @@ export function AdminReconciliationActionModal({
               <button
                 type="button"
                 onClick={() => setEvidence("manual")}
-                className={`p-2.5 rounded-xl border font-semibold text-center transition-all ${
+                className={`p-2.5 rounded-xl border font-semibold text-center transition-all cursor-pointer ${
                   evidence === "manual"
-                    ? "bg-[#173F35] text-white border-[#173F35]"
-                    : "bg-white text-stone-700 border-stone-200"
+                    ? "bg-[#FFF0E6] text-[#C3441B] border-[#E55A2B]"
+                    : "bg-white text-[#54625E] border-[#E8E8E8] hover:border-[#FF884D]"
                 }`}
               >
                 Xử lý ngoại lệ (manual)
@@ -641,7 +641,7 @@ export function AdminReconciliationActionModal({
 
           {/* Reason Input */}
           <div>
-            <label className="block font-semibold text-stone-700 mb-1">
+            <label className="block font-semibold text-[#182420] mb-1">
               Lý do giải trình (Bắt buộc) *
             </label>
             <textarea
@@ -651,24 +651,24 @@ export function AdminReconciliationActionModal({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Nhập lý do kiểm toán (tối đa 240 ký tự)..."
-              className="w-full p-2.5 rounded-xl border border-stone-300 resize-none"
+              className="w-full p-2.5 rounded-xl border border-[#D4D8D6] bg-white text-[#182420] focus:border-[#E55A2B] focus:outline-hidden resize-none"
             />
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E8E8E8]">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 font-semibold"
+              className="px-4 py-2 rounded-xl border border-[#D4D8D6] bg-white text-[#182420] font-semibold hover:bg-[#F7F8F7] cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2 rounded-xl bg-[#173F35] hover:bg-[#123129] text-white font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              className="px-5 py-2 rounded-xl bg-[#C3441B] hover:bg-[#A63612] text-white font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>
@@ -752,19 +752,19 @@ export function AdminStoreCreateModal({ isOpen, onClose, onSuccess }: StoreCreat
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-stone-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+        <div className="flex items-center justify-between pb-3 border-b border-[#E8E8E8]">
           <div className="flex items-center gap-2">
-            <Store className="w-5 h-5 text-emerald-600" />
-            <h3 className="font-serif font-bold text-lg text-[#173F35]">
+            <Store className="w-5 h-5 text-[#E55A2B]" />
+            <h3 className="font-display font-bold text-lg text-[#182420]">
               Thêm Cửa Hàng Đối Tác Mới
             </h3>
           </div>
-          <button type="button" onClick={onClose} className="text-stone-400 hover:text-stone-700 p-1">
+          <button type="button" onClick={onClose} className="text-[#54625E] hover:text-[#182420] p-1">
             <X size={18} />
           </button>
         </div>
 
-        <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl text-stone-700 text-[11px] leading-relaxed">
+        <div className="p-3 bg-[#FFF6E3] border border-[#F3D8A0] rounded-xl text-[#182420] text-[11px] leading-relaxed">
           Cửa hàng mới tạo sẽ mặc định ở trạng thái <strong>Nháp (DRAFT)</strong>: chỉ hiển thị
           trong khu vực Admin và chưa mở đặt công khai cho tới khi chuyển sang{" "}
           <strong>ACTIVE</strong> tại tab Cửa hàng đối tác.
@@ -836,19 +836,19 @@ export function AdminStoreCreateModal({ isOpen, onClose, onSuccess }: StoreCreat
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E8E8E8]">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 font-semibold"
+              className="px-4 py-2 rounded-xl border border-[#D4D8D6] bg-white text-[#182420] font-semibold hover:bg-[#F7F8F7] cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2 rounded-xl bg-[#173F35] hover:bg-[#123129] text-white font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+              className="px-5 py-2 rounded-xl bg-[#C3441B] hover:bg-[#A63612] text-white font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>

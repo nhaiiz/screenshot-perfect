@@ -63,11 +63,11 @@ interface SessionPublicationAuditEntry {
 }
 
 const inputClass =
-  "h-10 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-[#173F35] focus:ring-2 focus:ring-[#173F35]/15 focus:outline-hidden";
+  "h-10 w-full rounded-xl border border-[#D4D8D6] bg-white px-3 py-2 text-sm text-[#182420] focus:border-[#E55A2B] focus:ring-2 focus:ring-[#E55A2B]/15 focus:outline-hidden";
 const secondaryBtnClass =
-  "inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-800 transition-colors hover:border-[#173F35] hover:text-[#173F35] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#D4D8D6] bg-white px-3 py-1.5 text-xs font-semibold text-[#182420] transition-colors hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] disabled:cursor-not-allowed disabled:opacity-50";
 const primaryBtnClass =
-  "inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#173F35] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#123129] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#C3441B] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#A63612] disabled:cursor-not-allowed disabled:opacity-50";
 
 function categoryLabel(cat: string): string {
   if (cat === "rice") return "Bữa tối";
@@ -127,7 +127,7 @@ function bagAvailabilityBadge(availability: string | undefined, stock: number) {
   if (availability === "opens_later") {
     return {
       label: "Chờ đến giờ mở",
-      className: "border-[#DED2BE] bg-[#F7F1E5] text-[#173F35]",
+      className: "border-[#F3D8A0] bg-[#FFF6E3] text-[#7C4A05]",
     };
   }
   return {
@@ -496,10 +496,10 @@ export function AdminInventory({
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-bold text-[#173F35] md:text-3xl">
+          <h1 className="font-display text-xl font-bold tracking-[-0.02em] text-[#182420] md:text-2xl">
             {section === "bags" ? "Quản lý túi và tồn kho" : "Cửa hàng đối tác"}
           </h1>
-          <p className="mt-1 text-xs text-stone-600">
+          <p className="mt-1 text-xs text-[#54625E]">
             {section === "bags"
               ? "Hiển thị toàn bộ túi nháp, đang mở và đã đóng thuộc danh mục quản trị riêng; điều chỉnh tồn kho và lịch nhận."
               : "Quản lý vòng đời công bố đối tác (DRAFT / ACTIVE / INACTIVE), cập nhật thông tin quán và mã PIN quầy."}
@@ -532,9 +532,9 @@ export function AdminInventory({
       {loading && (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-2xl border border-stone-200 bg-white p-5 text-sm text-stone-600"
+          className="flex items-center gap-2.5 rounded-2xl border border-[#E8E8E8] bg-white p-5 text-sm text-[#54625E]"
         >
-          <RefreshCw size={16} className="animate-spin text-[#173F35]" aria-hidden="true" />
+          <RefreshCw size={16} className="animate-spin text-[#E55A2B]" aria-hidden="true" />
           <span>Đang tải dữ liệu…</span>
         </div>
       )}
@@ -595,8 +595,8 @@ export function AdminInventory({
                   onClick={() => setStoreStateFilter(tab.id)}
                   className={`cursor-pointer rounded-xl px-3 py-1.5 font-semibold transition-colors ${
                     storeStateFilter === tab.id
-                      ? "bg-[#173F35] text-white"
-                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                      ? "bg-[#C3441B] text-white"
+                      : "bg-[#F7F8F7] text-[#54625E] hover:bg-[#FFF0E6] hover:text-[#C3441B]"
                   }`}
                 >
                   {tab.label} ({storeCounts[tab.id]})
@@ -627,8 +627,8 @@ export function AdminInventory({
                   <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <StoreIcon size={16} className="text-[#173F35]" aria-hidden="true" />
-                        <h2 className="font-serif text-lg font-bold text-[#173F35]">{store.name}</h2>
+                        <StoreIcon size={16} className="text-[#E55A2B]" aria-hidden="true" />
+                        <h2 className="font-display text-lg font-bold text-[#182420]">{store.name}</h2>
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${pubBadge.className}`}
                         >
@@ -713,10 +713,10 @@ export function AdminInventory({
                   {isDraftingPublication && publicationDraft && (
                     <form
                       onSubmit={submitPublicationTransition}
-                      className="space-y-3 rounded-xl border border-[#173F35]/20 bg-[#F7F1E5]/70 p-4 text-xs"
+                      className="space-y-3 rounded-xl border border-[#FFD9C2] bg-[#FFF0E6]/60 p-4 text-xs"
                     >
                       <div className="space-y-1">
-                        <p className="font-bold text-[#173F35]">
+                        <p className="font-bold text-[#182420]">
                           {publicationDraft.targetState === "ACTIVE"
                             ? `Xác nhận chuyển "${store.name}" từ ${store.publicationState} sang ACTIVE?`
                             : `Xác nhận ngừng công bố "${store.name}" (ACTIVE → INACTIVE)?`}
@@ -833,12 +833,12 @@ export function AdminInventory({
           )}
 
           {/* Honest Immutable Publication Audit Panel */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-5 text-xs space-y-3">
-            <div className="flex items-center gap-2 font-bold text-[#173F35]">
-              <History size={15} aria-hidden="true" />
+          <div className="rounded-2xl border border-[#E8E8E8] bg-white p-5 text-xs space-y-3">
+            <div className="flex items-center gap-2 font-bold text-[#182420]">
+              <History size={15} className="text-[#E55A2B]" aria-hidden="true" />
               <span>Nhật ký công bố đối tác (ghi vào CSDL bất biến)</span>
             </div>
-            <p className="text-stone-600 leading-relaxed">
+            <p className="text-[#54625E] leading-relaxed">
               Mỗi lần chuyển trạng thái công bố đều ghi nguyên tử vào bảng kiểm toán{" "}
               <code className="font-mono">cbt_admin_lite.partner_publication_history</code> cùng mã
               quản trị viên, lý do và dấu thời gian. Hợp đồng BFF V10.2 hiện chưa mở endpoint đọc lại
@@ -846,15 +846,15 @@ export function AdminInventory({
               nhận trong phiên hiện tại.
             </p>
             {sessionPublicationAudit.length === 0 ? (
-              <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-stone-500">
+              <div className="rounded-xl border border-[#E8E8E8] bg-[#F7F8F7] p-3 text-[#54625E]">
                 Chưa có thao tác chuyển trạng thái công bố nào trong phiên làm việc hiện tại.
               </div>
             ) : (
-              <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-stone-50">
+              <ul className="divide-y divide-[#E8E8E8] rounded-xl border border-[#E8E8E8] bg-[#F7F8F7]">
                 {sessionPublicationAudit.map((entry, idx) => (
                   <li key={`${entry.storeId}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 p-3">
                     <div>
-                      <span className="font-semibold text-[#173F35]">{entry.storeName}</span>{" "}
+                      <span className="font-semibold text-[#182420]">{entry.storeName}</span>{" "}
                       <span className="font-mono text-[11px] text-stone-600">
                         ({entry.previousState} → {entry.state})
                       </span>
@@ -876,10 +876,10 @@ export function AdminInventory({
           ===================================================================== */}
       {!loading && !error && section === "bags" && (
         <div className="space-y-4">
-          <details className="group rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs">
-            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-bold text-[#173F35]">
+          <details className="group rounded-2xl border border-[#E8E8E8] bg-white p-5 shadow-2xs">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-bold text-[#182420]">
               <span className="inline-flex items-center gap-2">
-                <Plus size={16} className="text-[#F26A3D]" aria-hidden="true" />
+                <Plus size={16} className="text-[#E55A2B]" aria-hidden="true" />
                 <span>Thêm túi nháp mới</span>
               </span>
               <span className="text-xs font-medium text-stone-500 group-open:hidden">
@@ -984,7 +984,7 @@ export function AdminInventory({
                     <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-serif text-lg font-bold text-[#173F35]">
+                          <h2 className="font-display text-lg font-bold text-[#182420]">
                             {bag.title}
                           </h2>
                           <span
@@ -1010,20 +1010,20 @@ export function AdminInventory({
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-4 border-t border-stone-100 pt-3 lg:border-t-0 lg:pt-0">
+                      <div className="flex flex-wrap items-center gap-4 border-t border-[#E8E8E8] pt-3 lg:border-t-0 lg:pt-0">
                         <div className="min-w-[96px]">
-                          <div className="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
+                          <div className="text-[11px] font-semibold tracking-wider text-[#54625E] uppercase">
                             Tồn hiện tại
                           </div>
-                          <div className="font-serif text-xl font-bold text-[#173F35] tabular-nums">
+                          <div className="font-display text-xl font-bold text-[#182420] tabular-nums">
                             {bag.stock} phần
                           </div>
                         </div>
                         <div className="min-w-[110px]">
-                          <div className="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
+                          <div className="text-[11px] font-semibold tracking-wider text-[#54625E] uppercase">
                             Thu tại quầy
                           </div>
-                          <div className="font-serif text-xl font-bold text-[#F26A3D] tabular-nums">
+                          <div className="font-display text-xl font-bold text-[#E55A2B] tabular-nums">
                             {formatPrice(bag.rescue_price)}
                           </div>
                         </div>
@@ -1129,18 +1129,18 @@ export function AdminInventory({
                     {isAdjustingThisBag && stockDraft && (
                       <form
                         onSubmit={(event) => handleConfirmStockDraft(event, bag)}
-                        className="space-y-3.5 rounded-xl border border-[#173F35]/20 bg-[#F7F1E5]/70 p-4 text-xs"
+                        className="space-y-3.5 rounded-xl border border-[#FFD9C2] bg-[#FFF0E6]/60 p-4 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-bold text-[#173F35]">
+                          <span className="font-bold text-[#182420]">
                             Điều chỉnh tồn kho có kiểm toán
                           </span>
                           <div className="flex flex-wrap items-center gap-3 text-xs">
-                            <span className="text-stone-600">
+                            <span className="text-[#54625E]">
                               Tồn hiện tại: <strong>{bag.stock} phần</strong>
                             </span>
-                            <span className="text-stone-400">→</span>
-                            <span className="rounded-full bg-[#173F35] px-2.5 py-0.5 font-bold text-white tabular-nums">
+                            <span className="text-[#54625E]">→</span>
+                            <span className="rounded-full bg-[#C3441B] px-2.5 py-0.5 font-bold text-white tabular-nums">
                               Dự kiến: {projectedStock} phần (
                               {stockDraft.delta > 0 ? `+${stockDraft.delta}` : stockDraft.delta})
                             </span>
@@ -1149,10 +1149,10 @@ export function AdminInventory({
 
                         <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
                           <div className="space-y-1">
-                            <span className="block font-semibold text-stone-700">
+                            <span className="block font-semibold text-[#182420]">
                               Mức thay đổi
                             </span>
-                            <div className="inline-flex items-center rounded-xl border border-stone-300 bg-white p-1">
+                            <div className="inline-flex items-center rounded-xl border border-[#D4D8D6] bg-white p-1">
                               <button
                                 type="button"
                                 disabled={busy || bag.stock + stockDraft.delta - 1 < 0}
@@ -1162,12 +1162,12 @@ export function AdminInventory({
                                     setStockDraft({ ...stockDraft, delta: next, error: null });
                                   }
                                 }}
-                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100 disabled:opacity-40"
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[#182420] hover:bg-[#FFF0E6] disabled:opacity-40"
                                 aria-label="Giảm mức thay đổi"
                               >
                                 <Minus size={14} />
                               </button>
-                              <span className="min-w-[52px] text-center font-mono text-sm font-bold text-[#173F35] tabular-nums">
+                              <span className="min-w-[52px] text-center font-mono text-sm font-bold text-[#C3441B] tabular-nums">
                                 {stockDraft.delta > 0 ? `+${stockDraft.delta}` : stockDraft.delta}
                               </span>
                               <button

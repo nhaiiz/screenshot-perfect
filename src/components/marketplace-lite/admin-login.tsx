@@ -56,25 +56,25 @@ export function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F1E5] flex flex-col justify-center items-center px-4 py-12 text-[#173F35]">
+    <div className="min-h-screen bg-[#F7F8F7] flex flex-col justify-center items-center px-4 py-12 font-sans text-[#182420] antialiased selection:bg-[#E55A2B] selection:text-white">
       {/* Brand Header */}
       <div className="text-center mb-8">
-        <Link to="/" className="inline-flex items-center gap-2.5 font-serif font-bold text-2xl">
-          <span className="w-10 h-10 rounded-2xl bg-[#173F35] text-white flex items-center justify-center shadow-md">
+        <Link to="/" className="inline-flex items-center gap-2.5 font-display font-bold text-2xl tracking-[-0.02em]">
+          <span className="w-10 h-10 rounded-xl bg-[#E55A2B] text-white flex items-center justify-center shadow-sm">
             <Leaf size={20} />
           </span>
-          <span className="text-[#173F35]">Vừa Ngon Vừa Hời</span>
+          <span className="text-[#182420]">Vừa Ngon Vừa Hời</span>
         </Link>
-        <div className="inline-block mt-3 px-3 py-1 rounded-full bg-[#173F35]/10 text-xs font-semibold uppercase tracking-wider text-[#173F35]">
+        <div className="inline-block mt-3 px-3 py-1 rounded-full bg-[#FFF0E6] border border-[#FFD9C2] text-xs font-bold uppercase tracking-wider text-[#C3441B]">
           Trung tâm điều hành & Quản trị
         </div>
       </div>
 
       {/* Main Login Card */}
-      <div className="w-full max-w-md bg-white rounded-3xl p-8 shadow-md border border-[#173F35]/10 space-y-6">
+      <div className="w-full max-w-md bg-white rounded-[20px] p-8 shadow-[0_8px_24px_-6px_rgba(24,36,32,0.06)] border border-[#E8E8E8] space-y-6">
         <div>
-          <h1 className="font-serif text-2xl font-bold text-[#173F35]">Đăng nhập Quản trị</h1>
-          <p className="text-stone-600 text-xs mt-1">
+          <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-[#182420]">Đăng nhập Quản trị</h1>
+          <p className="text-[#54625E] text-xs mt-1">
             Dành riêng cho nhân sự vận hành Vừa Ngon Vừa Hời và điều phối túi cứu bữa.
           </p>
         </div>
@@ -90,7 +90,7 @@ export function AdminLogin() {
           <div>
             <label
               htmlFor="admin-email"
-              className="block text-xs font-semibold text-stone-700 mb-1.5"
+              className="block text-xs font-semibold text-[#182420] mb-1.5"
             >
               Email quản trị
             </label>
@@ -102,14 +102,14 @@ export function AdminLogin() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@example.com"
-              className="w-full px-4 py-2.5 rounded-xl border border-stone-300 text-sm focus:border-[#173F35] focus:ring-2 focus:ring-[#173F35]/20 outline-hidden"
+              className="w-full px-4 py-2.5 rounded-xl border border-[#D4D8D6] bg-white text-sm text-[#182420] focus:border-[#E55A2B] focus:ring-2 focus:ring-[#E55A2B]/20 outline-hidden"
             />
           </div>
 
           <div>
             <label
               htmlFor="admin-password"
-              className="block text-xs font-semibold text-stone-700 mb-1.5"
+              className="block text-xs font-semibold text-[#182420] mb-1.5"
             >
               Mật khẩu bảo mật
             </label>
@@ -122,12 +122,12 @@ export function AdminLogin() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-4 pr-10 py-2.5 rounded-xl border border-stone-300 text-sm focus:border-[#173F35] focus:ring-2 focus:ring-[#173F35]/20 outline-hidden"
+                className="w-full pl-4 pr-10 py-2.5 rounded-xl border border-[#D4D8D6] bg-white text-sm text-[#182420] focus:border-[#E55A2B] focus:ring-2 focus:ring-[#E55A2B]/20 outline-hidden"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#54625E] hover:text-[#182420]"
                 aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -138,7 +138,7 @@ export function AdminLogin() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 rounded-xl bg-[#173F35] hover:bg-[#123129] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full py-3.5 rounded-xl bg-[#C3441B] hover:bg-[#A63612] text-white font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {loading ? (
               <span>Đang xác thực bảo mật…</span>
@@ -152,8 +152,8 @@ export function AdminLogin() {
         </form>
 
         {/* Security Notice */}
-        <div className="p-3 bg-stone-50 rounded-xl text-[11px] text-stone-500 flex items-start gap-2 border border-stone-200">
-          <ShieldCheck size={14} className="text-emerald-700 shrink-0 mt-0.5" />
+        <div className="p-3 bg-[#F7F8F7] rounded-xl text-[11px] text-[#54625E] flex items-start gap-2 border border-[#E8E8E8]">
+          <ShieldCheck size={14} className="text-[#287A4D] shrink-0 mt-0.5" />
           <span>
             Hệ thống bảo vệ phân quyền đa lớp. Người dùng thông thường không có quyền truy cập khu
             vực quản trị.
@@ -161,8 +161,8 @@ export function AdminLogin() {
         </div>
       </div>
 
-      <div className="mt-8 text-center text-xs text-stone-500">
-        <Link to="/" className="hover:text-[#173F35] underline">
+      <div className="mt-8 text-center text-xs text-[#54625E]">
+        <Link to="/" className="hover:text-[#C3441B] font-medium underline">
           ← Quay lại trang chủ Vừa Ngon Vừa Hời
         </Link>
       </div>

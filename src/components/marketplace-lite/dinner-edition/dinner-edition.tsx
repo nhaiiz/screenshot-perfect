@@ -209,10 +209,10 @@ function DinnerEditionContent({
       />
     ) : (
       <section
-        className="mx-auto max-w-xl rounded-2xl border border-[#DED2BE] bg-[#FFFCF6] px-6 py-12 text-center shadow-2xs"
+        className="mx-auto max-w-xl rounded-[20px] border border-[#E8E8E8] bg-[#F7F8F7] px-6 py-12 text-center"
         aria-live="polite"
       >
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#173F35]/8 text-[#173F35]">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#FFF0E6] text-[#C3441B]">
           {catalogStatus === "loading" ? (
             <RefreshCw size={20} className="animate-spin" aria-hidden="true" />
           ) : catalogStatus === "error" ? (
@@ -221,14 +221,14 @@ function DinnerEditionContent({
             <UtensilsCrossed size={20} aria-hidden="true" />
           )}
         </div>
-        <h2 className="font-serif text-2xl font-semibold text-[#173F35]">
+        <h2 className="font-display text-2xl font-bold tracking-[-0.02em] text-[#182420]">
           {catalogStatus === "loading"
             ? "Đang tải thực đơn hôm nay…"
             : catalogStatus === "error"
               ? "Chưa thể tải thực đơn hôm nay"
               : "Chưa có túi phần ăn nào được công bố lịch"}
         </h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#4E645B]">
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#54625E]">
           {catalogStatus === "loading"
             ? "Hệ thống đang đồng bộ danh mục phần ăn và khung giờ nhận từ các bếp đối tác."
             : catalogStatus === "error"
@@ -240,7 +240,7 @@ function DinnerEditionContent({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#173F35] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#123129]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[12px] bg-[#C3441B] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#A63612]"
             >
               <RefreshCw size={15} aria-hidden="true" />
               <span>Thử lại</span>
@@ -249,14 +249,14 @@ function DinnerEditionContent({
           {effectiveOrigin !== "/explore" && (
             <Link
               to="/explore"
-              className="inline-flex min-h-[44px] items-center rounded-full border border-[#173F35]/25 bg-white px-5 py-2.5 text-sm font-semibold text-[#173F35] hover:bg-[#173F35]/5"
+              className="inline-flex min-h-[44px] items-center rounded-[12px] border border-[#D4D8D6] bg-white px-5 py-2.5 text-sm font-semibold text-[#182420] hover:bg-[#FFF0E6]"
             >
               Xem trang Khám phá
             </Link>
           )}
           <Link
             to="/my-reservations"
-            className="inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-medium text-[#4E645B] underline underline-offset-4 hover:text-[#173F35]"
+            className="inline-flex min-h-[44px] items-center px-3 py-2 text-sm font-semibold text-[#C3441B] underline underline-offset-4 hover:text-[#A63612]"
           >
             Vé của tôi
           </Link>
