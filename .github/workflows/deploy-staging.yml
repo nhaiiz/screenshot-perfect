@@ -303,15 +303,41 @@ jobs:
         run: |
           (cd dist-artifact && sha256sum -c "$CHECKSUM_NAME")
           tar -tzf "dist-artifact/${ARCHIVE_NAME}" > archive-contents.txt
-          if grep -E '(^/|\.\.)' archive-contents.txt; then
-            echo "::error::Archive contains unsafe paths."
-            exit 1
-          fi
-          grep -qE '^(\./)?server/index\.mjs$' archive-contents.txt
-          grep -qE '^(\./)?server/wrangler\.staging\.ci\.json$' archive-contents.txt
-          grep -qE '^(\./)?public/' archive-contents.txt
+          tar -tvzf "dist-artifact/${ARCHIVE_NAME}" > archive-verbose.txt
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const paths = fs.readFileSync("archive-contents.txt", "utf8").split(/\r?\n/).filter(Boolean);
+            const verbose = fs.readFileSync("archive-verbose.txt", "utf8").split(/\r?\n/).filter(Boolean);
+            if (!paths.length || !verbose.length) throw new Error("Empty archive");
+            for (const line of verbose) {
+              if (line[0] !== "-" && line[0] !== "d") {
+                throw new Error(`Unsafe archive entry type: ${line}`);
+              }
+            }
+            let hasEntry = false, hasCfg = false, hasPub = false;
+            for (const entry of paths) {
+              if (entry.includes("\0") || entry.includes("\\") || entry.startsWith("/")) {
+                throw new Error(`Unsafe archive path: ${entry}`);
+              }
+              if (entry.split("/").includes("..")) {
+                throw new Error(`Parent traversal segment forbidden: ${entry}`);
+              }
+              const norm = path.posix.normalize(entry.replace(/^\.\//, ""));
+              if (norm === ".." || norm.startsWith("../") || norm.startsWith("/")) {
+                throw new Error(`Path escapes destination: ${entry}`);
+              }
+              if (norm === "server/index.mjs") hasEntry = true;
+              if (norm === "server/wrangler.staging.ci.json") hasCfg = true;
+              if (norm === "public" || norm.startsWith("public/")) hasPub = true;
+            }
+            if (!hasEntry || !hasCfg || !hasPub) {
+              throw new Error(`Missing required bundle entries (${hasEntry}, ${hasCfg}, ${hasPub})`);
+            }
+            console.log(`Validated ${paths.length} safe archive entries.`);
+          '
           mkdir -p .output
-          tar -xzf "dist-artifact/${ARCHIVE_NAME}" -C .output
+          tar -xzf "dist-artifact/${ARCHIVE_NAME}" -C .output --no-same-owner --no-same-permissions
           test -f .output/server/index.mjs
           test -d .output/public
           node -e '
