@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { classifyFiles } from "../../scripts/ci/classify-changes.mjs";
 
@@ -15,11 +17,14 @@ describe("CI release track classifier", () => {
     expect(result.protectedFiles).toEqual([]);
   });
 
-  it("classifies ordinary BFF business logic and routes as Standard Track", () => {
+  it("classifies ordinary BFF business logic, routes, and Admin/Counter components as Standard Track", () => {
     const result = classifyFiles([
       "src/server/api-v2/catalog.ts",
-      "src/routes/explore.tsx",
-      "src/lib/marketplace/checkout.ts",
+      "src/routes/_admin.admin.tsx",
+      "src/routes/operations.tsx",
+      "src/components/marketplace-lite/admin-inventory.tsx",
+      "src/components/marketplace-lite/pickup-verify.tsx",
+      "src/components/cbt/counter.tsx",
     ]);
     expect(result.track).toBe("standard");
     expect(result.frontendFastTrack).toBe(false);
@@ -56,7 +61,7 @@ describe("CI release track classifier", () => {
     expect(emptyResult.frontendFastTrack).toBe(false);
   });
 
-  it("enforces deploy workflow credential isolation, SHA immutability, and no input interpolation in run blocks", () => {
+  it("enforces deploy workflow hardening, CI job identity, Access failure gate, and non-interactive rollback", () => {
     const repoRoot = resolve(__dirname, "../..");
     const ciYaml = readFileSync(resolve(repoRoot, ".github/workflows/ci.yml"), "utf8");
     const deployYaml = readFileSync(
@@ -64,11 +69,9 @@ describe("CI release track classifier", () => {
       "utf8",
     );
 
-    // CI workflow must never touch Cloudflare credentials
     expect(ciYaml).not.toMatch(/CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID/);
     expect(ciYaml).toMatch(/permissions:\s*\n\s*contents:\s*read/);
 
-    // Deploy workflow must be manual dispatch only, with validate-and-build isolated from Cloudflare secrets
     expect(deployYaml).toMatch(/workflow_dispatch:/);
     expect(deployYaml).not.toMatch(/\bon:\s*\n\s*(push|pull_request):/);
     expect(deployYaml).toMatch(/validate-and-build:/);
@@ -79,7 +82,6 @@ describe("CI release track classifier", () => {
     const deployJob = deployYaml.slice(validateJob!.length);
     expect(deployJob).not.toMatch(/actions\/checkout|bun install|npm run/);
 
-    // Prevent shell injection via direct ${{ inputs.* }} inside run blocks
     const lines = deployYaml.split(/\r?\n/);
     const runLines: string[] = [];
     let runIndent = -1;
@@ -109,8 +111,47 @@ describe("CI release track classifier", () => {
     expect(deployYaml).toMatch(/allow_protected_deploy/);
     expect(deployYaml).toMatch(/\^\[0-9a-f\]\{40\}\$/);
     expect(deployYaml).toMatch(/wrangler@4\.168\.0/);
+    expect(deployYaml).toMatch(/--yes/);
     expect(deployYaml).toMatch(/Playwright Browser Regression \(Isolated Fixtures\)/);
+    expect(deployYaml).toMatch(/\/actions\/runs\/\$\{run\.id\}\/jobs/);
     expect(deployYaml).toMatch(/refs\/heads\/main/);
+    expect(deployYaml).toMatch(/vnvh-staging\.namhair14\.workers\.dev/);
+    expect(deployYaml).toMatch(/tight-glitter-478c\.cloudflareaccess\.com\/cdn-cgi\/access\/login\//);
+    expect(deployYaml).toMatch(/sha256sum -c/);
     expect(deployYaml).not.toMatch(/supabase\s+db\s+push|supabase\s+migration\s+up|psql\s+-f/i);
+  });
+
+  it("supports clean tar archive packaging and extraction round trip without Cloudflare credentials", () => {
+    const workDir = mkdtempSync(join(tmpdir(), "vnvh-artifact-roundtrip-"));
+    try {
+      const srcOutput = join(workDir, ".output");
+      const serverDir = join(srcOutput, "server");
+      const publicDir = join(srcOutput, "public");
+      mkdirSync(serverDir, { recursive: true });
+      mkdirSync(publicDir, { recursive: true });
+      writeFileSync(join(serverDir, "index.mjs"), "export default {};\n", "utf8");
+      writeFileSync(join(publicDir, "robots.txt"), "User-agent: *\n", "utf8");
+      writeFileSync(
+        join(serverDir, "wrangler.staging.ci.json"),
+        JSON.stringify({ name: "vnvh-staging", vars: { BFF_APP_ENV: "staging" } }),
+        "utf8",
+      );
+
+      const archivePath = join(workDir, "bundle.tar.gz");
+      execFileSync("tar", ["-czf", archivePath, "-C", srcOutput, "."]);
+      const listing = execFileSync("tar", ["-tzf", archivePath], { encoding: "utf8" });
+      expect(listing).toMatch(/server\/index\.mjs/);
+      expect(listing).toMatch(/server\/wrangler\.staging\.ci\.json/);
+      expect(listing).toMatch(/public\/robots\.txt/);
+
+      const extractDir = join(workDir, "extracted");
+      mkdirSync(extractDir, { recursive: true });
+      execFileSync("tar", ["-xzf", archivePath, "-C", extractDir]);
+      expect(existsSync(join(extractDir, "server", "index.mjs"))).toBe(true);
+      expect(existsSync(join(extractDir, "server", "wrangler.staging.ci.json"))).toBe(true);
+      expect(existsSync(join(extractDir, "public", "robots.txt"))).toBe(true);
+    } finally {
+      rmSync(workDir, { recursive: true, force: true });
+    }
   });
 });

@@ -23,6 +23,7 @@ const STANDARD_PATTERNS = [
   /^src\/routes\//,
   /^src\/hooks\//,
   /^src\/components\/marketplace-lite\/admin/,
+  /^src\/components\/marketplace-lite\/pickup-verify/,
   /^src\/components\/cbt\/(admin|counter)/,
   /^src\/test\//,
   /^vite\.config\.ts$/,
@@ -65,7 +66,6 @@ function classifySingleFile(file) {
   if (FRONTEND_FAST_PATTERNS.some((pattern) => pattern.test(file))) {
     return "frontend_fast";
   }
-  // Fail closed on any unknown or ambiguous path.
   return "unknown";
 }
 
@@ -82,7 +82,7 @@ export function classifyFiles(rawFiles) {
       protectedFiles: [],
       unknownFiles: [],
       standardFiles: [],
-      reason: "No changed files detected; failing closed to Protected Track.",
+      reason: "No changed files detected or baseline unavailable; failing closed to Protected Track.",
     };
   }
 
@@ -128,7 +128,7 @@ export function classifyFiles(rawFiles) {
       protectedFiles: [],
       unknownFiles: [],
       standardFiles,
-      reason: "Ordinary BFF business logic, routes, domain modules, or admin/test config changed.",
+      reason: "Ordinary BFF business logic, routes, domain modules, or admin/counter/test config changed.",
     };
   }
 
@@ -145,7 +145,16 @@ export function classifyFiles(rawFiles) {
   };
 }
 
-function readChangedFilesFromGit(baseRef, headRef) {
+function readChangedFilesFromGit(baseRef, headRef, requireExplicitBase) {
+  if (requireExplicitBase) {
+    if (!baseRef || !headRef) {
+      return [];
+    }
+    const out = execFileSync("git", ["diff", "--name-only", `${baseRef}..${headRef}`], {
+      encoding: "utf8",
+    });
+    return out.split(/\r?\n/);
+  }
   if (baseRef && headRef) {
     const out = execFileSync("git", ["diff", "--name-only", `${baseRef}...${headRef}`], {
       encoding: "utf8",
@@ -166,15 +175,17 @@ function main() {
   const args = process.argv.slice(2);
   let baseRef = process.env.CI_BASE_REF || "";
   let headRef = process.env.CI_HEAD_REF || "";
+  let requireExplicitBase = process.env.CI_REQUIRE_BASE === "true";
 
   for (let i = 0; i < args.length; i += 1) {
     if (args[i] === "--base" && args[i + 1]) baseRef = args[++i];
     if (args[i] === "--head" && args[i + 1]) headRef = args[++i];
+    if (args[i] === "--require-base") requireExplicitBase = true;
   }
 
   let files = [];
   try {
-    files = readChangedFilesFromGit(baseRef, headRef);
+    files = readChangedFilesFromGit(baseRef, headRef, requireExplicitBase);
   } catch {
     files = [];
   }
