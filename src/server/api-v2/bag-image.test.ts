@@ -17,6 +17,7 @@ const time = "2027-01-15T10:00:00Z";
 const csrf = "a".repeat(43);
 const secret = "sb_secret_synthetic_image_test";
 const basePath = "/api/v2/admin/bags/";
+const capabilitiesPath = `${basePath}image-capabilities`;
 const path = `${basePath}${bagId}/image`;
 const config = {
   environment: "development" as const,
@@ -44,9 +45,11 @@ function image(format: "png" | "jpeg" | "webp", color = 10, side = 1) {
 async function fixture() {
   const objects = new Map<string, Uint8Array<ArrayBuffer>>();
   const writes: string[] = [];
+  const mediaRequests: string[] = [];
   let attached: string | null = null;
   let isPublic = true;
   let imageEnabled = "true";
+  let adminLiteEnabled = "true";
   let allowAdmin = true;
   let uploadFails = false;
   let attachFails = false;
@@ -89,6 +92,7 @@ async function fixture() {
       expect(headers.has("authorization")).toBe(false);
       return Response.json(isPublic && attached ? [{ id: bagId, image_path: attached }] : []);
     }
+    mediaRequests.push(url.pathname);
     expect(headers.get("apikey")).toBe(secret);
     expect(headers.has("authorization")).toBe(false);
     if (url.pathname.endsWith("/admin_bag_image_v1")) {
@@ -153,7 +157,7 @@ async function fixture() {
         BFF_SESSION_KEY: config.sessionKey,
         BFF_BAG_IMAGES_ENABLED: imageEnabled,
         BFF_BAG_IMAGE_SUPABASE_SECRET_KEY: secret,
-        BFF_ADMIN_LITE_ENABLED: "true",
+        BFF_ADMIN_LITE_ENABLED: adminLiteEnabled,
         BFF_TARGET_POLICY: JSON.stringify({
           productionProjectRefs: [PRODUCTION_PROJECT_REF],
           approvedTargets: [{ environment: "development", origin: base, projectRef }],
@@ -178,6 +182,10 @@ async function fixture() {
     put,
     writes,
     objects,
+    mediaRequests,
+    disableAdminLite: () => {
+      adminLiteEnabled = "false";
+    },
     setPublic: (value: boolean) => {
       isPublic = value;
     },
@@ -195,6 +203,74 @@ async function fixture() {
 }
 
 describe("B01 image routes", () => {
+  it("serves the persisted draft image only through the authorized ADMIN preview", async () => {
+    const app = await fixture();
+    app.setPublic(false);
+    expect(await (await app.run(path, "GET")).json()).toMatchObject({ preview_url: null });
+    const stored = await (await app.put()).json();
+    expect(stored.preview_url).toBe(`${path}/preview?v=${stored.imageVersion}`);
+    const metadata = await app.run(path, "GET");
+    expect(await metadata.json()).toEqual(stored);
+
+    expect((await app.run(stored.image_url, "GET", "guest")).status).toBe(404);
+    const catalog = await app.run("/api/v2/catalog/bags", "GET", "guest");
+    expect((await catalog.json()).items[0]).toMatchObject({ image_url: null });
+    const beforeDenied = app.mediaRequests.length;
+    expect((await app.run(stored.preview_url, "GET", "guest")).status).toBe(401);
+    expect((await app.run(stored.preview_url, "GET", "customer")).status).toBe(401);
+    expect(
+      (
+        await app.run(stored.preview_url, "GET", "admin", {
+          headers: { "Sec-Fetch-Site": "cross-site" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(app.mediaRequests).toHaveLength(beforeDenied);
+
+    const preview = await app.run(stored.preview_url, "GET");
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("Content-Type")).toBe("image/webp");
+    expect(preview.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(new Uint8Array(await preview.arrayBuffer())).toEqual(app.objects.get(app.writes[0]!));
+    expect((await app.run(`${path}/preview?v=invalid`, "GET")).status).toBe(404);
+    expect((await app.run(stored.preview_url.replace(bagId, missingId), "GET")).status).toBe(404);
+    app.revokeAdmin();
+    const beforeRevoked = app.mediaRequests.length;
+    expect((await app.run(stored.preview_url, "GET")).status).toBe(403);
+    expect(app.mediaRequests).toHaveLength(beforeRevoked);
+  });
+
+  it("reports the effective feature flags only to verified administrators", async () => {
+    const app = await fixture();
+    const response = await app.run(capabilitiesPath, "GET");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual({ enabled: true });
+    expect((await app.run(capabilitiesPath, "GET", "guest")).status).toBe(401);
+    expect((await app.run(capabilitiesPath, "GET", "customer")).status).toBe(401);
+    app.revokeAdmin();
+    expect((await app.run(capabilitiesPath, "GET")).status).toBe(403);
+    expect(app.mediaRequests).toHaveLength(0);
+  });
+
+  it.each(["images", "admin-lite"] as const)(
+    "reports disabled and blocks preview when %s is off",
+    async (flag) => {
+      const app = await fixture();
+      const stored = await (await app.put()).json();
+      if (flag === "images") app.disableImages();
+      else app.disableAdminLite();
+      const before = app.mediaRequests.length;
+      const response = await app.run(capabilitiesPath, "GET");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ enabled: false });
+      expect((await app.run(stored.preview_url, "GET")).status).toBe(404);
+      expect((await app.run(path, "GET")).status).toBe(404);
+      expect((await app.put()).status).toBe(404);
+      expect(app.mediaRequests).toHaveLength(before);
+    },
+  );
+
   it.each(["png", "jpeg", "webp"] as const)(
     "decodes %s and stores WebP using the same BFF gate",
     async (kind) => {
@@ -267,6 +343,7 @@ describe("B01 image routes", () => {
     expect((await app.put(image("png", 129), "image/png", original.imageVersion)).status).toBe(409);
     expect(app.writes).toHaveLength(attempts);
     expect((await app.run(original.image_url, "GET", "guest")).status).toBe(404);
+    expect((await app.run(original.preview_url, "GET")).status).toBe(404);
     app.setPublic(false);
     expect((await app.run(next.image_url, "GET", "guest")).status).toBe(404);
   });

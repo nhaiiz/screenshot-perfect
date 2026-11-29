@@ -136,9 +136,14 @@ export async function handleApiRequest(
   try {
     const url = new URL(request.url);
     const analyticsRoute = url.pathname === "/api/v2/admin/analytics/overview";
-    const adminImage = /^\/api\/v2\/admin\/bags\/([^/]+)\/image$/.exec(url.pathname);
+    const imageCapabilities = url.pathname === "/api/v2/admin/bags/image-capabilities";
+    const adminImage = /^\/api\/v2\/admin\/bags\/([^/]+)\/image(?:\/(preview))?$/.exec(
+      url.pathname,
+    );
+    const adminImagePreview = adminImage?.[2] === "preview";
     const catalogImage = /^\/api\/v2\/catalog\/bags\/([^/]+)\/image$/.exec(url.pathname);
     const bagImagesEnabled = deps.environment["BFF_BAG_IMAGES_ENABLED"] === "true";
+    const adminLiteEnabled = deps.environment["BFF_ADMIN_LITE_ENABLED"] === "true";
     const adminRoute = matchAdminLite(url.pathname, request.method);
     const reservationDetail = /^\/api\/v2\/me\/reservations\/([^/]+)(\/cancel)?$/.exec(
       url.pathname,
@@ -150,7 +155,11 @@ export async function handleApiRequest(
       url.pathname === "/api/v2/pickup/verify" || url.pathname === "/api/v2/pickup/reports";
     const method =
       endpoints.get(url.pathname) ??
-      (analyticsRoute || catalogImage ? "GET" : adminImage ? "GET, PUT" : undefined) ??
+      (analyticsRoute || catalogImage || imageCapabilities || adminImagePreview
+        ? "GET"
+        : adminImage
+          ? "GET, PUT"
+          : undefined) ??
       adminRoute?.method ??
       (pickupPin || reservationDetail?.[2] ? "POST" : reservationDetail ? "GET" : undefined);
     if (!method) throw new ApiError(404, "NOT_FOUND");
@@ -166,7 +175,13 @@ export async function handleApiRequest(
       customerEnabled && deps.environment["BFF_RESERVATIONS_ENABLED"] === "true";
     if (catalogImage?.[1]) {
       if (!bagImagesEnabled) throw new ApiError(404, "NOT_FOUND");
-      return await publicBagImage(catalogImage[1], request, config, deps.environment, deps.transport);
+      return await publicBagImage(
+        catalogImage[1],
+        request,
+        config,
+        deps.environment,
+        deps.transport,
+      );
     }
     if (url.pathname.startsWith("/api/v2/catalog/")) {
       const kind = url.pathname.endsWith("/stores") ? "stores" : "bags";
@@ -183,7 +198,7 @@ export async function handleApiRequest(
         ),
       );
     }
-    if (url.search && !analyticsRoute && adminRoute?.method !== "GET") {
+    if (url.search && !analyticsRoute && !adminImagePreview && adminRoute?.method !== "GET") {
       throw new ApiError(400, "BAD_REQUEST");
     }
     const jar = cookies(request);
@@ -373,8 +388,8 @@ export async function handleApiRequest(
         throw new ApiError(401, "UNAUTHENTICATED");
       return { session, identity };
     };
-    if (analyticsRoute || adminRoute || adminImage || pickupPin) {
-      if ((adminRoute || adminImage) && deps.environment["BFF_ADMIN_LITE_ENABLED"] !== "true") {
+    if (analyticsRoute || adminRoute || adminImage || imageCapabilities || pickupPin) {
+      if ((adminRoute || adminImage) && !adminLiteEnabled) {
         throw new ApiError(404, "NOT_FOUND");
       }
       const pinStore = pickupPin && reservationId.safeParse(pickupPin[1]);
@@ -397,9 +412,17 @@ export async function handleApiRequest(
       if (access === "unavailable") throw new ApiError(503, "AUTHORIZATION_UNAVAILABLE");
       if (access === "forbidden") throw new ApiError(403, "FORBIDDEN");
       if (session.expiresAt <= now()) throw new ApiError(401, "UNAUTHENTICATED");
+      if (imageCapabilities) return jsonResponse({ enabled: adminLiteEnabled && bagImagesEnabled });
       if (adminImage?.[1]) {
         if (!bagImagesEnabled) throw new ApiError(404, "NOT_FOUND");
-        return await adminBagImage(adminImage[1], request, config, deps.environment, deps.transport);
+        return await adminBagImage(
+          adminImage[1],
+          request,
+          config,
+          deps.environment,
+          deps.transport,
+          adminImagePreview,
+        );
       }
       if (analyticsRoute) {
         return await adminAnalytics(

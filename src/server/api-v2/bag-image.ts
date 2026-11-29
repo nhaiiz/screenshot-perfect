@@ -48,6 +48,38 @@ export function bagImageReference(id: string, path: string | null | undefined) {
   return { imageVersion: digest, image_url: `/api/v2/catalog/bags/${id}/image?v=${digest}` };
 }
 
+function adminImageMetadata(id: string, reference: ReturnType<typeof bagImageReference>) {
+  return jsonResponse({
+    id,
+    ...reference,
+    preview_url: reference.imageVersion
+      ? `/api/v2/admin/bags/${id}/image/preview?v=${reference.imageVersion}`
+      : null,
+  });
+}
+
+function requestedVersion(url: URL) {
+  const query = [...url.searchParams];
+  if (query.length !== 1 || query[0]?.[0] !== "v" || !version.test(query[0][1])) {
+    throw new ApiError(404, "NOT_FOUND");
+  }
+  return query[0][1];
+}
+
+function imageResponse(
+  bytes: Uint8Array<ArrayBuffer>,
+  cacheControl: "private, no-store" | "no-store",
+) {
+  return new Response(bytes, {
+    headers: {
+      "Content-Type": mime,
+      "Cache-Control": cacheControl,
+      "X-Content-Type-Options": "nosniff",
+      "Cross-Origin-Resource-Policy": "same-origin",
+    },
+  });
+}
+
 function credentials(env: ServerEnvironment) {
   const key = env["BFF_BAG_IMAGE_SUPABASE_SECRET_KEY"];
   if (typeof key !== "string" || !/^sb_secret_[a-zA-Z0-9_-]+$/.test(key)) {
@@ -135,18 +167,31 @@ export async function adminBagImage(
   config: ApiConfig,
   env: ServerEnvironment,
   transport: Transport,
+  preview: boolean,
 ): Promise<Response> {
   const bag = uuid.safeParse(rawId);
   if (!bag.success) throw new ApiError(404, "NOT_FOUND");
   const id = bag.data.toLowerCase();
+  const url = new URL(request.url);
   const serviceHeaders = credentials(env);
-  if (new URL(request.url).search) throw new ApiError(400, "BAD_REQUEST");
+  if (preview) {
+    const digest = requestedVersion(url);
+    const current = await lookupOrAttach(id, config, transport, serviceHeaders, request.signal);
+    if (current.imageVersion !== digest) throw new ApiError(404, "NOT_FOUND");
+    const bytes = await readPrivateImage(
+      config,
+      imagePath(id, digest),
+      serviceHeaders,
+      transport,
+      request.signal,
+    );
+    return imageResponse(bytes, "private, no-store");
+  }
+  if (url.search) throw new ApiError(400, "BAD_REQUEST");
 
   if (request.method === "GET") {
-    return jsonResponse({
-      id,
-      ...(await lookupOrAttach(id, config, transport, serviceHeaders, request.signal)),
-    });
+    const current = await lookupOrAttach(id, config, transport, serviceHeaders, request.signal);
+    return adminImageMetadata(id, current);
   }
 
   const match = /^"(none|[a-f0-9]{64})"$/.exec(request.headers.get("If-Match") ?? "")?.[1];
@@ -157,7 +202,7 @@ export async function adminBagImage(
   const desired = imagePath(id, digest);
 
   const current = await lookupOrAttach(id, config, transport, serviceHeaders, request.signal);
-  if (current.imageVersion === digest) return jsonResponse({ id, ...current });
+  if (current.imageVersion === digest) return adminImageMetadata(id, current);
   const expected = match === "none" ? null : match;
   if (current.imageVersion !== expected) throw new ApiError(409, "BAG_IMAGE_CONFLICT");
 
@@ -199,7 +244,7 @@ export async function adminBagImage(
     expected ? imagePath(id, expected) : null,
   );
   if (attached.imageVersion !== digest) throw new ApiError(502, "BAG_IMAGE_UNAVAILABLE");
-  return jsonResponse({ id, ...attached });
+  return adminImageMetadata(id, attached);
 }
 
 export async function publicBagImage(
@@ -210,23 +255,13 @@ export async function publicBagImage(
   transport: Transport,
 ): Promise<Response> {
   const bag = uuid.safeParse(rawId);
-  const query = [...new URL(request.url).searchParams];
-  if (!bag.success || query.length !== 1 || query[0]?.[0] !== "v" || !version.test(query[0][1])) {
-    throw new ApiError(404, "NOT_FOUND");
-  }
+  if (!bag.success) throw new ApiError(404, "NOT_FOUND");
   const id = bag.data.toLowerCase();
-  const digest = query[0][1];
+  const digest = requestedVersion(new URL(request.url));
   const paths = await catalogImagePaths(config, transport, [id], request.signal);
   const path = imagePath(id, digest);
   if (paths.get(id) !== path) throw new ApiError(404, "NOT_FOUND");
 
   const bytes = await readPrivateImage(config, path, credentials(env), transport, request.signal);
-  return new Response(bytes, {
-    headers: {
-      "Content-Type": mime,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Cross-Origin-Resource-Policy": "same-origin",
-    },
-  });
+  return imageResponse(bytes, "no-store");
 }

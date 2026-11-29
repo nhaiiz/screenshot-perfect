@@ -30,11 +30,19 @@ const response = await fetch(`/api/v2/admin/bags/${bagId}/image`, {
 });
 ```
 
-- Tạo nháp bằng `POST /api/v2/admin/bags` hiện tại. Dùng UUID trả về để PUT ảnh, rồi gọi `/publish` như trước. Ảnh của nháp có thể được xem trước từ file cục bộ trong frontend. URL công khai chỉ có ảnh khi túi đủ điều kiện hiển thị.
+- Tạo nháp bằng `POST /api/v2/admin/bags` hiện tại. Dùng UUID trả về để PUT ảnh, rồi gọi `/publish` như trước. Frontend có thể xem file cục bộ trước upload và dùng `preview_url` sau khi lưu. URL công khai chỉ có ảnh khi túi đủ điều kiện hiển thị.
 - Với túi đang có ảnh, GET metadata trước khi thay. Retry cùng file và phiên bản cũ an toàn nếu ảnh mong muốn đã là ảnh hiện tại. Khi có `409 BAG_IMAGE_CONFLICT`, tải lại metadata để xác nhận ảnh hiện tại trước khi sửa tiếp. Giữ ảnh cũ trong UI nếu upload lỗi.
 - `400 BAD_REQUEST` cho header hoặc query sai, `400 INVALID_IMAGE` nếu body không đọc được, `401 UNAUTHENTICATED` nếu thiếu phiên Admin, `403 FORBIDDEN` hoặc `CSRF_REJECTED` nếu thiếu quyền hoặc CSRF sai. `404 NOT_FOUND` khi túi không tồn tại, media tắt, túi chưa công khai hoặc phiên bản ảnh không còn hiệu lực. `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_IMAGE_TYPE`, `422 INVALID_IMAGE` hoặc `IMAGE_DIMENSIONS_UNSUPPORTED` cho tệp không hợp lệ. `502/503 BAG_IMAGE_UNAVAILABLE` khi dịch vụ ảnh hoặc cấu hình gặp lỗi.
 - Chỉ nhận đường dẫn ảnh tương đối từ BFF. Tái dùng cùng URL cho thẻ túi, detail và transition. Khi trường thiếu, null hoặc ảnh lỗi, dùng ảnh danh mục hiện tại. Sau PUT thành công, làm mới catalog hoặc bỏ bản cache liên quan. Nếu một URL cũ trả 404, frontend có thể làm mới item một lần rồi dùng fallback. Image response dùng `no-store`; URL đổi theo nội dung nên thay ảnh không cần build. Việc xem ảnh cũ đã tải xuống nằm ngoài khả năng thu hồi của BFF.
 - Reservation OFF vẫn đọc catalog như cũ. BFF trả fallback null nếu truy vấn riêng cho metadata ảnh gặp lỗi. Frontend cần triển khai nối trường `image_url`; PR này chỉ chuẩn bị hợp đồng và backend.
+
+### Khả năng quản lý ảnh và ảnh xem trước của ADMIN
+
+- `GET /api/v2/admin/bags/image-capabilities` trả `200 { "enabled": true }` khi cả `BFF_ADMIN_LITE_ENABLED` và `BFF_BAG_IMAGES_ENABLED` bằng chuỗi `"true"`. Nếu một cờ tắt hoặc thiếu thì ADMIN vẫn nhận `200 { "enabled": false }`. Endpoint dùng cookie ADMIN cùng origin, kiểm tra `admin.operations` và trả `Cache-Control: no-store`. Đây là trạng thái cờ hiệu lực. Kết nối bucket hoặc RPC được kiểm tra khi thao tác ảnh.
+- `GET` metadata và `PUT` upload trả thêm `preview_url: string | null`. Dùng URL này làm `src` ảnh trong màn hình ADMIN ngay sau upload và sau khi mở lại một nháp đã lưu. `image_url` tiếp tục dùng cho catalog công khai và có thể trả 404 khi túi chưa xuất bản.
+- `GET /api/v2/admin/bags/{bagId}/image/preview?v={imageVersion}` trả `200 image/webp` với `Cache-Control: private, no-store`. Request cần cookie ADMIN cùng origin và quyền `admin.operations`. GET xem trước và GET khả năng quản lý ảnh chỉ đọc nên không yêu cầu CSRF. PUT tiếp tục yêu cầu CSRF và `If-Match`.
+- Preview trả `404` nếu túi hoặc phiên bản không còn phù hợp, túi chưa có ảnh, hay một trong hai cờ tắt. Catalog vẫn từ chối ảnh nháp. Khách và CUSTOMER nhận `401` khi gọi endpoint ADMIN đang khả dụng. Phiên ADMIN thiếu quyền nhận `403`.
+- Antigravity gọi endpoint capabilities khi vào luồng quản lý túi và hiển thị điều khiển ảnh khi `enabled === true`. Phân biệt `enabled: false` với lỗi HTTP hoặc lỗi mạng. Khi preview cũ trả 404 sau thay ảnh, đọc lại metadata để lấy URL phiên bản mới.
 
 ## Lưu trữ và xác thực
 
