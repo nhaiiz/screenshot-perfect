@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
+import { getCategoryFallbackImage, markImageUrlFailed } from "@/lib/marketplace/bag-image-resolver";
 import { isPickupWindowActive, getVietnamCurrentMinutes } from "@/lib/marketplace/pickup-window";
 
 interface EditorialMenuProps {
@@ -91,6 +92,10 @@ export function EditorialMenu({
                   aria-hidden="true"
                   className="v6-tray-thumb-img"
                   loading="lazy"
+                  onError={(e) => {
+                    markImageUrlFailed(item.image);
+                    e.currentTarget.src = getCategoryFallbackImage(item.category);
+                  }}
                 />
                 <span className="v6-tray-index">0{index + 1}</span>
               </div>

@@ -41,6 +41,7 @@ import {
 import { toast } from "sonner";
 import gsap from "gsap";
 
+import { getCategoryFallbackImage, markImageUrlFailed } from "@/lib/marketplace/bag-image-resolver";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import {
   availabilityMessage,
@@ -1160,7 +1161,15 @@ function ReservationCheckout({ bag }: { bag: CheckoutBag }) {
               </div>
 
               <div className="cbt-stub-photo-frame">
-                <img src={bag.imageUrl} alt={bag.title} className="cbt-stub-img" />
+                <img
+                  src={bag.imageUrl}
+                  alt={bag.title}
+                  className="cbt-stub-img"
+                  onError={(e) => {
+                    markImageUrlFailed(bag.imageUrl);
+                    e.currentTarget.src = getCategoryFallbackImage(bag.category);
+                  }}
+                />
               </div>
 
               <div className="cbt-stub-content">

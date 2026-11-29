@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Listing } from "./catalog";
+import { clearFailedImagesCache } from "./bag-image-resolver";
 import {
   browseBagSchema,
   buildCheckoutBagRecord,
@@ -473,6 +474,7 @@ export function preloadAndDecodeImage(src: string): void {
 }
 
 export function clearPublicCatalogCache(): void {
+  clearFailedImagesCache();
   cachedListingsByKey.clear();
   cachedPublicStores = null;
   inflightListingsByKey.clear();

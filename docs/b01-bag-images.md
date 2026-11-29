@@ -52,3 +52,12 @@ BFF xác minh quyền ADMIN trước khi gọi RPC dịch vụ. RPC cố định
 4. Khi xảy ra hồi quy, tắt cờ media trước để catalog quay về fallback. Nếu cần lùi schema, lưu ánh xạ `id, image_path` ở vị trí bảo vệ rồi chạy `review/rollback.sql` với phê duyệt riêng. SQL bỏ view, RPC và cột mới, giữ object riêng tư và lịch sử đặt hàng. Hạ phiên bản Worker qua quy trình release hiện có nếu cần. Việc phục hồi liên kết sau khi bỏ cột cần ánh xạ đã lưu.
 
 SQL fixture `local/native.sql` chỉ dùng trên một PostgreSQL mới, cục bộ và dùng một lần. Kiểm tra local với runtime và fixture cô lập không xác minh quyền hosted, khả năng dùng secret với Storage gateway hay giới hạn CPU thực tế.
+
+## 5. Triển khai Frontend (Track B01-FE)
+
+- **Quản lý ảnh trong Admin:** Tích hợp `BagImagePicker` vào biểu mẫu "Thêm túi nháp mới" và `BagImageRowManager` vào từng thẻ túi trong "Túi hôm nay" (`src/components/marketplace-lite/admin-inventory.tsx`). Hỗ trợ chọn ảnh từ thiết bị, kéo thả trên máy tính, xem trước, thay ảnh và hủy chọn ảnh chưa lưu.
+- **Tiền xử lý ảnh điện thoại (`bag-image-prep.ts`):** Nhận diện và từ chối rõ ràng ảnh HEIC/HEIF từ iPhone kèm hướng dẫn chuyển đổi. Tự động chuẩn hóa hướng ảnh EXIF, thu nhỏ cạnh lớn nhất về tối đa 1.600 px và tổng pixel dưới 4.000.000 pixel, giữ dung lượng dưới 5 MiB trước khi gửi lên máy chủ. Giải phóng `blob:` object URL tránh rò rỉ bộ nhớ.
+- **Khớp nối hợp đồng API (`bag-image-api.ts`):** Gửi body nhị phân cùng `X-CSRF-Token`, `Content-Type` và `If-Match: "${imageVersion ?? "none"}"`. Xử lý đầy đủ `409 BAG_IMAGE_CONFLICT` (tải lại metadata và yêu cầu xác nhận ghi đè), `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_IMAGE_TYPE`, `422 INVALID_IMAGE`, `502/503 BAG_IMAGE_UNAVAILABLE` với thông báo tiếng Việt rõ ràng.
+- **Quy trình tạo túi nháp:** Bảo toàn quy trình tạo nháp trước bằng `POST /api/v2/admin/bags`, lấy UUID tải ảnh nhị phân bằng `PUT /api/v2/admin/bags/{id}/image`. Nếu tải ảnh lỗi, không tự động xuất bản và lưu giữ UUID của nháp để cho phép thử lại tải ảnh mà không tạo trùng lặp túi nháp.
+- **Hiển thị và dự phòng trên giao diện khách hàng (`bag-image-resolver.ts`):** Chỉ chấp nhận đường dẫn tương đối cùng origin `/api/v2/catalog/bags/{id}/image?v={version}` và từ chối mọi URL ngoài. Tự động hiển thị fallback ảnh chụp theo danh mục (`bakery`, `vegetarian`, `cafe`, `dinner`) khi thiếu ảnh, URL lỗi, ảnh tải thất bại (`onError`) hoặc tính năng media tắt. Tái dùng đồng nhất trên Landing, Explore, Product Detail, Dinner Edition, Dinner Roulette và hiệu ứng chuyển cảnh chia sẻ `transitionBridge`.
+

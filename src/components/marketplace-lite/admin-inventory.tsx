@@ -30,6 +30,9 @@ import {
   type AdminPrivateStore,
   type PartnerPublicationState,
 } from "@/lib/marketplace/admin-api";
+import { BagImagePicker, BagImageRowManager } from "./bag-image-manager";
+import type { PreparedImageResult } from "@/lib/marketplace/bag-image-prep";
+import { uploadAdminBagImage } from "@/lib/marketplace/bag-image-api";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import { formatVietnamDate, vietnamDateTime } from "@/lib/marketplace/checkout";
 import { clearPublicCatalogCache } from "@/lib/marketplace/public-catalog-cache";
@@ -302,6 +305,12 @@ export function AdminInventory({
   const [closeConfirmBagId, setCloseConfirmBagId] = useState<string | null>(null);
   const [publishDraft, setPublishDraft] = useState<PublishScheduleDraftState | null>(null);
   const [editStoreId, setEditStoreId] = useState<string>();
+  const [draftImage, setDraftImage] = useState<PreparedImageResult | null>(null);
+  const [pendingImageUpload, setPendingImageUpload] = useState<{
+    bagId: string;
+    imageBlob: Blob;
+    bagTitle: string;
+  } | null>(null);
   const [reload, setReload] = useState(0);
   const draftId = useRef<string | undefined>(undefined);
   const locked = useRef(false);
@@ -544,27 +553,82 @@ export function AdminInventory({
     event.preventDefault();
     const formEl = event.currentTarget;
     const data = new FormData(formEl);
+    const title = String(data.get("title")).trim();
     void operation(async () => {
       draftId.current ??= crypto.randomUUID();
+      const currentDraftId = draftId.current;
       const result = await createAdminBag({
-        id: draftId.current,
+        id: currentDraftId,
         storeId: String(data.get("store")),
-        title: String(data.get("title")).trim(),
+        title,
         minimumValueVnd: Number(data.get("value")),
         unitPriceVnd: Number(data.get("price")),
         stock: Number(data.get("stock")),
         pickupDate: String(data.get("date")),
       });
       if (result.ok) {
+        if (draftImage) {
+          const uploadRes = await uploadAdminBagImage(currentDraftId, draftImage.blob, "none");
+          if (uploadRes.ok) {
+            clearPublicCatalogCache();
+            draftId.current = undefined;
+            setDraftImage(null);
+            setPendingImageUpload(null);
+            formEl.reset();
+            setIsErrorMessage(false);
+            setMessage("Đã tạo túi nháp và tải ảnh thành công.");
+            refresh();
+            onCatalogUpdated?.();
+          } else {
+            setPendingImageUpload({
+              bagId: currentDraftId,
+              imageBlob: draftImage.blob,
+              bagTitle: title,
+            });
+            setIsErrorMessage(true);
+            setMessage(
+              `Túi nháp đã được lưu trong danh mục, nhưng tải ảnh thất bại: ${uploadRes.message}. Bạn có thể thử tải lại ảnh bên dưới.`,
+            );
+            refresh();
+            onCatalogUpdated?.();
+          }
+        } else {
+          draftId.current = undefined;
+          setDraftImage(null);
+          setPendingImageUpload(null);
+          formEl.reset();
+          setIsErrorMessage(false);
+          setMessage("Đã tạo túi nháp trong danh mục quản trị.");
+          refresh();
+          onCatalogUpdated?.();
+        }
+      } else {
+        setIsErrorMessage(true);
+        setMessage(result.message);
+      }
+    });
+  }
+
+  function retryPendingImageUpload() {
+    if (!pendingImageUpload) return;
+    void operation(async () => {
+      const uploadRes = await uploadAdminBagImage(
+        pendingImageUpload.bagId,
+        pendingImageUpload.imageBlob,
+        "none",
+      );
+      if (uploadRes.ok) {
+        clearPublicCatalogCache();
         draftId.current = undefined;
-        formEl.reset();
+        setDraftImage(null);
+        setPendingImageUpload(null);
         setIsErrorMessage(false);
-        setMessage("Đã tạo túi nháp trong danh mục quản trị.");
+        setMessage("Đã tải ảnh cho túi nháp thành công.");
         refresh();
         onCatalogUpdated?.();
       } else {
         setIsErrorMessage(true);
-        setMessage(result.message);
+        setMessage(`Thử lại tải ảnh thất bại: ${uploadRes.message}`);
       }
     });
   }
@@ -1119,6 +1183,44 @@ export function AdminInventory({
                 <input required name="date" type="date" className={inputClass} />
               </label>
               <div className="sm:col-span-2 lg:col-span-3">
+                <BagImagePicker
+                  preparedImage={draftImage}
+                  onImagePrepared={setDraftImage}
+                  disabled={busy}
+                />
+              </div>
+
+              {pendingImageUpload && (
+                <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-amber-900">
+                      Túi &quot;{pendingImageUpload.bagTitle}&quot; chưa hoàn tất tải ảnh
+                    </div>
+                    <div className="text-[11px] text-amber-800">
+                      Túi nháp đã được lưu trong cơ sở dữ liệu. Nhấn nút bên cạnh để thử lại tải ảnh
+                      mà không tạo túi trùng.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={retryPendingImageUpload}
+                      disabled={busy}
+                      className="cursor-pointer rounded-lg bg-[#E55A2B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#C3441B] transition-colors"
+                    >
+                      Thử lại tải ảnh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingImageUpload(null)}
+                      className="cursor-pointer rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 transition-colors"
+                    >
+                      Bỏ qua
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="sm:col-span-2 lg:col-span-3">
                 <button type="submit" className={primaryBtnClass} disabled={busy}>
                   Lưu túi nháp
                 </button>
@@ -1521,6 +1623,17 @@ export function AdminInventory({
                         )}
                       </form>
                     )}
+
+                    {/* Bag Image Management Panel */}
+                    <BagImageRowManager
+                      bagId={bag.id}
+                      bagTitle={bag.title}
+                      initialImageUrl={bag.image_url}
+                      onImageChanged={() => {
+                        refresh();
+                        onCatalogUpdated?.();
+                      }}
+                    />
                   </article>
                 );
               })}

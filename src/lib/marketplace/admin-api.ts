@@ -179,6 +179,7 @@ export interface AdminPrivateBag {
   pickupEndsAt: string | null;
   reservationOpensAt: string | null;
   reservationClosesAt: string | null;
+  image_url?: string | null;
 }
 
 export interface AdminCatalogPagination {
