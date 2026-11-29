@@ -16,12 +16,12 @@ function cancelWithoutWaiting(cancel: () => Promise<void>): void {
   }
 }
 
-/** Read bounded JSON and, when given a signal, interrupt a pending stream read. */
-export async function readJson(
+/** Read a bounded body and interrupt a pending stream read when aborted. */
+export async function readBytes(
   { body }: Pick<Response, "body">,
   maxBytes: number,
   signal?: AbortSignal,
-): Promise<unknown> {
+): Promise<Uint8Array<ArrayBuffer>> {
   if (!body) throw new Error("EMPTY_RESPONSE");
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -59,6 +59,13 @@ export async function readJson(
     bytes.set(chunk, offset);
     offset += chunk.length;
   }
+  return bytes;
+}
+
+export async function readJson(
+  response: Pick<Response, "body">, maxBytes: number, signal?: AbortSignal,
+): Promise<unknown> {
+  const bytes = await readBytes(response, maxBytes, signal);
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
@@ -73,6 +80,7 @@ export async function upstream<T>(
     | "CATALOG_UNAVAILABLE"
     | "RESERVATION_UNAVAILABLE"
     | "ADMIN_UNAVAILABLE"
+    | "BAG_IMAGE_UNAVAILABLE"
     | "ANALYTICS_UNAVAILABLE"
     | "PICKUP_UNAVAILABLE"
     | "INTEREST_UNAVAILABLE"

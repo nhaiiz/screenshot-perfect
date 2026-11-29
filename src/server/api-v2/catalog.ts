@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bagImageReference, catalogImagePaths } from "./bag-image";
 import type { ApiConfig } from "./config";
 import { ApiError } from "./errors";
 import { readJson, upstream, type Transport } from "./transport";
@@ -89,6 +90,7 @@ export async function getCatalog(
   transport: Transport,
   signal: AbortSignal,
   reservationAvailability = false,
+  bagImagesEnabled = false,
 ) {
   const input: Record<string, string> = {};
   for (const [key, value] of search) {
@@ -110,7 +112,7 @@ export async function getCatalog(
   }
   const bagView = reservationAvailability ? "catalog_reservation_bags_v1" : "catalog_rescue_bags";
   const view = kind === "stores" ? "catalog_stores" : bagView;
-  return upstream(
+  const result = await upstream(
     transport,
     `${config.supabaseUrl}/rest/v1/${view}?${params}`,
     {
@@ -136,4 +138,11 @@ export async function getCatalog(
       };
     },
   );
+  if (!bagImagesEnabled || kind !== "bags") return result;
+  const paths = await catalogImagePaths(config, transport, result.items.map(({ id }) => id), signal)
+    .catch(() => new Map<string, string>());
+  return {
+    ...result,
+    items: result.items.map((item) => ({ ...item, image_url: bagImageReference(item.id, paths.get(item.id)).image_url })),
+  };
 }
