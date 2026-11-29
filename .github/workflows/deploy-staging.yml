@@ -374,6 +374,7 @@ jobs:
               cfg.vars.BFF_AUTHORIZATION_RPC_ENABLED === "true",
               cfg.vars.BFF_ADMIN_LITE_ENABLED === "true",
               cfg.vars.BFF_PICKUP_ENABLED === "true",
+              cfg.vars.BFF_BAG_IMAGES_ENABLED === "false" || cfg.vars.BFF_BAG_IMAGES_ENABLED === "true",
               cfg.vars.BFF_RESERVATIONS_ENABLED === "false",
               cfg.vars.BFF_RESERVATION_EMAIL_ENABLED === "false",
               !cfg.triggers,

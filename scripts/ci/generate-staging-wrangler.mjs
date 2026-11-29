@@ -32,6 +32,7 @@ const config = {
     BFF_AUTHORIZATION_RPC_ENABLED: "true",
     BFF_ADMIN_LITE_ENABLED: "true",
     BFF_PICKUP_ENABLED: "true",
+    BFF_BAG_IMAGES_ENABLED: process.env.BFF_BAG_IMAGES_ENABLED === "true" ? "true" : "false",
     BFF_RESERVATIONS_ENABLED: "false",
     BFF_RESERVATION_EMAIL_ENABLED: "false",
     BFF_TARGET_POLICY: JSON.stringify({

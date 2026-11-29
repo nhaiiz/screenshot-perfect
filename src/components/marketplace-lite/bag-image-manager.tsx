@@ -216,6 +216,7 @@ export function BagImagePicker({
 export interface BagImageRowManagerProps {
   bagId: string;
   bagTitle: string;
+  isDraft?: boolean | undefined;
   initialImageUrl?: string | null | undefined;
   onImageChanged?: ((newImageUrl: string) => void) | undefined;
 }
@@ -228,12 +229,14 @@ export interface BagImageRowManagerProps {
 export function BagImageRowManager({
   bagId,
   bagTitle,
+  isDraft = false,
   initialImageUrl,
   onImageChanged,
 }: BagImageRowManagerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [currentMetadata, setCurrentMetadata] = useState<AdminBagImageMetadata | null>(null);
   const [currentDisplayUrl, setCurrentDisplayUrl] = useState<string | null>(initialImageUrl ?? null);
+  const [imageLoadError, setImageLoadError] = useState(false);
   const [isLoadingMeta, setIsLoadingMeta] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [preparedReplacement, setPreparedReplacement] = useState<PreparedImageResult | null>(null);
@@ -243,6 +246,7 @@ export function BagImageRowManager({
 
   useEffect(() => {
     setCurrentDisplayUrl(initialImageUrl ?? null);
+    setImageLoadError(false);
   }, [initialImageUrl]);
 
   // Clean up object URL when component unmounts
@@ -263,6 +267,7 @@ export function BagImageRowManager({
         setCurrentMetadata(res.data);
         if (res.data.image_url) {
           setCurrentDisplayUrl(res.data.image_url);
+          setImageLoadError(false);
         }
       } else {
         setStatusMessage({ text: res.message, isError: true });
@@ -333,6 +338,7 @@ export function BagImageRowManager({
         clearPublicCatalogCache();
         setCurrentMetadata(uploadRes.data);
         setCurrentDisplayUrl(uploadRes.data.image_url);
+        setImageLoadError(false);
         if (uploadRes.data.image_url) {
           onImageChanged?.(uploadRes.data.image_url);
         }
@@ -375,11 +381,21 @@ export function BagImageRowManager({
         </button>
 
         {currentDisplayUrl && !isOpen && (
-          <img
-            src={currentDisplayUrl}
-            alt={bagTitle}
-            className="h-7 w-7 rounded-md object-cover border border-stone-200"
-          />
+          imageLoadError ? (
+            <div
+              className="h-7 w-7 rounded-md bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-400 text-[10px]"
+              title="Không thể tải ảnh xem trước"
+            >
+              <ImageIcon size={12} />
+            </div>
+          ) : (
+            <img
+              src={currentDisplayUrl}
+              alt={bagTitle}
+              className="h-7 w-7 rounded-md object-cover border border-stone-200"
+              onError={() => setImageLoadError(true)}
+            />
+          )
         )}
       </div>
 
@@ -394,25 +410,35 @@ export function BagImageRowManager({
             <div className="space-y-3">
               {/* Existing Image Display */}
               <div className="flex items-start gap-3 bg-white p-3 rounded-lg border border-stone-200">
-                {currentDisplayUrl ? (
+                {currentDisplayUrl && !imageLoadError ? (
                   <img
                     src={currentDisplayUrl}
                     alt={bagTitle}
                     className="h-16 w-16 rounded-lg object-cover border border-stone-200 shrink-0"
+                    onError={() => setImageLoadError(true)}
                   />
                 ) : (
-                  <div className="h-16 w-16 rounded-lg bg-stone-100 border border-dashed border-stone-300 flex items-center justify-center text-stone-400 shrink-0">
-                    <ImageIcon size={20} />
+                  <div className="h-16 w-16 rounded-lg bg-stone-100 border border-dashed border-stone-300 flex flex-col items-center justify-center text-stone-400 shrink-0 p-1 text-center">
+                    <ImageIcon size={18} />
+                    {imageLoadError && <span className="text-[9px] text-stone-500 mt-1">Lỗi tải ảnh</span>}
                   </div>
                 )}
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="font-semibold text-stone-900">
-                    {currentDisplayUrl ? "Ảnh đang phục vụ trên hệ thống" : "Chưa có ảnh riêng"}
+                    {currentDisplayUrl
+                      ? isDraft
+                        ? "Đã lưu ảnh gắn với túi nháp"
+                        : "Ảnh đang phục vụ trên hệ thống"
+                      : "Chưa có ảnh riêng"}
                   </div>
                   <div className="text-[11px] text-stone-500 truncate">
                     {currentMetadata?.imageVersion
-                      ? `Phiên bản: ${currentMetadata.imageVersion.slice(0, 16)}...`
-                      : "Túi hiện đang hiển thị ảnh đại diện theo nhóm sản phẩm."}
+                      ? isDraft
+                        ? `Ảnh đã lưu (phiên bản: ${currentMetadata.imageVersion.slice(0, 12)}...). Ảnh sẽ hiển thị công khai khi túi được công bố lịch nhận.`
+                        : `Phiên bản: ${currentMetadata.imageVersion.slice(0, 16)}...`
+                      : isDraft
+                        ? "Túi nháp chưa được gắn ảnh riêng."
+                        : "Túi hiện đang hiển thị ảnh đại diện theo nhóm sản phẩm."}
                   </div>
                   <div className="pt-1">
                     <input

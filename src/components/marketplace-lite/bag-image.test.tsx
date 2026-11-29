@@ -468,4 +468,75 @@ describe("Track B01-FE: Product Image Management & Integration Suite", () => {
       expect(transitionBridge.getActiveImageUrl(bagId) ?? null).toBeNull();
     });
   });
+
+  // ==========================================================================
+  // 6. INTEGRATION CORRECTIONS & DRAFT RECOVERY SCENARIOS
+  // ==========================================================================
+  describe("6. Integration Corrections & Draft Recovery Suite", () => {
+    it("handles image load errors in BagImageRowManager gracefully without crashing", async () => {
+      const bagId = "11111111-2222-3333-4444-555555555555";
+      const brokenImageUrl = `/api/v2/catalog/bags/${bagId}/image?v=${"a".repeat(64)}`;
+
+      render(
+        <BagImageRowManager
+          bagId={bagId}
+          bagTitle="Túi thử nghiệm lỗi ảnh"
+          isDraft={true}
+          initialImageUrl={brokenImageUrl}
+        />,
+      );
+
+      // Open manager
+      const toggleBtn = screen.getByText("Quản lý ảnh món");
+      fireEvent.click(toggleBtn);
+
+      await waitFor(() => {
+        expect(screen.getByText("Đã lưu ảnh gắn với túi nháp")).toBeDefined();
+      });
+
+      // Simulate image error event
+      const img = screen.getByAltText("Túi thử nghiệm lỗi ảnh");
+      fireEvent.error(img);
+
+      await waitFor(() => {
+        expect(screen.getByText("Lỗi tải ảnh")).toBeDefined();
+      });
+    });
+
+    it("verifies BagImageRowManager distinguishes draft vs published bags", async () => {
+      const bagId = "22222222-3333-4444-5555-666666666666";
+      const dummyUrl = `/api/v2/catalog/bags/${bagId}/image?v=${"b".repeat(64)}`;
+
+      // Render as draft
+      const { unmount } = render(
+        <BagImageRowManager
+          bagId={bagId}
+          bagTitle="Túi nháp"
+          isDraft={true}
+          initialImageUrl={dummyUrl}
+        />,
+      );
+
+      fireEvent.click(screen.getByText("Quản lý ảnh món"));
+      await waitFor(() => {
+        expect(screen.getByText("Đã lưu ảnh gắn với túi nháp")).toBeDefined();
+      });
+      unmount();
+
+      // Render as published
+      render(
+        <BagImageRowManager
+          bagId={bagId}
+          bagTitle="Túi đã công bố"
+          isDraft={false}
+          initialImageUrl={dummyUrl}
+        />,
+      );
+
+      fireEvent.click(screen.getByText("Quản lý ảnh món"));
+      await waitFor(() => {
+        expect(screen.getByText("Ảnh đang phục vụ trên hệ thống")).toBeDefined();
+      });
+    });
+  });
 });
