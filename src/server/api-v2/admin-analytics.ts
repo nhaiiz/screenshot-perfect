@@ -18,6 +18,11 @@ const rangeDays = { today: 1, "7d": 7, "14d": 14, "30d": 30, "90d": 90 };
 const rangeSchema = z.enum(["today", "7d", "14d", "30d", "90d"]);
 const envSchema = z.enum(["all", "staging", "production"]);
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+// The Query API can serialize aggregate integers as decimal strings.
+const wireCount = z.preprocess(
+  (value) => (typeof value === "string" && /^\d{1,16}$/.test(value) ? Number(value) : value),
+  count,
+);
 const key = z.string().uuid();
 const number = z.number().finite().nonnegative();
 const safeLabel = z.string().max(64).nullable();
@@ -56,7 +61,14 @@ function queryWindow(
   const end = `timestamp < toDateTime(${(midnight + dayMs) / 1000}, 'UTC')`;
   const environments = environment === "all" ? "'staging', 'production'" : `'${environment}'`;
   const history = `properties.environment IN (${environments}) AND ${end}`;
-  return { day, start, history, selected: `${history} AND timestamp >= ${start}` };
+  return {
+    day,
+    first,
+    days: rangeDays[range],
+    start,
+    history,
+    selected: `${history} AND timestamp >= ${start}`,
+  };
 }
 
 type Window = ReturnType<typeof queryWindow>;
@@ -89,9 +101,11 @@ const engagementSteps = [
 type Steps = readonly (readonly [string, string, string?])[];
 
 function funnelQuery(window: Window, steps: Steps) {
-  const checks = steps.map(([event, , condition]) => condition ?? `event = '${event}'`);
+  const checks = steps.map(([event, , condition]) =>
+    condition ? `coalesce(${condition}, false)` : `event = '${event}'`,
+  );
   return `SELECT ${steps.map((_, i) => `countIf(progress >= ${i + 1})`).join(", ")}
-    FROM (SELECT windowFunnel(604800000, 'strict_increase')(toUnixTimestamp64Milli(toDateTime64(timestamp, 3)),
+    FROM (SELECT windowFunnel(604800000, 'strict_increase')(_toUInt64(toUnixTimestamp64Milli(timestamp)),
       ${checks.join(", ")}) AS progress
       FROM events WHERE ${window.selected} AND distinct_id != ''
       AND event IN (${steps.map(([event]) => `'${event}'`).join(", ")})
@@ -120,7 +134,11 @@ function funnel(rows: number[][] | null, steps: Steps): Overview["conversion"]["
 const dataStatus = (hasData: boolean, available: boolean): Overview["trafficOverview"]["status"] =>
   hasData ? "ready" : available ? "empty" : "error";
 
-type RunQuery = <T>(name: string, sql: string, schema: z.ZodType<T>) => Promise<T | null>;
+type RunQuery = <Schema extends z.ZodTypeAny>(
+  name: string,
+  sql: string,
+  schema: Schema,
+) => Promise<z.output<Schema> | null>;
 
 async function traffic(window: Window, run: RunQuery) {
   const [overview, trends, sessions] = await Promise.all([
@@ -132,10 +150,21 @@ async function traffic(window: Window, run: RunQuery) {
     ),
     run(
       "trends",
-      `SELECT toString(toDate(timestamp, '${timezone}')) AS day,
+      `SELECT intDiv(toUnixTimestamp(timestamp) - ${window.first / 1000}, 86400) AS day_index,
       count(), uniqExactIf(${visitor}, distinct_id != '') FROM events
-      WHERE ${window.selected} AND ${page} GROUP BY day ORDER BY day`,
-      grouped(z.tuple([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), count, count]), 90),
+      WHERE ${window.selected} AND ${page} GROUP BY day_index ORDER BY day_index`,
+      grouped(z.tuple([wireCount, wireCount, wireCount]), window.days).superRefine(
+        (rows, context) => {
+          const days = new Set<number>();
+          for (const [index, pageviews, visitors] of rows) {
+            if (index >= window.days || days.has(index) || visitors > pageviews) {
+              context.addIssue({ code: "custom", message: "Invalid daily aggregate" });
+              return;
+            }
+            days.add(index);
+          }
+        },
+      ),
     ),
     run(
       "sessions",
@@ -146,6 +175,17 @@ async function traffic(window: Window, run: RunQuery) {
       z.array(z.tuple([count, number.nullable()])).length(1),
     ),
   ]);
+  const points =
+    trends === null
+      ? []
+      : Array.from({ length: window.days }, (_, index) => ({
+          date: vietnamDay.format(new Date(window.first + index * dayMs)),
+          pageviews: 0,
+          visitors: 0,
+        }));
+  for (const [index, pageviews, visitors] of trends ?? []) {
+    Object.assign(points[index]!, { pageviews, visitors });
+  }
   const [pageviews, visitors] = overview?.[0] ?? [null, null];
   const [totalSessions, duration] = sessions?.[0] ?? [null, null];
   return {
@@ -157,8 +197,11 @@ async function traffic(window: Window, run: RunQuery) {
       avgSessionDurationSeconds: duration,
     },
     trafficTrends: {
-      status: dataStatus(Boolean(trends?.length), trends !== null),
-      points: (trends ?? []).map(([date, pageviews, visitors]) => ({ date, pageviews, visitors })),
+      status: dataStatus(
+        points.some(({ pageviews }) => pageviews > 0),
+        trends !== null,
+      ),
+      points,
     },
   };
 }
@@ -218,23 +261,24 @@ async function conversion(
   run: RunQuery,
   enabled: boolean,
 ): Promise<Overview["conversion"]> {
+  const measuredSteps = enabled ? customerSteps : customerSteps.slice(0, -1);
   const [customer, engagement] = await Promise.all([
-    enabled
-      ? run(
-          "customer-funnel",
-          funnelQuery(window, customerSteps),
-          z.array(z.array(count).length(customerSteps.length)).length(1),
-        )
-      : null,
+    run(
+      "customer-funnel",
+      funnelQuery(window, measuredSteps),
+      z.array(z.array(wireCount).length(measuredSteps.length)).length(1),
+    ),
     run(
       "engagement-funnel",
       funnelQuery(window, engagementSteps),
-      z.array(z.array(count).length(engagementSteps.length)).length(1),
+      z.array(z.array(wireCount).length(engagementSteps.length)).length(1),
     ),
   ]);
-  const customerFunnel = enabled
-    ? funnel(customer, customerSteps)
-    : { status: "unavailable" as const, steps: [] };
+  const customerFunnel = funnel(customer, measuredSteps);
+  if (!enabled && customerFunnel.status !== "error") {
+    const [event, label] = customerSteps[4];
+    customerFunnel.steps.push({ event, label, count: null, conversionPct: null });
+  }
   const engagementFunnel = funnel(engagement, engagementSteps);
   const states = [customerFunnel.status, engagementFunnel.status];
   return {
@@ -464,16 +508,40 @@ async function refresh(
             const cooldown = Number.isFinite(seconds) ? Math.max(60, Math.min(seconds, 3600)) : 60;
             scope.rateLimitedUntil = Math.max(scope.rateLimitedUntil, clock() + cooldown * 1000);
           }
-          if (!response.ok) return null;
+          if (!response.ok) {
+            console.warn("[Admin analytics] Query failed", {
+              name,
+              category: "upstream_http",
+              status: response.status,
+            });
+            return null;
+          }
           const envelope = z
-            .object({ results: schema })
+            .object({
+              results: schema,
+              error: z.unknown().optional(),
+              query_status: z
+                .object({ error: z.boolean().optional(), complete: z.boolean().optional() })
+                .nullable()
+                .optional(),
+            })
             .safeParse(await readJson(response, 65_536, signal));
-          return envelope.success ? (envelope.data.results as z.output<typeof schema>) : null;
+          if (
+            !envelope.success ||
+            envelope.data.error ||
+            envelope.data.query_status?.error ||
+            envelope.data.query_status?.complete === false
+          ) {
+            console.warn("[Admin analytics] Query failed", { name, category: "invalid_result" });
+            return null;
+          }
+          return envelope.data.results as z.output<typeof schema>;
         },
       );
       if (result !== null) successfulQueries += 1;
       return result;
     } catch {
+      console.warn("[Admin analytics] Query failed", { name, category: "transport_or_body" });
       return null;
     } finally {
       const next = waiting.shift();
@@ -497,7 +565,7 @@ async function refresh(
     engagement(window, run),
   ]);
   const finished = clock();
-  if (successfulQueries < (enabled ? 11 : 10)) scope.retryAfter.set(cacheKey, finished + 30_000);
+  if (successfulQueries < 11) scope.retryAfter.set(cacheKey, finished + 30_000);
   if (
     previous &&
     successfulQueries < previous.successfulQueries &&

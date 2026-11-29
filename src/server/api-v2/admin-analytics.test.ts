@@ -15,7 +15,7 @@ const baseline = Date.parse("2026-11-29T16:28:00Z");
 let nextOrigin = 0;
 const rows: Record<string, unknown[][]> = {
   traffic: [[12, 5]],
-  trends: [["2026-11-29", 12, 5]],
+  trends: [["29", "12", 5]],
   sessions: [[8, 10.5]],
   sources: [
     ["direct", "direct", "direct", null, 3, 5],
@@ -76,7 +76,15 @@ async function runtime(options: { credential?: string | null; reservations?: boo
   );
   const customerCookie = customerSession.headers.getSetCookie()[0]!.split(";")[0]!;
   let posthog = (name: string, _signal: AbortSignal) =>
-    Promise.resolve(Response.json({ results: rows[name], raw: "private@example.test" }));
+    Promise.resolve(
+      Response.json({
+        results:
+          name === "customer-funnel" && options.reservations === false
+            ? [[6, 4, 4, 3]]
+            : rows[name],
+        raw: "private@example.test",
+      }),
+    );
   const transport: Transport = async (url, init) => {
     if (url === `${supabaseUrl}/auth/v1/user`) return Response.json({ id, is_anonymous: false });
     if (url === `${supabaseUrl}/rest/v1/rpc/get_my_access_v1`)
@@ -186,9 +194,23 @@ describe("Admin analytics BFF", () => {
       totalSessions: 8,
       avgSessionDurationSeconds: 10.5,
     });
-    expect(result.trafficTrends.points).toEqual([
-      { date: "2026-11-29", pageviews: 12, visitors: 5 },
-    ]);
+    expect(result.trafficTrends.points).toHaveLength(30);
+    expect(result.trafficTrends.points[0]).toEqual({
+      date: "2026-10-31",
+      pageviews: 0,
+      visitors: 0,
+    });
+    expect(result.trafficTrends.points[29]).toEqual({
+      date: "2026-11-29",
+      pageviews: 12,
+      visitors: 5,
+    });
+    expect(app.queries.find(({ name }) => name === "trends")?.sql).toContain(
+      "intDiv(toUnixTimestamp(timestamp)",
+    );
+    expect(app.queries.find(({ name }) => name === "engagement-funnel")?.sql).toContain(
+      "windowFunnel(604800000, 'strict_increase')(_toUInt64(toUnixTimestamp64Milli(timestamp))",
+    );
     expect(result.acquisition.sources).toHaveLength(1);
     expect(result.acquisition.devices[0]?.sharePct).toBe(60);
     expect(result.conversion.customerFunnel.steps.map(({ count }) => count)).toEqual([
@@ -243,7 +265,20 @@ describe("Admin analytics BFF", () => {
 
   it("separates selections and rolls today at 17:00 UTC even within the TTL", async () => {
     const app = await runtime({ reservations: false });
-    await overview(await app.read("?range=today&env=staging"));
+    app.mockPosthog(async (name) =>
+      Response.json({
+        results:
+          name === "trends"
+            ? [[0, "12", "5"]]
+            : name === "customer-funnel"
+              ? [[6, 4, 4, 3]]
+              : rows[name],
+      }),
+    );
+    const beforeMidnight = await overview(await app.read("?range=today&env=staging"));
+    expect(beforeMidnight.trafficTrends.points).toEqual([
+      { date: "2026-11-29", pageviews: 12, visitors: 5 },
+    ]);
     const timestamp = (text: string) => Date.parse(text) / 1000;
     expect(app.queries[0]?.sql).toContain(
       `timestamp >= toDateTime(${timestamp("2026-11-28T17:00:00Z")}, 'UTC')`,
@@ -252,15 +287,33 @@ describe("Admin analytics BFF", () => {
       app.queries.every(({ sql }) => sql.includes("properties.environment IN ('staging')")),
     ).toBe(true);
     const cached = await overview(await app.read("?env=staging&range=today"));
-    expect(cached.conversion.customerFunnel).toEqual({ status: "unavailable", steps: [] });
-    expect(app.queries).toHaveLength(10);
+    expect(cached.conversion.customerFunnel.status).toBe("ready");
+    expect(cached.conversion.customerFunnel.steps.map(({ count }) => count)).toEqual([
+      6,
+      4,
+      4,
+      3,
+      null,
+    ]);
+    expect(cached.conversion.customerFunnel.steps[4]).toMatchObject({
+      event: "reservation_confirmed",
+      count: null,
+      conversionPct: null,
+    });
+    expect(app.queries.find(({ name }) => name === "customer-funnel")?.sql).not.toContain(
+      "reservation_confirmed",
+    );
+    expect(app.queries).toHaveLength(11);
     app.updateTime(1920);
-    await overview(await app.read("?env=staging&range=today"));
-    expect(app.queries[10]?.sql).toContain(
+    const afterMidnight = await overview(await app.read("?env=staging&range=today"));
+    expect(afterMidnight.trafficTrends.points).toEqual([
+      { date: "2026-11-30", pageviews: 12, visitors: 5 },
+    ]);
+    expect(app.queries[11]?.sql).toContain(
       `timestamp >= toDateTime(${timestamp("2026-11-29T17:00:00Z")}, 'UTC')`,
     );
     const prod = await overview(await app.read("?env=production&range=7d"));
-    expect(app.queries[20]?.sql).toContain("properties.environment IN ('production')");
+    expect(app.queries[22]?.sql).toContain("properties.environment IN ('production')");
     expect(prod.performance.topProducts[0]?.bagTitle).toBeNull();
   });
 
@@ -280,6 +333,33 @@ describe("Admin analytics BFF", () => {
     expect(result.trafficTrends.status).toBe("ready");
     expect(result.conversion.engagementFunnel.status).toBe("error");
     expect(result.retention.returningVisitors).toBeNull();
+  });
+
+  it("rejects duplicate buckets and failed 200 envelopes without returning zero points or raw errors", async () => {
+    const app = await runtime();
+    const warn = vi.spyOn(console, "warn");
+    app.mockPosthog(async (name) => {
+      if (name === "trends")
+        return Response.json({
+          results: [
+            [0, 4, 2],
+            [0, 4, 2],
+          ],
+        });
+      if (name === "engagement-funnel")
+        return Response.json({ results: [[0, 0, 0, 0]], error: "private@example.test" });
+      return Response.json({ results: rows[name] });
+    });
+    const result = await overview(await app.read());
+    expect(result.trafficTrends).toEqual({ status: "error", points: [] });
+    expect(result.conversion.engagementFunnel).toEqual({ status: "error", steps: [] });
+    expect(result.trafficOverview.totalPageviews).toBe(12);
+    expect(warn).toHaveBeenCalledWith("[Admin analytics] Query failed", {
+      name: "trends",
+      category: "invalid_result",
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/phx_|@example\.test/);
+    warn.mockRestore();
   });
 
   it("distinguishes a successful empty report from a failed upstream query", async () => {
@@ -305,6 +385,13 @@ describe("Admin analytics BFF", () => {
       totalPageviews: 0,
       totalSessions: 0,
     });
+    expect(result.trafficTrends.status).toBe("empty");
+    expect(result.trafficTrends.points).toHaveLength(30);
+    expect(
+      result.trafficTrends.points.every(
+        ({ pageviews, visitors }) => pageviews === 0 && visitors === 0,
+      ),
+    ).toBe(true);
     expect(result.featureEngagement).toMatchObject({ status: "empty", rouletteSpins: 0 });
     expect(result.conversion.customerFunnel.steps[0]?.conversionPct).toBeNull();
   });
