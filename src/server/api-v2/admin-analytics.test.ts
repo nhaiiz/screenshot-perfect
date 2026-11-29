@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AdminAnalyticsOverviewResponse } from "../../lib/marketplace/admin-analytics-api";
+import { createAuthAdapter } from "./auth";
 import { PRODUCTION_PROJECT_REF } from "./config";
 import { handleApiRequest } from "./handler";
 import { setCustomerSession, setSession } from "./session";
@@ -57,6 +58,11 @@ async function runtime(options: { credential?: string | null; reservations?: boo
   );
   const cookie = session.headers.getSetCookie()[0]!.split(";")[0]!;
   const customerSession = new Response();
+  const customer = await createAuthAdapter(
+    config,
+    async () => Response.json({ id, is_anonymous: false }),
+    () => baseline / 1000,
+  ).user("synthetic-customer-session");
   await setCustomerSession(
     customerSession,
     config,
@@ -64,7 +70,7 @@ async function runtime(options: { credential?: string | null; reservations?: boo
       accessToken: "synthetic-customer-session",
       refreshToken: "synthetic-refresh",
       expiresAt: baseline / 1000 + 3600,
-      user: { id },
+      user: customer,
     },
     baseline / 1000,
   );
