@@ -548,7 +548,7 @@ export function AdminAnalytics({
                   </span>
                 )}
               </div>
-              {data.conversion.customerFunnel.status !== "ready" ||
+              {!["ready", "empty"].includes(data.conversion.customerFunnel.status) ||
               data.conversion.customerFunnel.steps.length === 0 ? (
                 <SectionStatusNotice
                   status={

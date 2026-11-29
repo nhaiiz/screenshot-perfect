@@ -47,7 +47,7 @@ export interface DeviceBreakdownRow {
 export interface FunnelStepMetric {
   event: string;
   label: string;
-  count: number;
+  count: number | null;
   conversionPct: number | null;
 }
 

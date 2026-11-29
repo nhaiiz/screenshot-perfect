@@ -112,7 +112,7 @@ const sampleOverview: AdminAnalyticsOverviewResponse = {
         { event: "explore_open", label: "Mở sàn Khám phá", count: 95, conversionPct: 100 },
         { event: "bag_view", label: "Xem chi tiết túi", count: 64, conversionPct: 67.4 },
         { event: "reserve_click", label: "Bấm giữ túi", count: 19, conversionPct: 29.7 },
-        { event: "reservation_confirmed", label: "Đặt giữ thành công", count: 0, conversionPct: null },
+        { event: "reservation_confirmed", label: "Đặt giữ thành công", count: null, conversionPct: null },
       ],
     },
     engagementFunnel: {
@@ -209,6 +209,9 @@ describe("AdminAnalytics (Track A03-FE)", () => {
 
     await waitFor(() => {
       expect(screen.getByText("420")).toBeInTheDocument();
+      const confirmation = screen.getByText("reservation_confirmed").parentElement?.parentElement;
+      expect(confirmation).toHaveTextContent("\u2014");
+      expect(confirmation).not.toHaveTextContent("0");
       expect(screen.getByText("118")).toBeInTheDocument();
       expect(screen.getByText("Chưa mở đặt giữ")).toBeInTheDocument();
       expect(screen.getByText("Chỉ số này tạm thời chưa khả dụng từ PostHog.")).toBeInTheDocument();
