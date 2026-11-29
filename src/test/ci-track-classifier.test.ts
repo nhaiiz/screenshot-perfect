@@ -240,6 +240,33 @@ describe("CI release track classifier", () => {
     expect(ciYaml).not.toMatch(/VITE_POSTHOG_KEY/);
   });
 
+
+  it("persists the staged media flag and compares it with the exact artifact value", () => {
+    const repoRoot = resolve(__dirname, "../..");
+    const deploy = readFileSync(resolve(repoRoot, ".github/workflows/deploy-staging.yml"), "utf8");
+    expect(deploy).toContain("vars.BFF_BAG_IMAGES_ENABLED || 'false'");
+    expect(deploy).toContain("BFF_BAG_IMAGES_ENABLED: ${{ steps.validate_sha.outputs.bag_images_enabled }}");
+    expect(deploy).toContain("EXPECTED_BAG_IMAGES_ENABLED: ${{ needs.validate-and-build.outputs.bag_images_enabled }}");
+    expect(deploy).toContain("cfg.vars.BFF_BAG_IMAGES_ENABLED === process.env.EXPECTED_BAG_IMAGES_ENABLED");
+    expect(deploy).toContain('[ "$BAG_IMAGES_ENABLED" = "true" ]');
+    const temp = mkdtempSync(join(tmpdir(), "vnvh-media-flag-"));
+    try {
+      const script = resolve(repoRoot, "scripts/ci/generate-staging-wrangler.mjs");
+      const env = { ...process.env };
+      delete env["BFF_BAG_IMAGES_ENABLED"];
+      const readFlag = () => JSON.parse(readFileSync(resolve(temp, ".output/server/wrangler.staging.ci.json"), "utf8")).vars.BFF_BAG_IMAGES_ENABLED;
+      execFileSync(process.execPath, [script], { cwd: temp, env });
+      expect(readFlag()).toBe("false");
+      execFileSync(process.execPath, [script], { cwd: temp, env: { ...env, BFF_BAG_IMAGES_ENABLED: "true" } });
+      expect(readFlag()).toBe("true");
+      expect(() => execFileSync(process.execPath, [script], {
+        cwd: temp, env: { ...env, BFF_BAG_IMAGES_ENABLED: "unexpected" }, stdio: "pipe",
+      })).toThrow(/must be true or false/);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
   it("validates a real Cloudflare Nitro build archive containing [...].mjs chunks", () => {
     const repoRoot = resolve(__dirname, "../..");
     const outputDir = resolve(repoRoot, ".output");

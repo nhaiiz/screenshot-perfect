@@ -4,6 +4,11 @@ import { resolve } from "node:path";
 const outputDir = resolve(process.cwd(), ".output/server");
 const targetPath = resolve(outputDir, "wrangler.staging.ci.json");
 
+const bagImagesEnabled = process.env.BFF_BAG_IMAGES_ENABLED ?? "false";
+if (bagImagesEnabled !== "true" && bagImagesEnabled !== "false") {
+  throw new Error("BFF_BAG_IMAGES_ENABLED must be true or false");
+}
+
 const config = {
   compatibility_date: "2026-11-24",
   main: "index.mjs",
@@ -32,7 +37,7 @@ const config = {
     BFF_AUTHORIZATION_RPC_ENABLED: "true",
     BFF_ADMIN_LITE_ENABLED: "true",
     BFF_PICKUP_ENABLED: "true",
-    BFF_BAG_IMAGES_ENABLED: process.env.BFF_BAG_IMAGES_ENABLED === "true" ? "true" : "false",
+    BFF_BAG_IMAGES_ENABLED: bagImagesEnabled,
     BFF_RESERVATIONS_ENABLED: "false",
     BFF_RESERVATION_EMAIL_ENABLED: "false",
     BFF_TARGET_POLICY: JSON.stringify({

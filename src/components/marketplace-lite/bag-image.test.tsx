@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   calculateScaledDimensions,
@@ -35,6 +35,10 @@ import {
   type BrowseBagRecord,
   type StoreRecord,
 } from "@/lib/marketplace/checkout";
+import * as imageApi from "@/lib/marketplace/bag-image-api";
+import * as imagePrep from "@/lib/marketplace/bag-image-prep";
+import * as adminApi from "@/lib/marketplace/admin-api";
+import { AdminInventory } from "./admin-inventory";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 
@@ -262,6 +266,24 @@ describe("Track B01-FE: Product Image Management & Integration Suite", () => {
       );
     });
 
+
+    it("uses one read-only capabilities endpoint and distinguishes OFF from HTTP errors", async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ enabled: false }))
+        .mockResolvedValueOnce(Response.json({ enabled: true }))
+        .mockResolvedValueOnce(Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 }))
+        .mockResolvedValueOnce(Response.json({ enabled: "true" }));
+      await expect(imageApi.checkMediaEnabled()).resolves.toEqual({ ok: true, data: { enabled: false } });
+      await expect(imageApi.checkMediaEnabled()).resolves.toEqual({ ok: true, data: { enabled: true } });
+      await expect(imageApi.checkMediaEnabled()).resolves.toMatchObject({ ok: false, status: 404 });
+      await expect(imageApi.checkMediaEnabled()).resolves.toMatchObject({ ok: false, status: 502 });
+      expect(fetchSpy.mock.calls).toHaveLength(4);
+      for (const [url, options] of fetchSpy.mock.calls) {
+        expect(url).toBe("/api/v2/admin/bags/image-capabilities");
+        expect(options).toMatchObject({ method: "GET", credentials: "same-origin", cache: "no-store" });
+      }
+    });
+
     it("handles 409 BAG_IMAGE_CONFLICT with clear conflict flag and Vietnamese error message", async () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
         const urlStr = String(input);
@@ -336,40 +358,125 @@ describe("Track B01-FE: Product Image Management & Integration Suite", () => {
       expect(onImagePrepared).toHaveBeenCalledWith(null);
     });
 
-    it("BagImageRowManager loads metadata, displays current photo or placeholder, and preserves old image on upload failure", async () => {
-      const fetchSpy = vi.spyOn(globalThis, "fetch");
-
-      // Initial GET metadata
-      fetchSpy.mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            id: bagId,
-            imageVersion: "e".repeat(64),
-            image_url: `/api/v2/catalog/bags/${bagId}/image?v=${"e".repeat(64)}`,
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-      );
-
-      render(
-        <BagImageRowManager
-          bagId={bagId}
-          bagTitle="Túi cơm văn phòng"
-          initialImageUrl={`/api/v2/catalog/bags/${bagId}/image?v=${"e".repeat(64)}`}
-        />,
-      );
-
-      // Open manager panel
-      fireEvent.click(screen.getByText(/Quản lý ảnh món/i));
-
-      await waitFor(() => {
-        expect(screen.getByText(/Ảnh đang phục vụ trên hệ thống/i)).toBeDefined();
-      });
-
-      // Existing image is rendered
-      const img = screen.getByAltText("Túi cơm văn phòng") as HTMLImageElement;
-      expect(img.src).toContain("v=" + "e".repeat(64));
+    const metadata = (digest = "e".repeat(64)) => ({
+      id: bagId, imageVersion: digest,
+      image_url: `/api/v2/catalog/bags/${bagId}/image?v=${digest}`,
+      preview_url: `/api/v2/admin/bags/${bagId}/image/preview?v=${digest}`,
     });
+
+    const prepared = (name = "new.jpg") => ({
+      ok: true as const, blob: new Blob(["image"], { type: "image/jpeg" }),
+      mimeType: "image/jpeg" as const, width: 200, height: 100, sizeBytes: 5,
+      previewUrl: `blob:${name}`, originalFileName: name, wasResized: false,
+    });
+
+    const uploadError = { ok: false as const, status: 502, message: "Upload unavailable" };
+
+    it("keeps the persisted private preview on failure and resolves 409 only after explicit retry", async () => {
+      const original = metadata();
+      const conflict = metadata("a".repeat(64));
+      const replacement = metadata("b".repeat(64));
+      vi.spyOn(imageApi, "getAdminBagImage")
+        .mockResolvedValueOnce({ ok: true, data: original })
+        .mockResolvedValueOnce({ ok: true, data: conflict });
+      const upload = vi.spyOn(imageApi, "uploadAdminBagImage")
+        .mockResolvedValueOnce(uploadError)
+        .mockResolvedValueOnce({ ok: false, status: 409, message: "Conflict", conflict: true })
+        .mockResolvedValueOnce({ ok: true, data: replacement });
+      vi.spyOn(imagePrep, "prepareSmartphoneImage").mockResolvedValue(prepared());
+      const { container } = render(<BagImageRowManager bagId={bagId} bagTitle="Túi cơm" isDraft />);
+      fireEvent.click(screen.getByText("Quản lý ảnh món"));
+      expect(await screen.findByAltText("Túi cơm")).toHaveAttribute("src", original.preview_url);
+      fireEvent.change(container.querySelector('input[type="file"]')!, {
+        target: { files: [new File(["image"], "new.jpg", { type: "image/jpeg" })] },
+      });
+      await screen.findByAltText("Ảnh thay thế");
+      fireEvent.click(screen.getByText("Xác nhận cập nhật ảnh"));
+      await screen.findByText("Upload unavailable");
+      expect(screen.getByAltText("Túi cơm")).toHaveAttribute("src", original.preview_url);
+
+      fireEvent.click(screen.getByText("Xác nhận cập nhật ảnh"));
+      await screen.findByText("Phát hiện xung đột phiên bản ảnh");
+      expect(screen.getByAltText("Túi cơm")).toHaveAttribute("src", conflict.preview_url);
+      expect(upload).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByText("Tiếp tục ghi đè với ảnh đã chọn"));
+      await waitFor(() => expect(screen.getByAltText("Túi cơm")).toHaveAttribute("src", replacement.preview_url));
+      expect(upload.mock.calls.map((call) => call[2])).toEqual([
+        original.imageVersion, original.imageVersion, conflict.imageVersion,
+      ]);
+    });
+
+    it("discards stale preparation results after a newer selection or cancellation", async () => {
+      function deferred() {
+        let resolve!: (result: ReturnType<typeof prepared>) => void;
+        const promise = new Promise<ReturnType<typeof prepared>>((done) => { resolve = done; });
+        return { promise, resolve };
+      }
+      const first = deferred();
+      const second = deferred();
+      const third = deferred();
+      vi.spyOn(imagePrep, "prepareSmartphoneImage")
+        .mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockReturnValueOnce(third.promise);
+      const revoke = vi.spyOn(imagePrep, "revokeImagePreviewUrl");
+      const applied = vi.fn();
+      render(<BagImagePicker preparedImage={null} onImagePrepared={applied} />);
+      const zone = screen.getByText("Chọn ảnh từ thiết bị").closest("div.border-dashed")!;
+      const drop = () => fireEvent.drop(zone, { dataTransfer: { files: [new File(["image"], "test.jpg")] } });
+      drop();
+      drop();
+      await act(async () => second.resolve(prepared("second.jpg")));
+      await act(async () => first.resolve(prepared("first.jpg")));
+      expect(applied).toHaveBeenCalledTimes(1);
+      expect(applied).toHaveBeenCalledWith(prepared("second.jpg"));
+      expect(revoke).toHaveBeenCalledWith("blob:first.jpg");
+
+      drop();
+      fireEvent.click(screen.getByText("Hủy chọn ảnh"));
+      await act(async () => third.resolve(prepared("third.jpg")));
+      expect(applied.mock.calls.map(([value]) => value?.originalFileName ?? null)).toEqual(["second.jpg", null]);
+      expect(revoke).toHaveBeenCalledWith("blob:third.jpg");
+    });
+
+    it.each(["retry", "cancel"] as const)("recovers a saved draft after upload failure via %s", async (choice) => {
+      vi.spyOn(imageApi, "checkMediaEnabled").mockResolvedValue({ ok: true, data: { enabled: true } });
+      vi.spyOn(adminApi, "listAllAdminStores").mockResolvedValue({ ok: true, status: 200,
+        data: [{ id: bagId, slug: "fixture", name: "Quán A", address: "Fixture", category: "rice", publicationState: "ACTIVE" }],
+      });
+      vi.spyOn(adminApi, "listAllAdminBags").mockResolvedValue({ ok: true, status: 200, data: [] });
+      const create = vi.spyOn(adminApi, "createAdminBag").mockImplementation(async ({ id }) => ({ ok: true, status: 200, data: { id } }));
+      vi.spyOn(imagePrep, "prepareSmartphoneImage").mockResolvedValue(prepared());
+      const upload = vi.spyOn(imageApi, "uploadAdminBagImage").mockResolvedValueOnce(uploadError)
+        .mockResolvedValueOnce({ ok: true, data: metadata() });
+      const { container } = render(<AdminInventory section="bags" onRotate={vi.fn()} onRevoke={vi.fn()} />);
+      await screen.findByText("Ảnh chụp món ăn (tùy chọn)");
+      const form = container.querySelector("form")!;
+      form.closest("details")!.open = true;
+      for (const [name, value] of Object.entries({ store: bagId, title: "Túi nháp A", value: "50000", price: "30000", stock: "4", date: "2026-11-29" })) {
+        fireEvent.change(form.querySelector(`[name="${name}"]`)!, { target: { value } });
+      }
+      fireEvent.change(form.querySelector('input[type="file"]')!, {
+        target: { files: [new File(["image"], "new.jpg", { type: "image/jpeg" })] },
+      });
+      await screen.findByAltText("Xem trước ảnh túi");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Lưu túi nháp" })).toBeEnabled());
+      fireEvent.submit(form);
+      const retry = await screen.findByRole("button", { name: "Thử lại tải ảnh" });
+      expect(screen.getByRole("button", { name: "Lưu túi nháp" })).toBeDisabled();
+      fireEvent.submit(form);
+      expect(create).toHaveBeenCalledTimes(1);
+      if (choice === "retry") {
+        fireEvent.click(retry);
+        await screen.findByText("Đã tải ảnh cho túi nháp thành công.");
+        expect(upload.mock.calls.map(([id, , version]) => [id, version]))
+          .toEqual([[create.mock.calls[0]?.[0].id, null], [create.mock.calls[0]?.[0].id, null]]);
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Hủy bỏ tải ảnh" }));
+        await screen.findByText("Đã dừng thử lại tải ảnh. Túi nháp và ảnh đã lưu vẫn được giữ.");
+        expect(upload).toHaveBeenCalledTimes(1);
+      }
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
   });
 
   // ==========================================================================
@@ -475,14 +582,16 @@ describe("Track B01-FE: Product Image Management & Integration Suite", () => {
   describe("6. Integration Corrections & Draft Recovery Suite", () => {
     it("handles image load errors in BagImageRowManager gracefully without crashing", async () => {
       const bagId = "11111111-2222-3333-4444-555555555555";
-      const brokenImageUrl = `/api/v2/catalog/bags/${bagId}/image?v=${"a".repeat(64)}`;
+      const brokenImageUrl = `/api/v2/admin/bags/${bagId}/image/preview?v=${"a".repeat(64)}`;
+      vi.spyOn(imageApi, "getAdminBagImage").mockResolvedValue({
+        ok: true, data: { id: bagId, imageVersion: "a".repeat(64), image_url: null, preview_url: brokenImageUrl },
+      });
 
       render(
         <BagImageRowManager
           bagId={bagId}
           bagTitle="Túi thử nghiệm lỗi ảnh"
           isDraft={true}
-          initialImageUrl={brokenImageUrl}
         />,
       );
 
@@ -505,7 +614,10 @@ describe("Track B01-FE: Product Image Management & Integration Suite", () => {
 
     it("verifies BagImageRowManager distinguishes draft vs published bags", async () => {
       const bagId = "22222222-3333-4444-5555-666666666666";
-      const dummyUrl = `/api/v2/catalog/bags/${bagId}/image?v=${"b".repeat(64)}`;
+      const dummyUrl = `/api/v2/admin/bags/${bagId}/image/preview?v=${"b".repeat(64)}`;
+      vi.spyOn(imageApi, "getAdminBagImage").mockResolvedValue({
+        ok: true, data: { id: bagId, imageVersion: "a".repeat(64), image_url: null, preview_url: dummyUrl },
+      });
 
       // Render as draft
       const { unmount } = render(
@@ -513,7 +625,6 @@ describe("Track B01-FE: Product Image Management & Integration Suite", () => {
           bagId={bagId}
           bagTitle="Túi nháp"
           isDraft={true}
-          initialImageUrl={dummyUrl}
         />,
       );
 
@@ -529,7 +640,6 @@ describe("Track B01-FE: Product Image Management & Integration Suite", () => {
           bagId={bagId}
           bagTitle="Túi đã công bố"
           isDraft={false}
-          initialImageUrl={dummyUrl}
         />,
       );
 

@@ -10,8 +10,8 @@ SQL PR01 khai báo `public.rescue_bags` dưới quyền sở hữu `postgres`, c
 
 | Thao tác | Request | Response |
 | --- | --- | --- |
-| Đọc ảnh hiện tại | `GET /api/v2/admin/bags/{bagId}/image` | `200 { "id": "<uuid>", "imageVersion": null, "image_url": null }` khi chưa gắn ảnh. |
-| Gắn hoặc thay ảnh | `PUT /api/v2/admin/bags/{bagId}/image`, body nhị phân chính là file, không dùng JSON hay multipart. | `200 { "id": "<uuid>", "imageVersion": "<64 ký tự hex>", "image_url": "/api/v2/catalog/bags/<uuid>/image?v=<version>" }`. |
+| Đọc ảnh hiện tại | `GET /api/v2/admin/bags/{bagId}/image` | `200 { "id": "<uuid>", "imageVersion": null, "image_url": null, "preview_url": null }` khi chưa gắn ảnh. |
+| Gắn hoặc thay ảnh | `PUT /api/v2/admin/bags/{bagId}/image`, body nhị phân chính là file, không dùng JSON hay multipart. | `200 { "id": "<uuid>", "imageVersion": "<64 ký tự hex>", "image_url": "/api/v2/catalog/bags/<uuid>/image?v=<version>", "preview_url": "/api/v2/admin/bags/<uuid>/image/preview?v=<version>" }`. |
 | Lấy ảnh khách | `GET /api/v2/catalog/bags/{bagId}/image?v={imageVersion}` | `200 image/webp` khi túi còn công khai và phiên bản là ảnh hiện tại. |
 | Đọc catalog | `GET /api/v2/catalog/bags` | Mỗi item có thêm `image_url: string | null` khi media bật. Khi media tắt, trường vắng mặt. |
 
@@ -34,7 +34,7 @@ const response = await fetch(`/api/v2/admin/bags/${bagId}/image`, {
 - Với túi đang có ảnh, GET metadata trước khi thay. Retry cùng file và phiên bản cũ an toàn nếu ảnh mong muốn đã là ảnh hiện tại. Khi có `409 BAG_IMAGE_CONFLICT`, tải lại metadata để xác nhận ảnh hiện tại trước khi sửa tiếp. Giữ ảnh cũ trong UI nếu upload lỗi.
 - `400 BAD_REQUEST` cho header hoặc query sai, `400 INVALID_IMAGE` nếu body không đọc được, `401 UNAUTHENTICATED` nếu thiếu phiên Admin, `403 FORBIDDEN` hoặc `CSRF_REJECTED` nếu thiếu quyền hoặc CSRF sai. `404 NOT_FOUND` khi túi không tồn tại, media tắt, túi chưa công khai hoặc phiên bản ảnh không còn hiệu lực. `413 PAYLOAD_TOO_LARGE`, `415 UNSUPPORTED_IMAGE_TYPE`, `422 INVALID_IMAGE` hoặc `IMAGE_DIMENSIONS_UNSUPPORTED` cho tệp không hợp lệ. `502/503 BAG_IMAGE_UNAVAILABLE` khi dịch vụ ảnh hoặc cấu hình gặp lỗi.
 - Chỉ nhận đường dẫn ảnh tương đối từ BFF. Tái dùng cùng URL cho thẻ túi, detail và transition. Khi trường thiếu, null hoặc ảnh lỗi, dùng ảnh danh mục hiện tại. Sau PUT thành công, làm mới catalog hoặc bỏ bản cache liên quan. Nếu một URL cũ trả 404, frontend có thể làm mới item một lần rồi dùng fallback. Image response dùng `no-store`; URL đổi theo nội dung nên thay ảnh không cần build. Việc xem ảnh cũ đã tải xuống nằm ngoài khả năng thu hồi của BFF.
-- Reservation OFF vẫn đọc catalog như cũ. BFF trả fallback null nếu truy vấn riêng cho metadata ảnh gặp lỗi. Frontend cần triển khai nối trường `image_url`; PR này chỉ chuẩn bị hợp đồng và backend.
+- Reservation OFF vẫn đọc catalog như cũ. BFF trả fallback null nếu truy vấn riêng cho metadata ảnh gặp lỗi. Frontend dùng `image_url` cho ảnh công khai và `preview_url` cho ảnh Admin.
 
 ### Khả năng quản lý ảnh và ảnh xem trước của ADMIN
 
@@ -42,7 +42,9 @@ const response = await fetch(`/api/v2/admin/bags/${bagId}/image`, {
 - `GET` metadata và `PUT` upload trả thêm `preview_url: string | null`. Dùng URL này làm `src` ảnh trong màn hình ADMIN ngay sau upload và sau khi mở lại một nháp đã lưu. `image_url` tiếp tục dùng cho catalog công khai và có thể trả 404 khi túi chưa xuất bản.
 - `GET /api/v2/admin/bags/{bagId}/image/preview?v={imageVersion}` trả `200 image/webp` với `Cache-Control: private, no-store`. Request cần cookie ADMIN cùng origin và quyền `admin.operations`. GET xem trước và GET khả năng quản lý ảnh chỉ đọc nên không yêu cầu CSRF. PUT tiếp tục yêu cầu CSRF và `If-Match`.
 - Preview trả `404` nếu túi hoặc phiên bản không còn phù hợp, túi chưa có ảnh, hay một trong hai cờ tắt. Catalog vẫn từ chối ảnh nháp. Khách và CUSTOMER nhận `401` khi gọi endpoint ADMIN đang khả dụng. Phiên ADMIN thiếu quyền nhận `403`.
-- Antigravity gọi endpoint capabilities khi vào luồng quản lý túi và hiển thị điều khiển ảnh khi `enabled === true`. Phân biệt `enabled: false` với lỗi HTTP hoặc lỗi mạng. Khi preview cũ trả 404 sau thay ảnh, đọc lại metadata để lấy URL phiên bản mới.
+- Frontend gọi endpoint capabilities khi vào luồng quản lý túi và hiển thị điều khiển ảnh khi `enabled === true`. Phân biệt `enabled: false` với lỗi HTTP hoặc lỗi mạng. Khi preview cũ trả 404 sau thay ảnh, đọc lại metadata để lấy URL phiên bản mới.
+
+Sau lỗi upload, thử lại trong cùng màn hình sẽ dùng túi đã tạo và cùng ảnh đã chọn. Nếu rời trang, mở lại túi từ danh sách Admin để đọc ảnh đã lưu và chọn lại file nếu cần. Hủy lượt thử lại giữ túi và ảnh đã lưu. Khi phiên bản đã đổi, xem ảnh mới rồi xác nhận thay thế riêng.
 
 ## Lưu trữ và xác thực
 
@@ -56,8 +58,8 @@ BFF xác minh quyền ADMIN trước khi gọi RPC dịch vụ. RPC cố định
 
 1. Sau phê duyệt riêng, kiểm tra Dashboard Staging ref `hcwojuuunylyevedibsw`, owner/RLS/ACL của `public.rescue_bags`, Partner Lifecycle và view lịch. Kiểm tra `pg_policies` của `storage.objects` để xác nhận policy hiện hữu không cho anon/CUSTOMER đọc, liệt kê hoặc ghi bucket này. Nếu có policy rộng, dừng và duyệt chỉnh policy riêng trước khi cấu hình bucket.
 2. Cài SQL ứng viên `supabase/staging/b01-media/review/bag-images.sql` bằng installer chính là owner bảng (`postgres`), với `ON_ERROR_STOP`. SQL bổ sung cột `public.rescue_bags.image_path`, tạo view bảo mật `public.catalog_bag_images_v1` và RPC `public.admin_bag_image_v1`. Chuẩn bị bucket private `rescue-bag-images` và runtime secret `BFF_BAG_IMAGE_SUPABASE_SECRET_KEY` đúng project. Duy trì `BFF_BAG_IMAGES_ENABLED=false` cho đến khi release Staging và cấu hình được duyệt.
-3. Khi có bản tích hợp frontend và phê duyệt bật media, bật duy nhất `BFF_BAG_IMAGES_ENABLED` trong phạm vi B01, giữ cờ Reservation/email hiện hữu. Xác minh trên một túi nháp tổng hợp, sau đó kiểm tra URL còn hoạt động sau xuất bản, đổi phiên bản khi thay, ảnh cũ bị 404 và luồng catalog tiếp tục khi Reservation OFF. Kiểm tra trực tiếp Storage không cho khách đọc/list/ghi và đo CPU upload trên gói Worker hiện hữu với ảnh gần giới hạn.
-4. Khi xảy ra hồi quy, tắt cờ media trước để catalog quay về fallback. Nếu cần lùi schema, lưu ánh xạ `id, image_path` ở vị trí bảo vệ rồi chạy `supabase/staging/b01-media/review/rollback.sql` với phê duyệt riêng. SQL bỏ view, RPC và cột `image_path`, giữ object riêng tư và lịch sử đặt hàng. Hạ phiên bản Worker qua quy trình release hiện có nếu cần. Việc phục hồi liên kết sau khi bỏ cột cần ánh xạ đã lưu.
+3. Khi có phê duyệt riêng, đặt biến repository `BFF_BAG_IMAGES_ENABLED=true` trong GitHub và dùng quy trình controlled Staging deploy với `allow_protected_deploy=true`. Thiếu biến thì mặc định OFF. CI ghi giá trị vào cấu hình lúc build và xác nhận khớp artifact đã kiểm tra checksum trước khi tải Worker. Reservation và email giữ cấu hình hiện có. Xác minh trên một túi nháp tổng hợp, sau đó kiểm tra URL còn hoạt động sau xuất bản, đổi phiên bản khi thay, ảnh cũ bị 404 và luồng catalog tiếp tục khi Reservation OFF. Kiểm tra trực tiếp Storage không cho khách đọc/list/ghi và đo CPU upload trên gói Worker hiện hữu với ảnh gần giới hạn.
+4. Khi xảy ra hồi quy, đặt giá trị mong muốn về `false` và sử dụng quy trình phát hành đã duyệt hoặc quay lui về Worker version có media OFF. Cập nhật biến GitHub chỉ áp dụng cho lần deploy kế tiếp. Nếu cần lùi schema, lưu ánh xạ `id, image_path` ở vị trí bảo vệ rồi chạy `supabase/staging/b01-media/review/rollback.sql` với phê duyệt riêng. SQL bỏ view, RPC và cột `image_path`, giữ object riêng tư và lịch sử đặt hàng. Hạ phiên bản Worker qua quy trình release hiện có nếu cần. Việc phục hồi liên kết sau khi bỏ cột cần ánh xạ đã lưu.
 
 SQL fixture `supabase/staging/b01-media/local/native.sql` chỉ dùng trên một PostgreSQL mới, cục bộ và dùng một lần. Kiểm tra local với runtime và fixture cô lập không xác minh quyền hosted, khả năng dùng secret với Storage gateway hay giới hạn CPU thực tế. Không tự ý tạo file migration trong `supabase/migrations/` (tuân thủ nguyên tắc kết nối Lovable). CSDL chỉ lưu `rescue_bags.image_path`, metadata Admin trả về `{ id, imageVersion, image_url }`.
 

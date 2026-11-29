@@ -39,9 +39,37 @@ import {
 } from "@/lib/marketplace/bag-image-prep";
 import { clearPublicCatalogCache } from "@/lib/marketplace/public-catalog-cache";
 
+function useLatestImagePreparation() {
+  const generation = useRef(0);
+  const [isProcessing, setIsProcessing] = useState(false);
+  useEffect(() => () => { generation.current += 1; }, []);
+
+  function cancelPreparation() {
+    generation.current += 1;
+    setIsProcessing(false);
+  }
+
+  async function prepare(
+    file: File,
+    apply: (result: Awaited<ReturnType<typeof prepareSmartphoneImage>>) => void,
+  ) {
+    const selected = ++generation.current;
+    setIsProcessing(true);
+    try {
+      const result = await prepareSmartphoneImage(file);
+      if (selected === generation.current) apply(result);
+      else if (result.ok) revokeImagePreviewUrl(result.previewUrl);
+    } finally {
+      if (selected === generation.current) setIsProcessing(false);
+    }
+  }
+  return { prepare, cancelPreparation, isProcessing };
+}
+
 export interface BagImagePickerProps {
   preparedImage: PreparedImageResult | null;
   onImagePrepared: (result: PreparedImageResult | null) => void;
+  onProcessingChange?: (processing: boolean) => void;
   disabled?: boolean;
 }
 
@@ -52,30 +80,26 @@ export interface BagImagePickerProps {
 export function BagImagePicker({
   preparedImage,
   onImagePrepared,
+  onProcessingChange,
   disabled = false,
 }: BagImagePickerProps) {
   const [isDragging, setIsDragging] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const { prepare, cancelPreparation, isProcessing } = useLatestImagePreparation();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFile = async (file: File) => {
+  useEffect(() => {
+    onProcessingChange?.(isProcessing);
+  }, [isProcessing, onProcessingChange]);
+  useEffect(() => () => onProcessingChange?.(false), [onProcessingChange]);
+
+  const handleFile = (file: File) => {
+    if (disabled) return;
     setErrorMessage(null);
-    setIsProcessing(true);
-    try {
-      const result = await prepareSmartphoneImage(file);
-      if (result.ok) {
-        // Clean up previous preview URL if any
-        if (preparedImage?.previewUrl) {
-          revokeImagePreviewUrl(preparedImage.previewUrl);
-        }
-        onImagePrepared(result);
-      } else {
-        setErrorMessage(result.message);
-      }
-    } finally {
-      setIsProcessing(false);
-    }
+    void prepare(file, (result) => {
+      if (result.ok) onImagePrepared(result);
+      else setErrorMessage(result.message);
+    });
   };
 
   const onInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -109,9 +133,7 @@ export function BagImagePicker({
   };
 
   const handleCancelSelection = () => {
-    if (preparedImage?.previewUrl) {
-      revokeImagePreviewUrl(preparedImage.previewUrl);
-    }
+    cancelPreparation();
     onImagePrepared(null);
     setErrorMessage(null);
   };
@@ -123,7 +145,7 @@ export function BagImagePicker({
           <Camera size={14} className="text-[#E55A2B]" aria-hidden="true" />
           <span>Ảnh chụp món ăn (tùy chọn)</span>
         </span>
-        {preparedImage && (
+        {(preparedImage || isProcessing) && (
           <button
             type="button"
             onClick={handleCancelSelection}
@@ -217,8 +239,7 @@ export interface BagImageRowManagerProps {
   bagId: string;
   bagTitle: string;
   isDraft?: boolean | undefined;
-  initialImageUrl?: string | null | undefined;
-  onImageChanged?: ((newImageUrl: string) => void) | undefined;
+  onImageChanged?: (() => void) | undefined;
 }
 
 /**
@@ -230,12 +251,11 @@ export function BagImageRowManager({
   bagId,
   bagTitle,
   isDraft = false,
-  initialImageUrl,
   onImageChanged,
 }: BagImageRowManagerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [currentMetadata, setCurrentMetadata] = useState<AdminBagImageMetadata | null>(null);
-  const [currentDisplayUrl, setCurrentDisplayUrl] = useState<string | null>(initialImageUrl ?? null);
+  const [currentDisplayUrl, setCurrentDisplayUrl] = useState<string | null>(null);
   const [imageLoadError, setImageLoadError] = useState(false);
   const [isLoadingMeta, setIsLoadingMeta] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -243,11 +263,13 @@ export function BagImageRowManager({
   const [conflictOccurred, setConflictOccurred] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setCurrentDisplayUrl(initialImageUrl ?? null);
-    setImageLoadError(false);
-  }, [initialImageUrl]);
+  const { prepare, cancelPreparation, isProcessing } = useLatestImagePreparation();
+  const metadataRequest = useRef<AbortController | null>(null);
+  const uploadRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    metadataRequest.current?.abort();
+    uploadRequest.current?.abort();
+  }, []);
 
   // Clean up object URL when component unmounts
   useEffect(() => {
@@ -259,107 +281,101 @@ export function BagImageRowManager({
   }, [preparedReplacement]);
 
   const loadMetadata = async () => {
+    metadataRequest.current?.abort();
+    const controller = new AbortController();
+    metadataRequest.current = controller;
     setIsLoadingMeta(true);
     setStatusMessage(null);
     try {
-      const res = await getAdminBagImage(bagId);
+      const res = await getAdminBagImage(bagId, controller.signal);
+      if (controller.signal.aborted) return null;
       if (res.ok) {
         setCurrentMetadata(res.data);
-        if (res.data.image_url) {
-          setCurrentDisplayUrl(res.data.image_url);
-          setImageLoadError(false);
-        }
-      } else {
-        setStatusMessage({ text: res.message, isError: true });
+        setCurrentDisplayUrl(res.data.preview_url ?? null);
+        setImageLoadError(false);
+        return res.data;
       }
+      setCurrentMetadata(null);
+      setStatusMessage({ text: res.message, isError: true });
+      return null;
     } finally {
-      setIsLoadingMeta(false);
+      if (!controller.signal.aborted) setIsLoadingMeta(false);
     }
   };
 
   const handleToggleOpen = () => {
     const nextState = !isOpen;
     setIsOpen(nextState);
-    if (nextState && !currentMetadata) {
+    if (nextState) {
+      setConflictOccurred(false);
       void loadMetadata();
+    } else {
+      handleCancelReplacement();
     }
   };
 
-  const handleFileChosen = async (file: File) => {
+  const handleFileChosen = (file: File) => {
+    if (uploadRequest.current) return;
     setStatusMessage(null);
     setConflictOccurred(false);
-    const result = await prepareSmartphoneImage(file);
-    if (result.ok) {
-      if (preparedReplacement?.previewUrl) {
-        revokeImagePreviewUrl(preparedReplacement.previewUrl);
-      }
-      setPreparedReplacement(result);
-    } else {
-      setStatusMessage({ text: result.message, isError: true });
-    }
+    setPreparedReplacement(null);
+    void prepare(file, (result) => {
+      if (result.ok) setPreparedReplacement(result);
+      else setStatusMessage({ text: result.message, isError: true });
+    });
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   };
 
   const handleCancelReplacement = () => {
-    if (preparedReplacement?.previewUrl) {
-      revokeImagePreviewUrl(preparedReplacement.previewUrl);
-    }
+    cancelPreparation();
     setPreparedReplacement(null);
     setStatusMessage(null);
     setConflictOccurred(false);
   };
 
   const handleExecuteUpload = async () => {
-    if (!preparedReplacement) return;
+    if (!preparedReplacement || isProcessing || uploadRequest.current) return;
+    const controller = new AbortController();
+    uploadRequest.current = controller;
     setIsUploading(true);
     setStatusMessage(null);
     setConflictOccurred(false);
 
-    // Get latest expected version from currentMetadata, or fetch if not present
-    let expectedVersion = currentMetadata?.imageVersion ?? null;
-    if (!currentMetadata) {
-      const metaRes = await getAdminBagImage(bagId);
-      if (metaRes.ok) {
-        expectedVersion = metaRes.data.imageVersion;
-        setCurrentMetadata(metaRes.data);
-      }
-    }
-
     try {
+      const metadata = currentMetadata ?? await loadMetadata();
+      if (!metadata || controller.signal.aborted) return;
       const uploadRes = await uploadAdminBagImage(
         bagId,
         preparedReplacement.blob,
-        expectedVersion,
+        metadata.imageVersion,
+        controller.signal,
       );
+      if (controller.signal.aborted) return;
 
       if (uploadRes.ok) {
         clearPublicCatalogCache();
         setCurrentMetadata(uploadRes.data);
-        setCurrentDisplayUrl(uploadRes.data.image_url);
+        setCurrentDisplayUrl(uploadRes.data.preview_url ?? null);
         setImageLoadError(false);
-        if (uploadRes.data.image_url) {
-          onImageChanged?.(uploadRes.data.image_url);
-        }
-        if (preparedReplacement.previewUrl) {
-          revokeImagePreviewUrl(preparedReplacement.previewUrl);
-        }
+        onImageChanged?.();
         setPreparedReplacement(null);
         setStatusMessage({
-          text: "Đã cập nhật ảnh món ăn thành công vào danh mục công khai.",
+          text: "Đã lưu ảnh món ăn cho túi.",
           isError: false,
         });
       } else {
         if (uploadRes.conflict) {
+          const latest = await loadMetadata();
+          if (controller.signal.aborted || !latest) return;
           setConflictOccurred(true);
-          // Reload current metadata so the admin can see what changed
-          await loadMetadata();
         }
         setStatusMessage({ text: uploadRes.message, isError: true });
       }
     } finally {
-      setIsUploading(false);
+      uploadRequest.current = null;
+      if (!controller.signal.aborted) setIsUploading(false);
     }
   };
 
@@ -369,6 +385,7 @@ export function BagImageRowManager({
         <button
           type="button"
           onClick={handleToggleOpen}
+          disabled={isUploading}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-[#C3441B] transition-colors cursor-pointer"
         >
           <ImageIcon size={14} className="text-[#E55A2B]" />
@@ -459,7 +476,7 @@ export function BagImageRowManager({
                       className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:border-[#FF884D] hover:text-[#C3441B] transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <Upload size={12} />
-                      <span>{currentDisplayUrl ? "Thay ảnh khác" : "Tải ảnh lên"}</span>
+                      <span>{isProcessing ? "Đang xử lý ảnh..." : currentDisplayUrl ? "Thay ảnh khác" : "Tải ảnh lên"}</span>
                     </button>
                   </div>
                 </div>

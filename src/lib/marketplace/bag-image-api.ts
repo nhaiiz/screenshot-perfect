@@ -18,6 +18,7 @@ export interface AdminBagImageMetadata {
   id: string;
   imageVersion: string | null;
   image_url: string | null;
+  preview_url: string | null;
 }
 
 export type AdminBagImageApiResult<T> =
@@ -67,73 +68,33 @@ export function mapBagImageError(code: string | undefined, status: number): stri
   }
 }
 
-/**
- * Checks whether the backend media feature (BFF_BAG_IMAGES_ENABLED) is enabled.
- * Uses a cached probe or direct probe against a known probe ID.
- * Returns true if the media subsystem is active, false if 404/disabled.
- */
-let cachedMediaEnabled: boolean | null = null;
-let mediaProbePromise: Promise<boolean> | null = null;
-
-export async function checkMediaEnabled(forceRefresh = false): Promise<boolean> {
-  if (!forceRefresh && cachedMediaEnabled !== null) {
-    return cachedMediaEnabled;
-  }
-  if (!forceRefresh && mediaProbePromise) {
-    return mediaProbePromise;
-  }
-
-  mediaProbePromise = (async () => {
-    try {
-      // Direct authenticated admin probe using nil UUID
-      const res = await fetch("/api/v2/admin/bags/00000000-0000-0000-0000-000000000000/image", {
-        method: "GET",
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      });
-      // In handler.ts lines 377 & 401:
-      // If BFF_BAG_IMAGES_ENABLED is false, handler throws 404 BEFORE calling adminBagImage.
-      // If BFF_BAG_IMAGES_ENABLED is true, it calls adminBagImage -> lookupOrAttach -> returns 404 (for unknown bag)
-      // or 502/503 (if secret key missing), or 200.
-      // Crucially, if res.status === 404, we can inspect the response body:
-      // When disabled, handler.ts line 401 throws ApiError(404, "NOT_FOUND").
-      // But wait! Even when enabled, if the bag doesn't exist, adminBagImage throws ApiError(404, "NOT_FOUND").
-      // To definitively distinguish whether media is enabled without guessing:
-      // If we call PUT with empty body and no If-Match, handler checks method first: Allow: GET, PUT.
-      // Notice: If bagImagesEnabled is false, line 401 throws 404 "NOT_FOUND" regardless of If-Match!
-      // If bagImagesEnabled is true, line 152 checks If-Match: if missing, it throws 400 "BAD_REQUEST"!
-      // Let's verify:
-      // When bagImagesEnabled === true:
-      // PUT /api/v2/admin/bags/00000000-0000-0000-0000-000000000000/image without If-Match returns HTTP 400 BAD_REQUEST.
-      // When bagImagesEnabled === false:
-      // PUT /api/v2/admin/bags/00000000-0000-0000-0000-000000000000/image returns HTTP 404 NOT_FOUND!
-      const probeRes = await fetch(
-        "/api/v2/admin/bags/00000000-0000-0000-0000-000000000000/image",
-        {
-          method: "PUT",
-          credentials: "same-origin",
-          cache: "no-store",
-          headers: { Accept: "application/json" },
-        },
-      );
-      // If media is disabled, handler line 401: if (!bagImagesEnabled) throw new ApiError(404, "NOT_FOUND") -> HTTP 404
-      // If media is enabled, handler reaches adminBagImage -> line 152: no If-Match header -> throw new ApiError(400, "BAD_REQUEST") -> HTTP 400
-      cachedMediaEnabled = probeRes.status !== 404;
-      return cachedMediaEnabled;
-    } catch {
-      return false;
-    } finally {
-      mediaProbePromise = null;
+/** Reads the authorized Admin feature status without touching an image. */
+export async function checkMediaEnabled(
+  signal?: AbortSignal,
+): Promise<AdminBagImageApiResult<{ enabled: boolean }>> {
+  try {
+    const response = await fetch("/api/v2/admin/bags/image-capabilities", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+      ...(signal ? { signal } : {}),
+    });
+    if (!response.ok) {
+      return { ok: false, status: response.status, message: mapBagImageError(undefined, response.status) };
     }
-  })();
-
-  return mediaProbePromise;
-}
-
-export function resetMediaEnabledCache(): void {
-  cachedMediaEnabled = null;
-  mediaProbePromise = null;
+    const payload = await response.json();
+    if (typeof payload?.enabled !== "boolean") {
+      return { ok: false, status: 502, message: "Không đọc được trạng thái quản lý ảnh." };
+    }
+    return { ok: true, data: { enabled: payload.enabled } };
+  } catch {
+    return {
+      ok: false, status: 0,
+      code: signal?.aborted ? "ABORTED" : "NETWORK_ERROR",
+      message: "Không thể kiểm tra trạng thái quản lý ảnh.",
+    };
+  }
 }
 
 /**
