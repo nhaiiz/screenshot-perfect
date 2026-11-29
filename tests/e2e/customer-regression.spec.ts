@@ -70,12 +70,11 @@ test.describe("VNVH Customer Browser Regression (Isolated Fixtures)", () => {
     const header = page.locator("header.marketplace-header");
     await expect(header).toBeVisible();
 
-    await page.evaluate(() => window.scrollTo(0, 800));
-    await page.waitForTimeout(150);
-
-    const mobileHeaderBox = await header.boundingBox();
-    expect(mobileHeaderBox).not.toBeNull();
-    expect(Math.abs(mobileHeaderBox!.y)).toBeLessThanOrEqual(2);
+    // Keep the sticky position check independent of the page's smooth scroll animation.
+    await page.evaluate(() => window.scrollTo({ top: 800, behavior: "instant" }));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect.poll(async () => Math.abs((await header.boundingBox())?.y ?? Infinity))
+      .toBeLessThanOrEqual(2);
 
     const overflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,

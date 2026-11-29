@@ -19,6 +19,7 @@ import type { DailyRescueBagItem } from "@/lib/marketplace/contracts";
 import { trackEvent } from "@/lib/marketplace/events";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
+import { getCategoryFallbackImage, markImageUrlFailed } from "@/lib/marketplace/bag-image-resolver";
 import {
   availabilityMessage,
   detailActionLabel,
@@ -433,6 +434,12 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                     alt="Phần ăn đang tải"
                     fetchPriority="high"
                     className="h-full w-full rounded-[20px] object-cover"
+                    onError={(e) => {
+                      markImageUrlFailed(activeBridgeImage);
+                      if (displayDetails) {
+                        e.currentTarget.src = getCategoryFallbackImage(displayDetails.category);
+                      }
+                    }}
                   />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center rounded-[20px] text-[#54625E]">
@@ -685,6 +692,10 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                 alt={bag.title}
                 fetchPriority="high"
                 decoding="sync"
+                onError={(e) => {
+                  markImageUrlFailed(bag.imageUrl);
+                  e.currentTarget.src = getCategoryFallbackImage(bag.category);
+                }}
                 className={`h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02] ${
                   isAuthoritativeResolved && !isAuthoritativeError && !canReserve
                     ? "saturate-[0.75]"

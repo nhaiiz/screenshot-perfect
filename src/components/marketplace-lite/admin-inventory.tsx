@@ -30,6 +30,9 @@ import {
   type AdminPrivateStore,
   type PartnerPublicationState,
 } from "@/lib/marketplace/admin-api";
+import { BagImagePicker, BagImageRowManager } from "./bag-image-manager";
+import { revokeImagePreviewUrl, type PreparedImageResult } from "@/lib/marketplace/bag-image-prep";
+import { checkMediaEnabled, uploadAdminBagImage } from "@/lib/marketplace/bag-image-api";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import { formatVietnamDate, vietnamDateTime } from "@/lib/marketplace/checkout";
 import { clearPublicCatalogCache } from "@/lib/marketplace/public-catalog-cache";
@@ -302,10 +305,42 @@ export function AdminInventory({
   const [closeConfirmBagId, setCloseConfirmBagId] = useState<string | null>(null);
   const [publishDraft, setPublishDraft] = useState<PublishScheduleDraftState | null>(null);
   const [editStoreId, setEditStoreId] = useState<string>();
+  const [mediaEnabled, setMediaEnabled] = useState(false);
+  const [mediaStatusError, setMediaStatusError] = useState("");
+  const [isPreparingDraftImage, setIsPreparingDraftImage] = useState(false);
+  const [draftImage, setDraftImage] = useState<PreparedImageResult | null>(null);
+  const [pendingImageUpload, setPendingImageUpload] = useState<{
+    bagId: string;
+    imageBlob: Blob;
+    bagTitle: string;
+    conflict: boolean;
+  } | null>(null);
+  const [unconfirmedPublishBag, setUnconfirmedPublishBag] = useState<Bag | null>(null);
   const [reload, setReload] = useState(0);
   const draftId = useRef<string | undefined>(undefined);
+  const formElementRef = useRef<HTMLFormElement | null>(null);
   const locked = useRef(false);
   const refresh = () => setReload((value) => value + 1);
+
+  // Clean up object URLs on unmount
+  useEffect(() => {
+    return () => {
+      if (draftImage?.previewUrl) {
+        revokeImagePreviewUrl(draftImage.previewUrl);
+      }
+    };
+  }, [draftImage]);
+
+  // Check authoritative backend media feature capability
+  useEffect(() => {
+    const controller = new AbortController();
+    void checkMediaEnabled(controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setMediaEnabled(result.ok && result.data.enabled);
+      setMediaStatusError(result.ok ? "" : result.message);
+    });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -540,28 +575,64 @@ export function AdminInventory({
     });
   }
 
+  function clearDraftForm() {
+    draftId.current = undefined;
+    setDraftImage(null);
+    setPendingImageUpload(null);
+    formElementRef.current?.reset();
+  }
+
   function createDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pendingImageUpload || isPreparingDraftImage) return;
     const formEl = event.currentTarget;
     const data = new FormData(formEl);
+    const title = String(data.get("title")).trim();
     void operation(async () => {
       draftId.current ??= crypto.randomUUID();
+      const currentDraftId = draftId.current;
       const result = await createAdminBag({
-        id: draftId.current,
+        id: currentDraftId,
         storeId: String(data.get("store")),
-        title: String(data.get("title")).trim(),
+        title,
         minimumValueVnd: Number(data.get("value")),
         unitPriceVnd: Number(data.get("price")),
         stock: Number(data.get("stock")),
         pickupDate: String(data.get("date")),
       });
       if (result.ok) {
-        draftId.current = undefined;
-        formEl.reset();
-        setIsErrorMessage(false);
-        setMessage("Đã tạo túi nháp trong danh mục quản trị.");
-        refresh();
-        onCatalogUpdated?.();
+        if (draftImage) {
+          const uploadRes = await uploadAdminBagImage(currentDraftId, draftImage.blob, null);
+          if (uploadRes.ok) {
+            clearPublicCatalogCache();
+            clearDraftForm();
+            setIsErrorMessage(false);
+            setMessage("Đã tạo túi nháp và tải ảnh thành công.");
+            refresh();
+            onCatalogUpdated?.();
+          } else {
+            // Keep draftId.current pinned to currentDraftId so retry uploads to the same draft!
+            draftId.current = currentDraftId;
+            setPendingImageUpload({
+              bagId: currentDraftId,
+              imageBlob: draftImage.blob,
+              bagTitle: title,
+              conflict: Boolean(uploadRes.conflict),
+            });
+            setIsErrorMessage(true);
+            setMessage(
+              `Túi nháp đã được lưu trong danh mục, nhưng tải ảnh thất bại: ${uploadRes.message}. Bạn có thể thử tải lại ảnh bên dưới.`,
+            );
+            refresh();
+            onCatalogUpdated?.();
+          }
+        } else {
+          clearDraftForm();
+          setIsErrorMessage(false);
+          setMessage("Đã tạo túi nháp trong danh mục quản trị.");
+          refresh();
+          onCatalogUpdated?.();
+        }
       } else {
         setIsErrorMessage(true);
         setMessage(result.message);
@@ -569,13 +640,51 @@ export function AdminInventory({
     });
   }
 
+  function retryPendingImageUpload() {
+    if (!pendingImageUpload || pendingImageUpload.conflict) return;
+    void operation(async () => {
+      const uploadRes = await uploadAdminBagImage(
+        pendingImageUpload.bagId,
+        pendingImageUpload.imageBlob,
+        null,
+      );
+      if (uploadRes.ok) {
+        clearPublicCatalogCache();
+        clearDraftForm();
+        setIsErrorMessage(false);
+        setMessage("Đã tải ảnh cho túi nháp thành công.");
+        refresh();
+        onCatalogUpdated?.();
+      } else {
+        setIsErrorMessage(true);
+        if (uploadRes.conflict) setPendingImageUpload({ ...pendingImageUpload, conflict: true });
+        setMessage(`Thử lại tải ảnh thất bại: ${uploadRes.message}`);
+      }
+    });
+  }
+
+  function cancelPendingImageUpload() {
+    if (locked.current) return;
+    clearDraftForm();
+    setMessage("Đã dừng thử lại tải ảnh. Túi nháp và ảnh đã lưu vẫn được giữ.");
+    setIsErrorMessage(false);
+  }
+
   function openPublishScheduleForm(bag: Bag) {
     setStockDraft(null);
     setCloseConfirmBagId(null);
     if (publishDraft?.bagId === bag.id) {
       setPublishDraft(null);
+      setUnconfirmedPublishBag(null);
       return;
     }
+
+    // If an image upload previously failed for this draft, require explicit decision to continue without image
+    if (pendingImageUpload && pendingImageUpload.bagId === bag.id && !unconfirmedPublishBag) {
+      setUnconfirmedPublishBag(bag);
+      return;
+    }
+
     const defaults = buildDefaultBagSchedule(bag.active_date);
     setPublishDraft({
       bagId: bag.id,
@@ -1056,6 +1165,7 @@ export function AdminInventory({
               </span>
             </summary>
             <form
+              ref={formElementRef}
               className="mt-4 grid gap-3 border-t border-stone-100 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-3"
               onSubmit={createDraft}
             >
@@ -1118,8 +1228,56 @@ export function AdminInventory({
                 <span>Ngày nhận</span>
                 <input required name="date" type="date" className={inputClass} />
               </label>
+              {mediaStatusError && (
+                <p role="status" className="sm:col-span-2 lg:col-span-3 text-xs text-stone-600">
+                  {mediaStatusError}
+                </p>
+              )}
+              {mediaEnabled && (
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <BagImagePicker
+                    preparedImage={draftImage}
+                    onImagePrepared={setDraftImage}
+                    onProcessingChange={setIsPreparingDraftImage}
+                    disabled={busy || Boolean(pendingImageUpload)}
+                  />
+                </div>
+              )}
+
+              {mediaEnabled && pendingImageUpload && (
+                <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-amber-900">
+                      Túi &quot;{pendingImageUpload.bagTitle}&quot; chưa hoàn tất tải ảnh
+                    </div>
+                    <div className="text-[11px] text-amber-800">
+                      {pendingImageUpload.conflict
+                        ? "Ảnh của túi đã thay đổi. Mở Quản lý ảnh món để xem ảnh hiện tại và quyết định thay ảnh."
+                        : "Túi nháp đã được lưu. Bạn có thể thử lại ảnh vào đúng túi này."}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={retryPendingImageUpload}
+                      disabled={busy || pendingImageUpload.conflict}
+                      className="cursor-pointer rounded-lg bg-[#E55A2B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#C3441B] transition-colors"
+                    >
+                      Thử lại tải ảnh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelPendingImageUpload}
+                      disabled={busy}
+                      className="cursor-pointer rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 transition-colors"
+                    >
+                      Hủy bỏ tải ảnh
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="sm:col-span-2 lg:col-span-3">
-                <button type="submit" className={primaryBtnClass} disabled={busy}>
+                <button type="submit" className={primaryBtnClass} disabled={busy || isPreparingDraftImage || Boolean(pendingImageUpload)}>
                   Lưu túi nháp
                 </button>
               </div>
@@ -1431,6 +1589,46 @@ export function AdminInventory({
                       </div>
                     )}
 
+                    {/* Warning confirmation if publishing a bag whose image upload failed */}
+                    {unconfirmedPublishBag?.id === bag.id && (
+                      <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-2.5">
+                        <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                          <AlertCircle size={15} className="text-amber-700" />
+                          <span>Lượt tải ảnh gần nhất cho túi này chưa hoàn tất</span>
+                        </div>
+                        <p className="text-amber-800 leading-relaxed">
+                          Lượt tải ảnh của túi &quot;{bag.title}&quot; chưa được xác nhận. Khi công bố lịch nhận, túi dùng ảnh đã lưu nếu có.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (locked.current) return;
+                              clearDraftForm();
+                              setUnconfirmedPublishBag(null);
+                              const defaults = buildDefaultBagSchedule(bag.active_date);
+                              setPublishDraft({
+                                bagId: bag.id,
+                                start: defaults.start,
+                                end: defaults.end,
+                                fieldErrors: {},
+                              });
+                            }}
+                            className="cursor-pointer rounded-lg bg-[#E55A2B] px-3 py-1.5 font-semibold text-white hover:bg-[#C3441B] transition-colors"
+                          >
+                            Tiếp tục với ảnh hiện có
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setUnconfirmedPublishBag(null)}
+                            className="cursor-pointer rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-medium text-amber-900 hover:bg-amber-100 transition-colors"
+                          >
+                            Quay lại để thử tải lại ảnh
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Inline Schedule Publish Form */}
                     {publishDraft?.bagId === bag.id && (
                       <form
@@ -1520,6 +1718,20 @@ export function AdminInventory({
                           </p>
                         )}
                       </form>
+                    )}
+
+                    {/* Bag Image Management Panel (only when media is enabled) */}
+                    {mediaEnabled && (
+                      <BagImageRowManager
+                        bagId={bag.id}
+                        bagTitle={bag.title}
+                        isDraft={!bag.availability || bag.availability === "not_scheduled"}
+                        onImageChanged={() => {
+                          if (pendingImageUpload?.bagId === bag.id) clearDraftForm();
+                          refresh();
+                          onCatalogUpdated?.();
+                        }}
+                      />
                     )}
                   </article>
                 );

@@ -3,6 +3,11 @@ import bakery from "@/assets/bakery.jpg";
 import cafe from "@/assets/cafe.jpg";
 import dinner from "@/assets/dinner.jpg";
 import vegetarian from "@/assets/vegetarian.jpg";
+import {
+  isValidCatalogImageUrl,
+  resolveBagImageUrl,
+  getCategoryFallbackImage,
+} from "./bag-image-resolver";
 import type { Category, Listing } from "./catalog";
 import { resolveEffectiveAvailability, type EffectiveAvailabilityState } from "./pickup-window";
 
@@ -22,6 +27,7 @@ const bagSchema = z.object({
   reservationClosesAt: stamp,
   pickupStartsAt: stamp,
   pickupEndsAt: stamp,
+  image_url: z.string().nullable().optional(),
 });
 export const browseBagSchema = bagSchema.extend({
   availability: bagSchema.shape.availability.default("not_scheduled"),
@@ -155,7 +161,7 @@ export function buildCheckoutBagRecord(bag: BrowseBagRecord, store: StoreRecord)
       bag.pickupStartsAt && bag.pickupEndsAt
         ? `${vietnamDateTime.format(new Date(bag.pickupStartsAt))} – ${vietnamDateTime.format(new Date(bag.pickupEndsAt))}`
         : "Chưa có lịch nhận",
-    imageUrl: imageFor(resolvedCategory),
+    imageUrl: resolveBagImageUrl(bag.image_url, resolvedCategory, bag.id),
   };
 }
 
@@ -396,7 +402,7 @@ export async function loadPublicCatalogSnapshot(
           bag.pickupStartsAt && bag.pickupEndsAt
             ? `${vietnamDateTime.format(new Date(bag.pickupStartsAt))} – ${vietnamDateTime.format(new Date(bag.pickupEndsAt))}`
             : "Chưa có lịch nhận",
-        image: imageFor(resolvedCategory),
+        image: resolveBagImageUrl(bag.image_url, resolvedCategory, bag.id),
         description: editorialDescriptionForCategory(resolvedCategory),
         schedule: {
           availability: bag.availability,

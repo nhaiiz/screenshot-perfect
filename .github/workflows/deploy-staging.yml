@@ -40,6 +40,7 @@ jobs:
       actions: read
     outputs:
       commit_sha: ${{ steps.validate_sha.outputs.commit_sha }}
+      bag_images_enabled: ${{ steps.validate_sha.outputs.bag_images_enabled }}
       track: ${{ steps.classify.outputs.track }}
       rollback_version_id: ${{ steps.validate_rollback.outputs.rollback_version_id }}
       bundle_archive: ${{ steps.package_bundle.outputs.bundle_archive }}
@@ -52,6 +53,7 @@ jobs:
           INPUT_COMMIT_SHA: ${{ inputs.commit_sha }}
           INPUT_CONFIRM_TARGET: ${{ inputs.confirm_target }}
           INPUT_BASELINE_SHA: ${{ inputs.baseline_sha }}
+          INPUT_BAG_IMAGES_ENABLED: ${{ vars.BFF_BAG_IMAGES_ENABLED || 'false' }}
           INPUT_ROLLBACK_VERSION_ID: ${{ inputs.rollback_version_id }}
         run: |
           if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
@@ -74,6 +76,11 @@ jobs:
             echo "::error::Rollback aborted. rollback_version_id must be a valid UUID."
             exit 1
           fi
+          if [ "$INPUT_BAG_IMAGES_ENABLED" != "true" ] && [ "$INPUT_BAG_IMAGES_ENABLED" != "false" ]; then
+            echo "::error::BFF_BAG_IMAGES_ENABLED must be true or false."
+            exit 1
+          fi
+          echo "bag_images_enabled=$INPUT_BAG_IMAGES_ENABLED" >> "$GITHUB_OUTPUT"
           echo "commit_sha=$INPUT_COMMIT_SHA" >> "$GITHUB_OUTPUT"
           echo "baseline_sha=$INPUT_BASELINE_SHA" >> "$GITHUB_OUTPUT"
 
@@ -179,6 +186,7 @@ jobs:
           TARGET_SHA: ${{ steps.validate_sha.outputs.commit_sha }}
           EXPLICIT_BASELINE: ${{ steps.validate_sha.outputs.baseline_sha }}
           ALLOW_PROTECTED: ${{ inputs.allow_protected_deploy }}
+          BAG_IMAGES_ENABLED: ${{ steps.validate_sha.outputs.bag_images_enabled }}
           ROLLBACK_ID: ${{ steps.validate_rollback.outputs.rollback_version_id }}
         run: |
           BASE_SHA=""
@@ -202,8 +210,8 @@ jobs:
             TRACK=$(grep '^track=' "$GITHUB_OUTPUT" | tail -n1 | cut -d= -f2)
           fi
 
-          if [ -z "$ROLLBACK_ID" ] && [ "$TRACK" = "protected" ] && [ "$ALLOW_PROTECTED" != "true" ]; then
-            echo "::error::Protected Track (or unresolved baseline) requires allow_protected_deploy=true after manual security/DB review. Database migrations are never auto-deployed."
+          if [ -z "$ROLLBACK_ID" ] && [ "$ALLOW_PROTECTED" != "true" ] && { [ "$TRACK" = "protected" ] || [ "$BAG_IMAGES_ENABLED" = "true" ]; }; then
+            echo "::error::Protected Track, an unresolved baseline, or image activation requires allow_protected_deploy=true after manual security/DB review. Database migrations are never auto-deployed."
             exit 1
           fi
 
@@ -231,6 +239,7 @@ jobs:
         if: ${{ steps.validate_rollback.outputs.rollback_version_id == '' }}
         env:
           NITRO_PRESET: cloudflare_module
+          BFF_BAG_IMAGES_ENABLED: ${{ steps.validate_sha.outputs.bag_images_enabled }}
           VITE_ANALYTICS_ENV: staging
           VITE_POSTHOG_HOST: https://us.i.posthog.com
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
@@ -312,6 +321,7 @@ jobs:
         env:
           ARCHIVE_NAME: ${{ needs.validate-and-build.outputs.bundle_archive }}
           CHECKSUM_NAME: ${{ needs.validate-and-build.outputs.bundle_checksum }}
+          EXPECTED_BAG_IMAGES_ENABLED: ${{ needs.validate-and-build.outputs.bag_images_enabled }}
         run: |
           (cd dist-artifact && sha256sum -c "$CHECKSUM_NAME")
           tar -tzf "dist-artifact/${ARCHIVE_NAME}" > archive-contents.txt
@@ -374,6 +384,8 @@ jobs:
               cfg.vars.BFF_AUTHORIZATION_RPC_ENABLED === "true",
               cfg.vars.BFF_ADMIN_LITE_ENABLED === "true",
               cfg.vars.BFF_PICKUP_ENABLED === "true",
+              ["false", "true"].includes(process.env.EXPECTED_BAG_IMAGES_ENABLED),
+              cfg.vars.BFF_BAG_IMAGES_ENABLED === process.env.EXPECTED_BAG_IMAGES_ENABLED,
               cfg.vars.BFF_RESERVATIONS_ENABLED === "false",
               cfg.vars.BFF_RESERVATION_EMAIL_ENABLED === "false",
               !cfg.triggers,

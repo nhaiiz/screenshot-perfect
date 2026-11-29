@@ -33,6 +33,7 @@ import dinnerImage from "@/assets/dinner.jpg";
 import heroImage from "@/assets/marketplace-hero.webp";
 import vegetarianImage from "@/assets/vegetarian.jpg";
 
+import { getCategoryFallbackImage, markImageUrlFailed } from "@/lib/marketplace/bag-image-resolver";
 import {
   categories,
   filterCatalog,
@@ -259,6 +260,10 @@ function TableDishPlatter({
               loading={index < 4 ? "eager" : "lazy"}
               decoding={index < 4 ? "sync" : "async"}
               className="dish-platter-img"
+              onError={(e) => {
+                markImageUrlFailed(listing.image);
+                e.currentTarget.src = getCategoryFallbackImage(listing.category);
+              }}
             />
             <div className="dish-platter-lighting" aria-hidden="true" />
 
@@ -430,6 +435,10 @@ function TableIndexRow({
             alt=""
             aria-hidden="true"
             className="index-thumb-img"
+            onError={(e) => {
+              markImageUrlFailed(listing.image);
+              e.currentTarget.src = getCategoryFallbackImage(listing.category);
+            }}
           />
         </div>
 

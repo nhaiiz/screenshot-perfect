@@ -4,6 +4,7 @@ import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import gsap from "gsap";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
+import { getCategoryFallbackImage, markImageUrlFailed } from "@/lib/marketplace/bag-image-resolver";
 import { isPickupWindowActive, getVietnamCurrentMinutes } from "@/lib/marketplace/pickup-window";
 
 interface EditorialStageProps {
@@ -153,6 +154,10 @@ export function EditorialStage({
                 alt={currentDish.title}
                 className="v6-arched-img"
                 loading="eager"
+                onError={(e) => {
+                  markImageUrlFailed(currentDish.image);
+                  e.currentTarget.src = getCategoryFallbackImage(currentDish.category);
+                }}
               />
 
               {/* Quick Tactile Cycle Controls */}

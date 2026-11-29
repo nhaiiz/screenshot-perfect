@@ -15,6 +15,7 @@ import {
 } from "@/lib/marketplace/public-catalog-cache";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
+import { getCategoryFallbackImage, markImageUrlFailed } from "@/lib/marketplace/bag-image-resolver";
 import { DinnerRoulette } from "./dinner-roulette";
 
 const useIsomorphicLayoutEffect =
@@ -212,6 +213,10 @@ export function DinnerGallery({
                   className="cbt-gallery-hero-img"
                   loading="eager"
                   fetchPriority="high"
+                  onError={(e) => {
+                    markImageUrlFailed(activeDish.image);
+                    e.currentTarget.src = getCategoryFallbackImage(activeDish.category);
+                  }}
                 />
 
                 {listings.length > 1 && (
@@ -360,6 +365,10 @@ export function DinnerGallery({
                     aria-hidden="true"
                     className="cbt-thumb-img"
                     loading="lazy"
+                    onError={(e) => {
+                      markImageUrlFailed(item.image);
+                      e.currentTarget.src = getCategoryFallbackImage(item.category);
+                    }}
                   />
                   {isSelected && <span className="cbt-thumb-indicator">Đang xem</span>}
                 </div>
