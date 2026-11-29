@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { adminAnalytics } from "./admin-analytics";
 import { adminLite, matchAdminLite } from "./admin-lite";
 import { createAuthAdapter } from "./auth";
 import { authorize, readEffectiveAccess } from "./authorization";
@@ -133,6 +134,7 @@ export async function handleApiRequest(
 ): Promise<Response> {
   try {
     const url = new URL(request.url);
+    const analyticsRoute = url.pathname === "/api/v2/admin/analytics/overview";
     const adminRoute = matchAdminLite(url.pathname, request.method);
     const reservationDetail = /^\/api\/v2\/me\/reservations\/([^/]+)(\/cancel)?$/.exec(
       url.pathname,
@@ -144,6 +146,7 @@ export async function handleApiRequest(
       url.pathname === "/api/v2/pickup/verify" || url.pathname === "/api/v2/pickup/reports";
     const method =
       endpoints.get(url.pathname) ??
+      (analyticsRoute ? "GET" : undefined) ??
       adminRoute?.method ??
       (pickupPin || reservationDetail?.[2] ? "POST" : reservationDetail ? "GET" : undefined);
     if (!method) throw new ApiError(404, "NOT_FOUND");
@@ -171,7 +174,9 @@ export async function handleApiRequest(
         ),
       );
     }
-    if (url.search && adminRoute?.method !== "GET") throw new ApiError(400, "BAD_REQUEST");
+    if (url.search && !analyticsRoute && adminRoute?.method !== "GET") {
+      throw new ApiError(400, "BAD_REQUEST");
+    }
     const jar = cookies(request);
     const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
     if (request.method !== "GET") verifyMutation(request, config, jar);
@@ -359,7 +364,7 @@ export async function handleApiRequest(
         throw new ApiError(401, "UNAUTHENTICATED");
       return { session, identity };
     };
-    if (adminRoute || pickupPin) {
+    if (analyticsRoute || adminRoute || pickupPin) {
       if (adminRoute && deps.environment["BFF_ADMIN_LITE_ENABLED"] !== "true") {
         throw new ApiError(404, "NOT_FOUND");
       }
@@ -383,6 +388,16 @@ export async function handleApiRequest(
       if (access === "unavailable") throw new ApiError(503, "AUTHORIZATION_UNAVAILABLE");
       if (access === "forbidden") throw new ApiError(403, "FORBIDDEN");
       if (session.expiresAt <= now()) throw new ApiError(401, "UNAUTHENTICATED");
+      if (analyticsRoute) {
+        return await adminAnalytics(
+          url,
+          config,
+          deps.environment["POSTHOG_PERSONAL_API_KEY"],
+          deps.transport,
+          reservationsEnabled,
+          () => now() * 1000,
+        );
+      }
       if (adminRoute) {
         return await adminLite(
           adminRoute,

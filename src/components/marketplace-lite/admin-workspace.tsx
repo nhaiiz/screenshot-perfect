@@ -1,4 +1,5 @@
 import { AdminInventory } from "./admin-inventory";
+import { AdminAnalytics } from "./admin-analytics";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -20,6 +21,7 @@ import {
   Search,
   ShieldAlert,
   Store,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +44,7 @@ import {
   AdminStoreCreateModal,
 } from "./admin-reconciliation";
 
-type AdminTab = "overview" | "stores" | "bags" | "reservations" | "verify_pickup";
+type AdminTab = "overview" | "stores" | "bags" | "reservations" | "verify_pickup" | "analytics";
 
 export function AdminWorkspace() {
   const navigate = useNavigate();
@@ -270,6 +272,7 @@ export function AdminWorkspace() {
     { id: "bags", label: "Túi hôm nay", icon: MapPin },
     { id: "reservations", label: "Đơn giữ túi", icon: Clock },
     { id: "verify_pickup", label: "Xác nhận nhận món", icon: QrCode },
+    { id: "analytics", label: "Phân tích", icon: TrendingUp },
   ];
 
   const pendingReportsBadgeCount = realBoard?.summary.pendingPickupReports ?? 0;
@@ -1194,6 +1197,11 @@ export function AdminWorkspace() {
                 </div>
               </div>
             )}
+
+            {/* ==============================================================
+                TAB 6: ANALYTICS (Track A03-FE — PostHog BFF Overview)
+                ============================================================== */}
+            {activeTab === "analytics" && <AdminAnalytics />}
           </div>
         </main>
       </div>
