@@ -46,6 +46,14 @@ const response = await fetch(`/api/v2/admin/bags/${bagId}/image`, {
 
 Sau lỗi upload, thử lại trong cùng màn hình sẽ dùng túi đã tạo và cùng ảnh đã chọn. Nếu rời trang, mở lại túi từ danh sách Admin để đọc ảnh đã lưu và chọn lại file nếu cần. Hủy lượt thử lại giữ túi và ảnh đã lưu. Khi phiên bản đã đổi, xem ảnh mới rồi xác nhận thay thế riêng.
 
+### Khả năng quản lý ảnh và ảnh xem trước của ADMIN
+
+- `GET /api/v2/admin/bags/image-capabilities` trả `200 { "enabled": true }` khi cả `BFF_ADMIN_LITE_ENABLED` và `BFF_BAG_IMAGES_ENABLED` bằng chuỗi `"true"`. Nếu một cờ tắt hoặc thiếu thì ADMIN vẫn nhận `200 { "enabled": false }`. Endpoint dùng cookie ADMIN cùng origin, kiểm tra `admin.operations` và trả `Cache-Control: no-store`. Đây là trạng thái cờ hiệu lực. Kết nối bucket hoặc RPC được kiểm tra khi thao tác ảnh.
+- `GET` metadata và `PUT` upload trả thêm `preview_url: string | null`. Dùng URL này làm `src` ảnh trong màn hình ADMIN ngay sau upload và sau khi mở lại một nháp đã lưu. `image_url` tiếp tục dùng cho catalog công khai và có thể trả 404 khi túi chưa xuất bản.
+- `GET /api/v2/admin/bags/{bagId}/image/preview?v={imageVersion}` trả `200 image/webp` với `Cache-Control: private, no-store`. Request cần cookie ADMIN cùng origin và quyền `admin.operations`. GET xem trước và GET khả năng quản lý ảnh chỉ đọc nên không yêu cầu CSRF. PUT tiếp tục yêu cầu CSRF và `If-Match`.
+- Preview trả `404` nếu túi hoặc phiên bản không còn phù hợp, túi chưa có ảnh, hay một trong hai cờ tắt. Catalog vẫn từ chối ảnh nháp. Khách và CUSTOMER nhận `401` khi gọi endpoint ADMIN đang khả dụng. Phiên ADMIN thiếu quyền nhận `403`.
+- Antigravity gọi endpoint capabilities khi vào luồng quản lý túi và hiển thị điều khiển ảnh khi `enabled === true`. Phân biệt `enabled: false` với lỗi HTTP hoặc lỗi mạng. Khi preview cũ trả 404 sau thay ảnh, đọc lại metadata để lấy URL phiên bản mới.
+
 ## Lưu trữ và xác thực
 
 Một bucket **private** `rescue-bag-images` ở mỗi Supabase project, giới hạn 5 MiB và MIME lưu trữ `image/webp`. BFF kiểm tra header, đọc stream có giới hạn, đối chiếu chữ ký và cấu trúc container, kiểm tra chiều không quá 4.096 px và tổng không quá 4.000.000 pixel trước giải mã. Chấp nhận ảnh tĩnh JPEG/PNG/WebP, giải mã cục bộ qua Photon WASM, thu nhỏ cạnh lớn nhất tối đa 1.600 px, rồi mã hóa lại WebP. Không sao chép EXIF/GPS từ container nguồn. Hướng EXIF và profile màu nguồn không được giữ nguyên. Việc xử lý không xác định được nội dung cá nhân hiện diện trong pixel; chỉ dùng ảnh món ăn đã được phép công bố.
