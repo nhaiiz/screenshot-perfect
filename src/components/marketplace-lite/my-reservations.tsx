@@ -704,6 +704,9 @@ export function MyReservations() {
                       ? "unavailable"
                       : "active"
                   }
+                  onPreviewIncrement={(nextCount) =>
+                    setStampPreview(String(nextCount) as StampPreviewState)
+                  }
                 />
                 <StampCardPreviewControls value={stampPreview} onChange={setStampPreview} />
               </div>

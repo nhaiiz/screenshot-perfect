@@ -91,8 +91,8 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
       const { unmount } = render(<StampCard count={item.count} mode="active" />);
 
       expect(screen.getByText("THE RESCUE CLUB")).toBeInTheDocument();
-      expect(screen.getByText("Cứu 3 túi, vui thêm 1 bữa.")).toBeInTheDocument();
-      expect(screen.getByText("Một chút ngon lành. Một chút tử tế.")).toBeInTheDocument();
+      expect(screen.getByText(/CỨU 3 TÚI\./)).toBeInTheDocument();
+      expect(screen.getByText(/TẶNG 1 BỮA\./)).toBeInTheDocument();
       expect(screen.getByText("TẶNG 1")).toBeInTheDocument();
       expect(screen.getByText(item.message)).toBeInTheDocument();
       // Progress count appears once (no duplicate progress indicators)
@@ -105,6 +105,14 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
 
       unmount();
     }
+  });
+
+  it("allows tapping the next empty slot in dev preview to trigger increment", () => {
+    const onIncrement = vi.fn();
+    render(<StampCard count={1} mode="active" onPreviewIncrement={onIncrement} />);
+    const nextSlot = screen.getByRole("button", { name: "Túi 2: chạm để xem trước đóng dấu" });
+    fireEvent.click(nextSlot);
+    expect(onIncrement).toHaveBeenCalledWith(2);
   });
 
   it("renders guest and unavailable presentation states without fictional progress", () => {

@@ -23,10 +23,11 @@ test.describe("VNVH L01.1 — StampCard on My Reservations", () => {
 
     const card = page.getByTestId("vnvh-stamp-card");
     await expect(card).toContainText("THE RESCUE CLUB");
-    await expect(card).toContainText("Cứu 3 túi, vui thêm 1 bữa.");
+    await expect(card).toContainText("CỨU 3 TÚI.");
     await expect(card).toContainText("Bắt đầu hành trình cứu bữa ngon.");
 
-    await page.getByRole("button", { name: "1/3" }).click();
+    // Tap the next empty slot directly to preview earning animation
+    await page.getByRole("button", { name: /Túi 1: chạm để xem trước đóng dấu/i }).click();
     await expect(card).toContainText("Còn 2 túi nữa!");
 
     await page.getByRole("button", { name: "2/3" }).click();
