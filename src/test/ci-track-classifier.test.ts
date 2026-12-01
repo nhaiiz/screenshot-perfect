@@ -68,7 +68,7 @@ describe("CI release track classifier", () => {
     const deployYaml = readFileSync(
       resolve(repoRoot, ".github/workflows/deploy-staging.yml"),
       "utf8",
-    );
+    ).replaceAll("\r\n", "\n");
 
     expect(ciYaml).not.toMatch(/CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID/);
     expect(ciYaml).toMatch(/permissions:\s*\n\s*contents:\s*read/);
@@ -247,6 +247,7 @@ describe("CI release track classifier", () => {
     expect(deploy).toContain("vars.BFF_BAG_IMAGES_ENABLED || 'false'");
     expect(deploy).toContain("BFF_BAG_IMAGES_ENABLED: ${{ steps.validate_sha.outputs.bag_images_enabled }}");
     expect(deploy).toContain("EXPECTED_BAG_IMAGES_ENABLED: ${{ needs.validate-and-build.outputs.bag_images_enabled }}");
+    expect(deploy).toContain('cfg.vars.BFF_LOYALTY_ENABLED === "false"');
     expect(deploy).toContain("cfg.vars.BFF_BAG_IMAGES_ENABLED === process.env.EXPECTED_BAG_IMAGES_ENABLED");
     expect(deploy).toContain('[ "$BAG_IMAGES_ENABLED" = "true" ]');
     const temp = mkdtempSync(join(tmpdir(), "vnvh-media-flag-"));
@@ -257,6 +258,8 @@ describe("CI release track classifier", () => {
       const readFlag = () => JSON.parse(readFileSync(resolve(temp, ".output/server/wrangler.staging.ci.json"), "utf8")).vars.BFF_BAG_IMAGES_ENABLED;
       execFileSync(process.execPath, [script], { cwd: temp, env });
       expect(readFlag()).toBe("false");
+      const config = JSON.parse(readFileSync(resolve(temp, ".output/server/wrangler.staging.ci.json"), "utf8"));
+      expect(config.vars.BFF_LOYALTY_ENABLED).toBe("false");
       execFileSync(process.execPath, [script], { cwd: temp, env: { ...env, BFF_BAG_IMAGES_ENABLED: "true" } });
       expect(readFlag()).toBe("true");
       expect(() => execFileSync(process.execPath, [script], {

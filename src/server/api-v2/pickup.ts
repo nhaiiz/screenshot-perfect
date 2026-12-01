@@ -14,7 +14,10 @@ export const pickupVerification = z
     pin: z.string().regex(/^\d{6}$/),
   })
   .strict();
-export const pickupReport = z.object({ reportProof: z.string().min(1).max(500) }).strict();
+export const pickupReport = z.object({
+  reportProof: z.string().min(1).max(500),
+  fulfilledQuantity: z.number().int().min(1).max(3).optional(),
+}).strict();
 export const pickupPinRotation = z.object({ expiresAt: time }).strict();
 
 const reportingScope = z
@@ -200,9 +203,10 @@ async function callPickupRpc(
   name:
     | "pickup_verification_v2"
     | "report_store_pickup_v1"
+    | "report_store_pickup_quantity_v1"
     | "rotate_store_pickup_pin_v1"
     | "revoke_store_pickup_pin_v1",
-  params: Record<string, string>,
+  params: Record<string, string | number>,
   apiKey: string,
   adminToken?: string,
 ) {
@@ -304,23 +308,27 @@ export async function verifyPickup(
   });
 }
 
-export async function submitPickupReport(deps: PickupDependencies, proof: string, key: string) {
+export async function submitPickupReport(deps: PickupDependencies, proof: string, key: string, fulfilledQuantity?: number) {
   const { apiKey, root } = pickupSecrets(deps);
   const scope = await readProof(root, deps.config.supabaseUrl, proof);
   if (Date.parse(scope.expiresAt) <= deps.now() * 1000) throw denied();
   const raw = await callPickupRpc(
     deps,
-    "report_store_pickup_v1",
+    fulfilledQuantity === undefined ? "report_store_pickup_v1" : "report_store_pickup_quantity_v1",
     {
       p_reservation_id: scope.reservationId,
       p_store_id: scope.storeId,
       p_pin_version: scope.pinVersion,
       p_expires_at: scope.expiresAt,
       p_idempotency_key: key,
+      ...(fulfilledQuantity === undefined ? {} : { p_fulfilled_quantity: fulfilledQuantity }),
     },
     apiKey,
   );
   if (z.object({ status: z.literal("invalid") }).safeParse(raw).success) throw denied();
+  if (z.object({ status: z.literal("quantity_conflict") }).safeParse(raw).success) {
+    throw new ApiError(409, "IDEMPOTENCY_CONFLICT");
+  }
   const result = z
     .object({ status: z.enum(["reported", "already_reported"]), reportedAt: time })
     .safeParse(raw);

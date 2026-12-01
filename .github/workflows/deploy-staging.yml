@@ -388,6 +388,7 @@ jobs:
               cfg.vars.BFF_BAG_IMAGES_ENABLED === process.env.EXPECTED_BAG_IMAGES_ENABLED,
               cfg.vars.BFF_RESERVATIONS_ENABLED === "false",
               cfg.vars.BFF_RESERVATION_EMAIL_ENABLED === "false",
+              cfg.vars.BFF_LOYALTY_ENABLED === "false",
               !cfg.triggers,
               Array.isArray(policy.productionProjectRefs) && policy.productionProjectRefs.includes("avyotdmwfxwqnjtplxuj"),
               Array.isArray(policy.approvedTargets) &&
