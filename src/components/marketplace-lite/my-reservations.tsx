@@ -28,6 +28,13 @@ import {
   type ConfirmedReservationData,
 } from "@/lib/marketplace/reservation-api";
 import { DinnerTicketCard } from "./dinner-ticket-card";
+import {
+  isStampCardPreviewEnabled,
+  StampCard,
+  StampCardPreviewControls,
+  type StampCount,
+  type StampPreviewState,
+} from "./stamp-card";
 import "./dinner-ticket.css";
 
 const destinationKey = "vnvh:ticket-destination";
@@ -68,11 +75,34 @@ const STATUS_LABELS: Record<ConfirmedReservationData["status"], string> = {
   expired: "Đã hết giờ nhận",
 };
 
+const STAMP_PREVIEW_STATES = new Set<StampPreviewState>([
+  "0",
+  "1",
+  "2",
+  "3",
+  "guest",
+  "unavailable",
+]);
+
+function readInitialStampPreview(): StampPreviewState {
+  if (!isStampCardPreviewEnabled() || typeof window === "undefined") {
+    return "0";
+  }
+  const param = new URLSearchParams(window.location.search).get("stampPreview");
+  if (param && STAMP_PREVIEW_STATES.has(param as StampPreviewState)) {
+    return param as StampPreviewState;
+  }
+  return "0";
+}
+
 export function MyReservations() {
   const emailInputId = useId();
   const otpInputId = useId();
   const otpHintId = useId();
   const errorAlertId = useId();
+
+  const stampPreviewEnabled = isStampCardPreviewEnabled();
+  const [stampPreview, setStampPreview] = useState<StampPreviewState>(readInitialStampPreview);
 
   const [state, setState] = useState<"loading" | "ready" | "signin" | "error" | "unavailable">("loading");
   const [signedInEmail, setSignedInEmail] = useState<string | undefined>(undefined);
@@ -538,6 +568,12 @@ export function MyReservations() {
                 Xem thực đơn hôm nay
               </Link>
             </p>
+
+            {stampPreviewEnabled && (
+              <div className="mt-8">
+                <StampCard count={0} mode="guest" />
+              </div>
+            )}
           </section>
         )}
 
@@ -592,6 +628,12 @@ export function MyReservations() {
                 </button>
               </div>
             </div>
+
+            {stampPreviewEnabled && (
+              <div className="mt-6">
+                <StampCard count={0} mode="unavailable" />
+              </div>
+            )}
           </section>
         )}
 
@@ -655,6 +697,26 @@ export function MyReservations() {
                 <span>Làm mới</span>
               </button>
             </header>
+
+            {stampPreviewEnabled && (
+              <div className="space-y-3 print:hidden">
+                <StampCard
+                  count={
+                    stampPreview === "guest" || stampPreview === "unavailable"
+                      ? 0
+                      : (Number(stampPreview) as StampCount)
+                  }
+                  mode={
+                    stampPreview === "guest"
+                      ? "guest"
+                      : stampPreview === "unavailable"
+                      ? "unavailable"
+                      : "active"
+                  }
+                />
+                <StampCardPreviewControls value={stampPreview} onChange={setStampPreview} />
+              </div>
+            )}
 
             {ticketLoading && (
               <div

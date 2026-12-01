@@ -1,0 +1,107 @@
+/* ============================================================================
+   THE RESCUE CLUB — DIGITAL STAMP CARD (Track L01.1)
+   Editorial restaurant loyalty ticket aesthetic.
+   Pure White #FFFFFF | Warm Peach #FFF0E6 | Peach Border #FFD9C2
+   Tangerine #E55A2B / #C3441B | Charcoal Ink #182420 | Muted #54625E
+   ============================================================================ */
+
+.vnvh-stamp-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid #ffd9c2;
+  background-color: #ffffff;
+  color: #182420;
+  box-shadow: 0 10px 26px -18px rgba(24, 36, 32, 0.14);
+}
+
+.vnvh-stamp-card--completed {
+  border-color: #e55a2b;
+  box-shadow: 0 12px 28px -16px rgba(195, 68, 27, 0.18);
+}
+
+.vnvh-stamp-card__top-strip {
+  height: 4px;
+  width: 100%;
+  background-color: #e55a2b;
+}
+
+.vnvh-stamp-card__paper {
+  background-color: #fff9f5;
+  border-bottom: 1px solid #ffd9c2;
+}
+
+/* Ticket-style perforated divider with semicircular side notches */
+.vnvh-stamp-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  background-color: #ffffff;
+}
+
+.vnvh-stamp-divider::before,
+.vnvh-stamp-divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 1px solid #ffd9c2;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+
+.vnvh-stamp-divider::before {
+  left: -11px;
+}
+
+.vnvh-stamp-divider::after {
+  right: -11px;
+}
+
+.vnvh-stamp-divider__line {
+  width: 100%;
+  margin: 0 16px;
+  border-top: 1.5px dashed #ffd9c2;
+}
+
+/* Stamp slot geometry: fits 4 slots cleanly down to 320px viewport */
+.vnvh-stamp-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 72px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  border-radius: 9999px;
+}
+
+.vnvh-stamp-slot--empty {
+  border: 1.5px dashed #f3c4a7;
+  background-color: #fff0e6;
+}
+
+.vnvh-stamp-slot--locked {
+  border: 1.5px dashed #d4d8d6;
+  background-color: #f7f8f7;
+}
+
+.vnvh-stamp-slot--unlocked {
+  border: 2px solid #c3441b;
+  background-color: #fff0e6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vnvh-stamp-card *,
+  .vnvh-stamp-card *::before,
+  .vnvh-stamp-card *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
