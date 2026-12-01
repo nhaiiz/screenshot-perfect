@@ -81,10 +81,10 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
 
   it("renders all four progress states with exact Vietnamese copy and brand anatomy", () => {
     const cases: Array<{ count: 0 | 1 | 2 | 3; message: string; progress: string }> = [
-      { count: 0, message: "Bắt đầu hành trình cứu bữa ngon.", progress: "0/3 túi" },
-      { count: 1, message: "Còn 2 túi nữa!", progress: "1/3 túi" },
-      { count: 2, message: "Còn 1 túi nữa!", progress: "2/3 túi" },
-      { count: 3, message: "Một bữa ngon dành riêng cho bạn!", progress: "3/3 túi" },
+      { count: 0, message: "Bắt đầu hành trình cứu bữa ngon.", progress: "0/3" },
+      { count: 1, message: "Còn 2 túi nữa!", progress: "1/3" },
+      { count: 2, message: "Còn 1 túi nữa!", progress: "2/3" },
+      { count: 3, message: "Một bữa ngon dành riêng cho bạn!", progress: "3/3" },
     ];
 
     for (const item of cases) {
@@ -95,7 +95,10 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
       expect(screen.getByText("Một chút ngon lành. Một chút tử tế.")).toBeInTheDocument();
       expect(screen.getByText("TẶNG 1")).toBeInTheDocument();
       expect(screen.getByText(item.message)).toBeInTheDocument();
-      expect(screen.getByText(item.progress)).toBeInTheDocument();
+      // Progress count appears once (no duplicate progress indicators)
+      expect(screen.getAllByText(item.progress)).toHaveLength(1);
+      // No CTA inside StampCard
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
 
       const progressBar = screen.getByRole("progressbar", { name: "Tiến độ tích tem" });
       expect(progressBar).toHaveAttribute("aria-valuenow", String(item.count));
@@ -106,14 +109,12 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
 
   it("renders guest and unavailable presentation states without fictional progress", () => {
     const { rerender } = render(<StampCard count={0} mode="guest" />);
-    expect(
-      screen.getByText("Đăng nhập Dinner Pass để theo dõi hành trình cứu bữa ngon.")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Đăng nhập Dinner Pass để giữ tem.")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(screen.queryByText(/Còn \d túi nữa/)).not.toBeInTheDocument();
 
     rerender(<StampCard count={0} mode="unavailable" />);
-    expect(screen.getByText("Thẻ tích tem hiện chưa mở trên hệ thống.")).toBeInTheDocument();
+    expect(screen.getByText("Thẻ tích tem hiện chưa mở.")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
@@ -191,6 +192,8 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
 
     expect(await screen.findByText("Túi cơm tối ấm bụng")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Vé của tôi" })).toBeInTheDocument();
+    // Standalone Refresh button must be removed
+    expect(screen.queryByRole("button", { name: /Làm mới/i })).not.toBeInTheDocument();
 
     const card = screen.getByTestId("vnvh-stamp-card");
     expect(card).toHaveAttribute("data-stamp-count", "0");

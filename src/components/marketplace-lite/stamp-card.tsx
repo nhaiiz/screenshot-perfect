@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef } from "react";
-import { Link } from "@tanstack/react-router";
 import gsap from "gsap";
-import { ArrowRight, Gift, Lock } from "lucide-react";
+import { Gift, Lock, Sparkles } from "lucide-react";
 import "./stamp-card.css";
 
 export type StampCount = 0 | 1 | 2 | 3;
@@ -13,11 +12,9 @@ export interface StampCardProps {
   count: StampCount;
   /** Presentation mode: active progress, signed-out guest, or feature unavailable. */
   mode?: StampCardMode;
-  /** Optional override for CTA link behavior in isolated tests. */
-  ctaHref?: string;
 }
 
-const STAMP_ROTATIONS: readonly number[] = [-6, 4, -3];
+const STAMP_ROTATIONS: readonly number[] = [-6, 5, -4];
 
 const CONTEXTUAL_MESSAGES: Record<StampCount, string> = {
   0: "Bắt đầu hành trình cứu bữa ngon.",
@@ -42,58 +39,41 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Custom inline SVG for a filled physical ink stamp:
- * Double circular border, tangerine ink, rescue food bag + heart motif, and "RESCUED" lettering.
+ * Stamp 01: Classic Rescue Paper Bag + Heart Seal ("RESCUED · 01")
  */
-function FilledStampArtwork({ slotIndex }: { slotIndex: number }) {
-  const arcId = useId();
+function StampSealOne({ arcId }: { arcId: string }) {
   return (
-    <svg
-      viewBox="0 0 80 80"
-      className="h-full w-full select-none"
-      aria-hidden="true"
-    >
-      {/* Warm ink-paper background */}
-      <circle cx="40" cy="40" r="37" fill="#FFF0E6" />
-      {/* Double circular border */}
-      <circle
-        cx="40"
-        cy="40"
-        r="36"
-        fill="none"
-        stroke="#C3441B"
-        strokeWidth="2.2"
-      />
+    <svg viewBox="0 0 80 80" className="h-full w-full select-none" aria-hidden="true">
+      <circle cx="40" cy="40" r="37" fill="#FFFFFF" />
+      <circle cx="40" cy="40" r="36" fill="none" stroke="#C3441B" strokeWidth="2.4" />
       <circle
         cx="40"
         cy="40"
         r="31"
         fill="none"
         stroke="#E55A2B"
-        strokeWidth="1"
+        strokeWidth="1.1"
         strokeDasharray="2.5 2"
       />
-
-      {/* Curved "RESCUED" lettering along the top arc */}
       <defs>
-        <path id={`${arcId}-top-${slotIndex}`} d="M 15 41 A 25 25 0 0 1 65 41" />
+        <path id={`${arcId}-1`} d="M 15 41 A 25 25 0 0 1 65 41" />
       </defs>
       <text
         fill="#C3441B"
-        fontSize="7"
+        fontSize="6.8"
         fontWeight="800"
         letterSpacing="1.6"
         fontFamily="var(--font-display, sans-serif)"
       >
-        <textPath href={`#${arcId}-top-${slotIndex}`} startOffset="50%" textAnchor="middle">
+        <textPath href={`#${arcId}-1`} startOffset="50%" textAnchor="middle">
           RESCUED
         </textPath>
       </text>
-
-      {/* Rescue food bag silhouette */}
+      {/* Folded rescue bag */}
       <path
-        d="M31 32 L33.5 26.5 C34 25.5 35 25 36.2 25 H43.8 C45 25 46 25.5 46.5 26.5 L49 32 H31 Z"
-        fill="none"
+        d="M31 32 L33.5 26.5 C34 25.5 35 25 36.2 25 H43.8 C45 25 46 25.5 46.5 26.5 L49 32 Z"
+        fill="#FF884D"
+        fillOpacity="0.25"
         stroke="#C3441B"
         strokeWidth="1.8"
         strokeLinejoin="round"
@@ -102,61 +82,167 @@ function FilledStampArtwork({ slotIndex }: { slotIndex: number }) {
         x="28.5"
         y="32"
         width="23"
-        height="22"
+        height="21.5"
         rx="3.5"
-        fill="#E55A2B"
-        fillOpacity="0.14"
+        fill="#FFF0E6"
         stroke="#C3441B"
         strokeWidth="2"
         strokeLinejoin="round"
       />
-      {/* Folded top crease on food bag */}
       <path
-        d="M32 36.5 H48"
-        stroke="#C3441B"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeOpacity="0.7"
-      />
-
-      {/* Heart motif centered on the rescue bag */}
-      <path
-        d="M40 49.2 C40 49.2 34.4 45.6 34.4 42.1 C34.4 40.3 35.8 39 37.5 39 C38.6 39 39.5 39.6 40 40.4 C40.5 39.6 41.4 39 42.5 39 C44.2 39 45.6 40.3 45.6 42.1 C45.6 45.6 40 49.2 40 49.2 Z"
+        d="M40 48.2 C40 48.2 34.4 44.6 34.4 41.2 C34.4 39.4 35.8 38.2 37.5 38.2 C38.6 38.2 39.5 38.8 40 39.6 C40.5 38.8 41.4 38.2 42.5 38.2 C44.2 38.2 45.6 39.4 45.6 41.2 C45.6 44.6 40 48.2 40 48.2 Z"
         fill="#E55A2B"
       />
-
-      {/* Subtle slot index mark at bottom */}
-      <text
-        x="40"
-        y="64"
-        textAnchor="middle"
-        fill="#C3441B"
-        fontSize="6.5"
-        fontWeight="700"
-        letterSpacing="0.8"
-      >
-        0{slotIndex + 1}
+      <text x="40" y="64" textAnchor="middle" fill="#C3441B" fontSize="6.5" fontWeight="800">
+        01
       </text>
     </svg>
   );
 }
 
 /**
- * Custom inline SVG for the 4th reward slot ("TẶNG 1") with locked vs unlocked visual treatment.
+ * Stamp 02: Steaming Warm Dinner Bowl + Chopsticks ("NGON! · 02")
  */
-function GiftSlotArtwork({ unlocked }: { unlocked: boolean }) {
+function StampSealTwo({ arcId }: { arcId: string }) {
+  return (
+    <svg viewBox="0 0 80 80" className="h-full w-full select-none" aria-hidden="true">
+      <circle cx="40" cy="40" r="37" fill="#FFF6E3" />
+      <circle cx="40" cy="40" r="36" fill="none" stroke="#E55A2B" strokeWidth="2.4" />
+      <circle
+        cx="40"
+        cy="40"
+        r="31"
+        fill="none"
+        stroke="#182420"
+        strokeWidth="1"
+        strokeDasharray="3 2"
+      />
+      <defs>
+        <path id={`${arcId}-2`} d="M 15 41 A 25 25 0 0 1 65 41" />
+      </defs>
+      <text
+        fill="#182420"
+        fontSize="6.8"
+        fontWeight="800"
+        letterSpacing="1.8"
+        fontFamily="var(--font-display, sans-serif)"
+      >
+        <textPath href={`#${arcId}-2`} startOffset="50%" textAnchor="middle">
+          NGON LÀNH
+        </textPath>
+      </text>
+      {/* Aroma wisps */}
+      <path
+        d="M35 28 C34 26 36 24.5 35 22.5 M40 27.5 C39 25.5 41 24 40 22 M45 28 C44 26 46 24.5 45 22.5"
+        fill="none"
+        stroke="#E55A2B"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      {/* Chopsticks */}
+      <path
+        d="M44 33 L54 25 M46 35.5 L55.5 29"
+        stroke="#182420"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      {/* Warm bowl */}
+      <path
+        d="M25 36 H55 C55 46.5 48.5 53 40 53 C31.5 53 25 46.5 25 36 Z"
+        fill="#E55A2B"
+        fillOpacity="0.18"
+        stroke="#C3441B"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path d="M34 53.5 H46" stroke="#C3441B" strokeWidth="2" strokeLinecap="round" />
+      <text x="40" y="64.5" textAnchor="middle" fill="#C3441B" fontSize="6.5" fontWeight="800">
+        02
+      </text>
+    </svg>
+  );
+}
+
+/**
+ * Stamp 03: Surprise Meal Box + Leaf Sprout ("TỬ TẾ · 03")
+ */
+function StampSealThree({ arcId }: { arcId: string }) {
+  return (
+    <svg viewBox="0 0 80 80" className="h-full w-full select-none" aria-hidden="true">
+      <circle cx="40" cy="40" r="37" fill="#FFFFFF" />
+      <circle cx="40" cy="40" r="36" fill="none" stroke="#182420" strokeWidth="2.2" />
+      <circle cx="40" cy="40" r="31.5" fill="none" stroke="#E55A2B" strokeWidth="1.5" />
+      <defs>
+        <path id={`${arcId}-3`} d="M 15 41 A 25 25 0 0 1 65 41" />
+      </defs>
+      <text
+        fill="#C3441B"
+        fontSize="6.8"
+        fontWeight="800"
+        letterSpacing="1.8"
+        fontFamily="var(--font-display, sans-serif)"
+      >
+        <textPath href={`#${arcId}-3`} startOffset="50%" textAnchor="middle">
+          TỬ TẾ · HERO
+        </textPath>
+      </text>
+      {/* Ribbon box */}
+      <rect
+        x="27.5"
+        y="34"
+        width="25"
+        height="19"
+        rx="3"
+        fill="#FF884D"
+        fillOpacity="0.22"
+        stroke="#182420"
+        strokeWidth="1.9"
+      />
+      <path d="M40 34 V53 M27.5 41.5 H52.5" stroke="#C3441B" strokeWidth="1.8" />
+      {/* Leaf bow */}
+      <path
+        d="M40 34 C37 29.5 32.5 29.5 33.5 33 C34.2 35 37.5 34.5 40 34 Z M40 34 C43 29.5 47.5 29.5 46.5 33 C45.8 35 42.5 34.5 40 34 Z"
+        fill="#E55A2B"
+        stroke="#C3441B"
+        strokeWidth="1.2"
+      />
+      <text x="40" y="64" textAnchor="middle" fill="#182420" fontSize="6.5" fontWeight="800">
+        03
+      </text>
+    </svg>
+  );
+}
+
+function StampSeal({ slotIndex }: { slotIndex: number }) {
+  const arcId = useId();
+  if (slotIndex === 0) return <StampSealOne arcId={arcId} />;
+  if (slotIndex === 1) return <StampSealTwo arcId={arcId} />;
+  return <StampSealThree arcId={arcId} />;
+}
+
+/**
+ * 4th Reward Slot ("TẶNG 1") with locked vs unlocked collectible seal treatment.
+ */
+function RewardSlotArtwork({ unlocked }: { unlocked: boolean }) {
   return (
     <div className="flex flex-col items-center justify-center gap-0.5 text-center">
       {unlocked ? (
-        <Gift size={20} className="text-[#C3441B]" strokeWidth={2.1} aria-hidden="true" />
+        <div className="relative flex items-center justify-center">
+          <Gift size={20} className="text-[#C3441B]" strokeWidth={2.2} aria-hidden="true" />
+          <Sparkles
+            size={11}
+            className="absolute -top-1.5 -right-2 text-[#E55A2B]"
+            aria-hidden="true"
+          />
+        </div>
       ) : (
-        <Lock size={15} className="text-[#54625E]/75" strokeWidth={2} aria-hidden="true" />
+        <Lock size={15} className="text-[#C3441B]/70" strokeWidth={2} aria-hidden="true" />
       )}
       <span
         className={`rounded-full px-1.5 py-0.5 font-display text-[9.5px] font-extrabold tracking-wide uppercase sm:text-[10px] ${
           unlocked
             ? "bg-[#C3441B] text-white"
-            : "bg-[#E8E8E8]/80 text-[#54625E]"
+            : "bg-[#FFD9C2]/70 text-[#C3441B]"
         }`}
       >
         TẶNG 1
@@ -168,10 +254,9 @@ function GiftSlotArtwork({ unlocked }: { unlocked: boolean }) {
 export function StampCard({ count, mode = "active" }: StampCardProps) {
   const effectiveCount: StampCount = mode === "active" ? count : 0;
   const isCompleted = mode === "active" && effectiveCount === 3;
-  const progressRatio = effectiveCount / 3;
 
   const stampRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
-  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const segmentRefs = useRef<Array<HTMLDivElement | null>>([null, null, null]);
   const rewardSlotRef = useRef<HTMLDivElement | null>(null);
   const prevCountRef = useRef<StampCount>(effectiveCount);
   const prevModeRef = useRef<StampCardMode>(mode);
@@ -183,20 +268,18 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
     prevModeRef.current = mode;
 
     if (mode !== "active") {
-      if (progressBarRef.current) {
-        gsap.set(progressBarRef.current, { scaleX: 0 });
-      }
+      segmentRefs.current.forEach((seg) => {
+        if (seg) gsap.set(seg, { scaleX: 0, opacity: 0.4 });
+      });
       return;
     }
 
-    // Do not replay animations on initial mount or page refresh; only animate when progress advances.
     const shouldAnimate = prevMode === "active" && effectiveCount > prevCount;
     const reduced = prefersReducedMotion();
 
     if (!shouldAnimate || reduced) {
       stampRefs.current.forEach((el, idx) => {
-        if (!el) return;
-        if (idx < effectiveCount) {
+        if (el && idx < effectiveCount) {
           gsap.set(el, {
             scale: 1,
             opacity: 1,
@@ -205,9 +288,14 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
           });
         }
       });
-      if (progressBarRef.current) {
-        gsap.set(progressBarRef.current, { scaleX: progressRatio });
-      }
+      segmentRefs.current.forEach((seg, idx) => {
+        if (seg) {
+          gsap.set(seg, {
+            scaleX: idx < effectiveCount ? 1 : 0,
+            opacity: idx < effectiveCount ? 1 : 0.4,
+          });
+        }
+      });
       if (rewardSlotRef.current) {
         gsap.set(rewardSlotRef.current, { scale: 1, opacity: 1 });
       }
@@ -217,67 +305,59 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
     const ctx = gsap.context(() => {
       const tl = gsap.timeline();
 
-      // Animate each newly earned stamp in sequence
       for (let idx = prevCount; idx < effectiveCount; idx++) {
         const el = stampRefs.current[idx];
-        if (!el) continue;
+        const seg = segmentRefs.current[idx];
         const targetRot = STAMP_ROTATIONS[idx] ?? 0;
 
-        tl.fromTo(
-          el,
-          { scale: 1.42, opacity: 0, y: -8, rotation: targetRot - 14 },
-          {
-            scale: 0.92,
-            opacity: 1,
-            y: 0,
-            rotation: targetRot,
-            duration: 0.18,
-            ease: "power3.in",
-          },
-          idx === prevCount ? 0 : ">-0.06"
-        ).to(el, {
-          scale: 1,
-          duration: 0.14,
-          ease: "power2.out",
-        });
-      }
+        if (el) {
+          tl.fromTo(
+            el,
+            { scale: 1.38, opacity: 0, y: -10, rotation: targetRot - 16 },
+            {
+              scale: 0.9,
+              opacity: 1,
+              y: 0,
+              rotation: targetRot,
+              duration: 0.17,
+              ease: "power3.in",
+            },
+            idx === prevCount ? 0 : ">-0.05"
+          ).to(el, {
+            scale: 1,
+            duration: 0.14,
+            ease: "back.out(2)",
+          });
+        }
 
-      if (progressBarRef.current) {
-        tl.fromTo(
-          progressBarRef.current,
-          { scaleX: prevCount / 3 },
-          {
-            scaleX: progressRatio,
-            duration: 0.28,
-            ease: "power2.out",
-          },
-          "<0.05"
-        );
+        if (seg) {
+          tl.fromTo(
+            seg,
+            { scaleX: 0, opacity: 0.4 },
+            { scaleX: 1, opacity: 1, duration: 0.22, ease: "power2.out" },
+            "<0.05"
+          );
+        }
       }
 
       if (effectiveCount === 3 && rewardSlotRef.current) {
         tl.fromTo(
           rewardSlotRef.current,
-          { scale: 0.92, opacity: 0.65 },
-          {
-            scale: 1,
-            opacity: 1,
-            duration: 0.24,
-            ease: "power2.out",
-          },
-          "-=0.1"
+          { scale: 0.88, opacity: 0.6 },
+          { scale: 1, opacity: 1, duration: 0.26, ease: "back.out(1.7)" },
+          "-=0.08"
         );
       }
     });
 
     return () => ctx.revert();
-  }, [effectiveCount, mode, progressRatio]);
+  }, [effectiveCount, mode]);
 
   const contextMessage =
     mode === "guest"
-      ? "Đăng nhập Dinner Pass để theo dõi hành trình cứu bữa ngon."
+      ? "Đăng nhập Dinner Pass để giữ tem."
       : mode === "unavailable"
-      ? "Thẻ tích tem hiện chưa mở trên hệ thống."
+      ? "Thẻ tích tem hiện chưa mở."
       : CONTEXTUAL_MESSAGES[effectiveCount];
 
   return (
@@ -290,40 +370,43 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
         isCompleted ? "vnvh-stamp-card--completed" : ""
       }`}
     >
-      {/* Top Tangerine Accent Rule */}
-      <div className="vnvh-stamp-card__top-strip" aria-hidden="true" />
+      {/* Full-bleed Header Band (no tapered border-radius defect) */}
+      <div className="vnvh-stamp-card__band">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-display text-[11.5px] font-extrabold tracking-[0.1em] uppercase text-[#FFF0E6]">
+            THE RESCUE CLUB
+          </span>
+          {isStampCardPreviewEnabled() && (
+            <span className="rounded bg-white/15 px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider uppercase text-white/95">
+              Xem trước
+            </span>
+          )}
+        </div>
 
-      {/* Upper Ticket Section: Brand Header + 4 Stamp Slots */}
-      <div className="vnvh-stamp-card__paper px-4 pt-4 pb-5 sm:px-6 sm:pt-5 sm:pb-6">
-        <div className="space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-bold tracking-[0.09em] text-[#C3441B] uppercase">
-              THE RESCUE CLUB
-            </p>
-            {mode === "active" && (
-              <div
-                className={`shrink-0 rounded-full border px-3 py-0.5 text-[12px] font-bold tabular-nums ${
-                  isCompleted
-                    ? "border-[#C3441B] bg-[#C3441B] text-white"
-                    : "border-[#FFD9C2] bg-white text-[#C3441B]"
-                }`}
-                aria-live="polite"
-              >
-                {effectiveCount}/3 túi
-              </div>
-            )}
-          </div>
-          <h2 className="font-display text-[21px] leading-tight font-bold tracking-[-0.02em] text-[#182420] sm:text-[25px]">
+        {mode === "active" && (
+          <span
+            className="shrink-0 rounded-full bg-white px-2.5 py-0.5 font-display text-[12px] font-extrabold text-[#C3441B] tabular-nums"
+            aria-live="polite"
+          >
+            {effectiveCount}/3
+          </span>
+        )}
+      </div>
+
+      {/* Main Warm Peach Collectible Paper Surface */}
+      <div className="vnvh-stamp-card__body px-4 pt-3.5 pb-4 sm:px-5 sm:pt-4 sm:pb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <h2 className="font-display text-[19px] leading-tight font-extrabold tracking-[-0.02em] text-[#182420] sm:text-[22px]">
             Cứu 3 túi, vui thêm 1 bữa.
           </h2>
-          <p className="text-[13.5px] leading-snug text-[#54625E]">
+          <p className="text-[12px] font-medium text-[#54625E]">
             Một chút ngon lành. Một chút tử tế.
           </p>
         </div>
 
-        {/* 4-Slot Stamp Grid (01, 02, 03 + TẶNG 1) */}
+        {/* 4 Collectible Slots (01, 02, 03 + TẶNG 1) */}
         <div
-          className="mt-5 grid grid-cols-4 gap-2 sm:gap-3.5"
+          className="mt-3.5 grid grid-cols-4 gap-2 sm:gap-3"
           role="list"
           aria-label="Các ô tem tích lũy"
         >
@@ -335,9 +418,7 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
                 key={slotNumber}
                 role="listitem"
                 aria-label={
-                  isFilled
-                    ? `Tem ${slotNumber}: đã nhận`
-                    : `Tem ${slotNumber}: chưa nhận`
+                  isFilled ? `Tem ${slotNumber}: đã nhận` : `Tem ${slotNumber}: chưa nhận`
                 }
                 className="flex flex-col items-center"
               >
@@ -346,14 +427,14 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
                     ref={(el) => {
                       stampRefs.current[slotIdx] = el;
                     }}
-                    style={{ transform: `rotate(${STAMP_ROTATIONS[slotIdx]}deg)` }}
+                    style={{ transform: `rotate(${STAMP_ROTATIONS[slotIdx] ?? 0}deg)` }}
                     className="vnvh-stamp-slot"
                   >
-                    <FilledStampArtwork slotIndex={slotIdx} />
+                    <StampSeal slotIndex={slotIdx} />
                   </div>
                 ) : (
                   <div className="vnvh-stamp-slot vnvh-stamp-slot--empty">
-                    <span className="font-display text-[14px] font-bold tracking-tight text-[#C3441B]/65 sm:text-[15px]">
+                    <span className="font-display text-[14px] font-bold text-[#C3441B]/75">
                       {slotNumber}
                     </span>
                   </div>
@@ -362,7 +443,7 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
             );
           })}
 
-          {/* 4th Gift Slot ("TẶNG 1") */}
+          {/* 4th Reward Slot ("TẶNG 1") */}
           <div
             role="listitem"
             aria-label={
@@ -375,93 +456,66 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
             <div
               ref={rewardSlotRef}
               className={`vnvh-stamp-slot ${
-                isCompleted
-                  ? "vnvh-stamp-slot--unlocked"
-                  : "vnvh-stamp-slot--locked"
+                isCompleted ? "vnvh-stamp-slot--unlocked" : "vnvh-stamp-slot--locked"
               }`}
             >
-              <GiftSlotArtwork unlocked={isCompleted} />
+              <RewardSlotArtwork unlocked={isCompleted} />
             </div>
           </div>
         </div>
 
-        {/* Progress Bar */}
-        {mode === "active" && (
-          <div className="mt-5 space-y-2">
+        {/* Ticket Perforation */}
+        <div className="vnvh-stamp-perforation mt-3" aria-hidden="true">
+          <div className="vnvh-stamp-perforation__rule" />
+        </div>
+
+        {/* Compact Progress Strip + Single Contextual Status Line (Zero CTA, Zero Redundancy) */}
+        {mode === "active" ? (
+          <div className="mt-1.5 space-y-2">
             <div
               role="progressbar"
               aria-label="Tiến độ tích tem"
               aria-valuemin={0}
               aria-valuemax={3}
               aria-valuenow={effectiveCount}
-              className="h-2 w-full overflow-hidden rounded-full bg-[#FFD9C2]/70"
+              className="grid grid-cols-3 gap-1.5"
             >
-              <div
-                ref={progressBarRef}
-                style={{
-                  transform: `scaleX(${progressRatio})`,
-                  transformOrigin: "left center",
-                }}
-                className="h-full w-full rounded-full bg-[#E55A2B]"
-              />
+              {[0, 1, 2].map((segIdx) => {
+                const filled = segIdx < effectiveCount;
+                return (
+                  <div
+                    key={segIdx}
+                    className="h-1.5 overflow-hidden rounded-full bg-[#FFD9C2]"
+                  >
+                    <div
+                      ref={(el) => {
+                        segmentRefs.current[segIdx] = el;
+                      }}
+                      style={{
+                        transform: `scaleX(${filled ? 1 : 0})`,
+                        transformOrigin: "left center",
+                        opacity: filled ? 1 : 0.4,
+                      }}
+                      className="h-full w-full rounded-full bg-[#C3441B]"
+                    />
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-[13px]">
-              <p
-                aria-live="polite"
-                className={`font-semibold ${
-                  isCompleted ? "text-[#C3441B]" : "text-[#182420]"
-                }`}
-              >
-                {contextMessage}
-              </p>
-              <span className="shrink-0 text-[12px] font-medium text-[#54625E] tabular-nums">
-                {effectiveCount}/3
-              </span>
-            </div>
+            <p
+              aria-live="polite"
+              className={`text-[13px] font-semibold ${
+                isCompleted ? "text-[#C3441B]" : "text-[#182420]"
+              }`}
+            >
+              {contextMessage}
+            </p>
           </div>
-        )}
-
-        {mode !== "active" && (
-          <p className="mt-4 text-[13px] font-medium text-[#54625E]">
+        ) : (
+          <p className="mt-1.5 text-[13px] font-semibold text-[#54625E]">
             {contextMessage}
           </p>
-        )}
-      </div>
-
-      {/* Ticket-Style Perforated Divider */}
-      <div className="vnvh-stamp-divider" aria-hidden="true">
-        <div className="vnvh-stamp-divider__line" />
-      </div>
-
-      {/* Lower Ticket Stub: Contextual CTA */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 pt-2 pb-4 sm:px-6 sm:pb-5">
-        <p className="text-[12.5px] leading-snug text-[#54625E]">
-          {mode === "guest"
-            ? "Xác thực email để lưu giữ mọi phần ăn bạn đã cứu."
-            : mode === "unavailable"
-            ? "Bạn vẫn có thể xem vé và đặt giữ túi bình thường."
-            : isCompleted
-            ? "Bản xem trước giao diện phần thưởng (chưa mở đổi quà thực tế)."
-            : "Mỗi túi giải cứu thành công sẽ góp thêm 1 dấu tem."}
-        </p>
-
-        {mode !== "unavailable" && (
-          <Link
-            to="/explore"
-            className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[12px] px-4 py-2 text-[13.5px] font-semibold transition-colors sm:w-auto ${
-              isCompleted
-                ? "bg-[#C3441B] text-white hover:bg-[#A63612]"
-                : "border border-[#FFD9C2] bg-[#FFF0E6] text-[#C3441B] hover:border-[#E55A2B] hover:bg-[#FFE3D1]"
-            }`}
-          >
-            <span>
-              {isCompleted
-                ? "Xem thực đơn hôm nay"
-                : "Khám phá túi hôm nay"}
-            </span>
-            <ArrowRight size={15} aria-hidden="true" />
-          </Link>
         )}
       </div>
     </section>
@@ -483,7 +537,7 @@ const PREVIEW_OPTIONS: Array<{ id: StampPreviewState; label: string }> = [
 ];
 
 /**
- * Development-only preview switcher for Product Owner verification.
+ * Compact development-only preview switcher for Product Owner inspection.
  * Never rendered when isStampCardPreviewEnabled() is false.
  */
 export function StampCardPreviewControls({
@@ -497,13 +551,11 @@ export function StampCardPreviewControls({
   return (
     <div
       data-testid="stamp-preview-controls"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-dashed border-[#D4D8D6] bg-[#F7F8F7] px-3.5 py-2.5 text-[12px] print:hidden"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-dashed border-[#D4D8D6] bg-[#F7F8F7] px-3 py-2 text-[11.5px] print:hidden"
     >
-      <span className="font-semibold text-[#54625E]">
-        Xem trước PO (Dev only):
-      </span>
+      <span className="font-semibold text-[#54625E]">Xem trước PO (Dev):</span>
       <div
-        className="flex flex-wrap items-center gap-1.5"
+        className="flex flex-wrap items-center gap-1"
         role="group"
         aria-label="Chọn trạng thái xem trước thẻ tích tem"
       >
@@ -515,7 +567,7 @@ export function StampCardPreviewControls({
               type="button"
               aria-pressed={active}
               onClick={() => onChange(option.id)}
-              className={`min-h-[34px] rounded-[8px] px-2.5 py-1 font-semibold transition-colors ${
+              className={`min-h-[32px] rounded-[8px] px-2.5 py-1 font-semibold transition-colors ${
                 active
                   ? "bg-[#182420] text-white"
                   : "border border-[#D4D8D6] bg-white text-[#182420] hover:border-[#E55A2B] hover:text-[#C3441B]"

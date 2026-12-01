@@ -38,6 +38,9 @@ test.describe("VNVH L01.1 — StampCard on My Reservations", () => {
 
     // Existing reservation list remains visible and accessible
     await expect(page.getByText(/Sắp đến giờ nhận/i)).toBeVisible();
+    // Standalone Refresh button and StampCard CTA must not exist
+    await expect(page.getByRole("button", { name: /Làm mới/i })).toHaveCount(0);
+    await expect(card.getByRole("link")).toHaveCount(0);
   });
 
   test("maintains zero horizontal overflow across mobile, tablet, and desktop viewports", async ({

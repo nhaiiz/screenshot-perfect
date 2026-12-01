@@ -406,7 +406,7 @@ export function MyReservations() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 print:p-0">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10 print:p-0">
         {/* ===================================================================
             STATE 1: CUSTOMER AUTHENTICATION — DINNER PASS
             =================================================================== */}
@@ -672,8 +672,8 @@ export function MyReservations() {
             STATE 5: READY — REOPENED DINNER TICKET & GROUPED RESERVATIONS
             =================================================================== */}
         {state === "ready" && (
-          <div className="mx-auto max-w-3xl space-y-8">
-            <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E8E8E8] pb-5 print:hidden">
+          <div className="mx-auto max-w-3xl space-y-5 sm:space-y-7">
+            <header className="border-b border-[#E8E8E8] pb-3.5 print:hidden">
               <div>
                 {signedInEmail && (
                   <p className="text-[13px] font-medium text-[#54625E]">
@@ -687,15 +687,6 @@ export function MyReservations() {
                   Chọn phiếu giữ túi để xuất trình mã nhận món khi ghé cửa hàng.
                 </p>
               </div>
-
-              <button
-                type="button"
-                onClick={() => void load()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] border border-[#D4D8D6] bg-white px-3.5 py-1.5 text-[13px] font-semibold text-[#182420] transition-colors hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B]"
-              >
-                <RefreshCw size={14} aria-hidden="true" />
-                <span>Làm mới</span>
-              </button>
             </header>
 
             {stampPreviewEnabled && (
