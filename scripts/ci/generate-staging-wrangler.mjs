@@ -40,6 +40,7 @@ const config = {
     BFF_BAG_IMAGES_ENABLED: bagImagesEnabled,
     BFF_RESERVATIONS_ENABLED: "false",
     BFF_RESERVATION_EMAIL_ENABLED: "false",
+    BFF_LOYALTY_ENABLED: "false",
     BFF_TARGET_POLICY: JSON.stringify({
       productionProjectRefs: ["avyotdmwfxwqnjtplxuj"],
       approvedTargets: [

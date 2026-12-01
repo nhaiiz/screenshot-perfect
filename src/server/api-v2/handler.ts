@@ -19,6 +19,7 @@ import {
   submitPickupReport,
   verifyPickup,
 } from "./pickup";
+import { ownLoyalty } from "./loyalty";
 import { reservationId, reservationRequest, runReservation } from "./reservations";
 import {
   clearSession,
@@ -49,6 +50,7 @@ const endpoints = new Map([
   ["/api/v2/catalog/bags", "GET"],
   ["/api/v2/interests", "POST"],
   ["/api/v2/me/profile", "GET, PUT"],
+  ["/api/v2/me/loyalty", "GET"],
   ["/api/v2/reservations", "POST"],
   ["/api/v2/me/reservations", "GET"],
   ["/api/v2/pickup/verify", "POST"],
@@ -321,6 +323,19 @@ export async function handleApiRequest(
       if (jar.has(SESSION_COOKIE)) clearSession(response);
       csrfCookie(response, csrfToken);
       return response;
+    }
+    if (url.pathname === "/api/v2/me/loyalty") {
+      if (!customerEnabled || deps.environment["BFF_LOYALTY_ENABLED"] !== "true") {
+        throw new ApiError(404, "NOT_FOUND");
+      }
+      const verified = await verifiedCustomer();
+      if (!verified) throw new ApiError(401, "UNAUTHENTICATED");
+      return jsonResponse(await ownLoyalty(
+        config,
+        deps.transport,
+        { id: verified.identity.id, token: verified.session.accessToken },
+        request.signal,
+      ));
     }
     if (url.pathname === "/api/v2/me/profile") {
       const verified = await verifiedCustomer();
