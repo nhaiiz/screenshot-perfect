@@ -31,7 +31,9 @@
 }
 
 .vnvh-stamp-card--completed .vnvh-stamp-card__band {
-  background-color: #182420;
+  background-color: #ffffff;
+  color: #c3441b;
+  border-bottom: 1.5px solid #ffd9c2;
 }
 
 /* Subtle tactile paper dot-grid surface */

@@ -373,11 +373,21 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
       {/* Full-bleed Header Band (no tapered border-radius defect) */}
       <div className="vnvh-stamp-card__band">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="font-display text-[11.5px] font-extrabold tracking-[0.1em] uppercase text-[#FFF0E6]">
+          <span
+            className={`font-display text-[11.5px] font-extrabold tracking-[0.1em] uppercase ${
+              isCompleted ? "text-[#C3441B]" : "text-[#FFF0E6]"
+            }`}
+          >
             THE RESCUE CLUB
           </span>
           {isStampCardPreviewEnabled() && (
-            <span className="rounded bg-white/15 px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider uppercase text-white/95">
+            <span
+              className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold tracking-wider uppercase ${
+                isCompleted
+                  ? "border border-[#FFD9C2] bg-[#FFF0E6] text-[#C3441B]"
+                  : "bg-white/15 text-white/95"
+              }`}
+            >
               Xem trước
             </span>
           )}
@@ -385,7 +395,11 @@ export function StampCard({ count, mode = "active" }: StampCardProps) {
 
         {mode === "active" && (
           <span
-            className="shrink-0 rounded-full bg-white px-2.5 py-0.5 font-display text-[12px] font-extrabold text-[#C3441B] tabular-nums"
+            className={`shrink-0 rounded-full px-2.5 py-0.5 font-display text-[12px] font-extrabold tabular-nums ${
+              isCompleted
+                ? "bg-[#C3441B] text-white"
+                : "bg-white text-[#C3441B]"
+            }`}
             aria-live="polite"
           >
             {effectiveCount}/3
