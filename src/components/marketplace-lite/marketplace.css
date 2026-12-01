@@ -222,41 +222,46 @@ html {
 }
 
 .dinner-table-header-intro {
+  width: 100%;
   max-width: 660px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .dinner-table-eyebrow {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #c3441b;
-  background: #fff0e6;
-  border: 1px solid #ffd9c2;
-  border-radius: 999px;
-  padding: 5px 12px;
-  width: fit-content;
+  padding-bottom: 4px;
+}
+
+.dinner-table-eyebrow-loc {
+  color: #54625e;
+  font-weight: 600;
 }
 
 .dinner-table-headline {
   font-family: var(--market-display);
-  font-size: clamp(28px, 3.6vw, 40px);
-  font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.025em;
+  font-size: clamp(30px, 4vw, 44px);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
   color: #182420;
   margin: 0;
 }
 
 .dinner-table-lead {
+  font-family: var(--font-sans);
   font-size: 14.5px;
-  line-height: 1.55;
+  line-height: 1.45;
   color: #54625e;
   margin: 0;
   max-width: 58ch;
@@ -1172,9 +1177,9 @@ html {
 
   /* Explore Mobile Density Optimization */
   .marketplace-catalog.dinner-table-stage { padding-block: 16px 48px; }
-  .dinner-table-header { gap: 10px; margin-bottom: 14px; padding-bottom: 12px; }
-  .dinner-table-headline { font-size: 1.55rem; line-height: 1.12; }
-  .dinner-table-lead { display: none; }
+  .dinner-table-header { gap: 8px; margin-bottom: 12px; padding-bottom: 10px; }
+  .dinner-table-headline { font-size: 1.85rem; line-height: 1.06; }
+  .dinner-table-lead { font-size: 13.5px; }
   .dinner-table-meta-group {
     flex-direction: row;
     flex-wrap: wrap;

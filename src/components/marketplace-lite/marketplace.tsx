@@ -876,14 +876,15 @@ export function Marketplace({
               <div className="dinner-table-header">
                 <div className="dinner-table-header-intro">
                   <div className="dinner-table-eyebrow">
-                    <span>THỰC ĐƠN CUỐI NGÀY · TP. HỒ CHÍ MINH</span>
+                    <span>THE DINNER EDITION</span>
+                    <span className="dinner-table-eyebrow-loc">SAIGON, VN</span>
                   </div>
                   <h1 id="catalog-heading" className="dinner-table-headline">
-                    Túi ngon mở giữ tối nay.
+                    <span className="block text-[#182420]">Ngon đúng gu.</span>
+                    <span className="block text-[#C3441B]">Hời đúng lúc.</span>
                   </h1>
                   <p className="dinner-table-lead">
-                    Mỗi phần ăn là các món tươi ngon chuẩn bị trong ngày tại bếp đối tác. Đặt giữ
-                    trực tuyến miễn phí và thanh toán trực tiếp tại quán khi nhận túi.
+                    Một bữa ngon, một lựa chọn tử tế.
                   </p>
                 </div>
 
