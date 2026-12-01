@@ -136,6 +136,7 @@ describe("PickupVerifyComponent (Route /pickup/verify)", () => {
       expect(reportSpy).toHaveBeenCalledWith({
         reportProof: "v1.proof.encrypted",
         idempotencyKey: expect.any(String),
+        fulfilledQuantity: 3,
       });
     });
 
