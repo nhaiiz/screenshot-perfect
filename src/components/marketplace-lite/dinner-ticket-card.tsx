@@ -31,6 +31,8 @@ export function DinnerTicketCard({
 
   const isConfirmed = reservation.status === "confirmed";
   const isExpired = reservation.status === "expired";
+  const rewardPricing = reservation.reward_pricing;
+  const isRewardTicket = Boolean(rewardPricing);
   const bagTitle = reservation.bag_title || fallbackBagTitle || "Túi phần ăn";
   const storeName = reservation.store_name || fallbackStoreName || "Cửa hàng đối tác";
   const storeAddress = reservation.store_address || fallbackStoreAddress || "";
@@ -97,7 +99,12 @@ export function DinnerTicketCard({
 
       {/* Meal & Store Summary */}
       <div className="px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
-        <div className="space-y-1">
+        <div className="space-y-1.5">
+          {isRewardTicket && (
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#F2A93B] bg-[#FFF6E3] px-3 py-0.5 text-[11px] font-extrabold tracking-[0.06em] text-[#9A5B00] uppercase">
+              <span>BỮA TẶNG RESCUE CLUB</span>
+            </div>
+          )}
           <p className="text-[12.5px] font-semibold text-[#C3441B]">
             Phần ăn đã giữ · Số lượng {reservation.quantity} túi
           </p>
@@ -134,19 +141,46 @@ export function DinnerTicketCard({
         </dl>
 
         {/* Payment at Store Ledger — Honey Cream Highlight */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#F3D8A0] bg-[#FFF6E3] px-4 py-3 print:bg-transparent">
-          <div>
-            <span className="block text-[13px] font-bold text-[#182420]">
-              Thanh toán trực tiếp tại cửa hàng
-            </span>
-            <span className="text-[12px] text-[#7C4A05]">
-              Không cần thanh toán trước trên ứng dụng
+        {rewardPricing ? (
+          <div
+            data-testid="reward-ticket-pricing"
+            className="mt-4 space-y-2 rounded-[14px] border border-[#F2A93B] bg-[#FFF6E3] px-4 py-3.5 print:bg-transparent"
+          >
+            <div className="flex items-center justify-between text-[13px] text-[#54625E] tabular-nums">
+              <span>Giá túi:</span>
+              <span className="font-semibold text-[#182420]">{formatPrice(rewardPricing.grossVnd)}</span>
+            </div>
+            <div className="flex items-center justify-between text-[13px] text-[#C3441B] tabular-nums">
+              <span>Ưu đãi Golden Ticket:</span>
+              <span className="font-semibold">−{formatPrice(rewardPricing.discountVnd)}</span>
+            </div>
+            <div className="flex items-center justify-between border-t border-[#F3D8A0] pt-2 tabular-nums">
+              <div>
+                <span className="block text-[13.5px] font-bold text-[#182420]">Cần thanh toán:</span>
+                <span className="text-[11.5px] text-[#7C4A05]">
+                  VNVH tài trợ bữa tặng · Không thu tiền mặt tại quầy
+                </span>
+              </div>
+              <span className="font-sans text-xl font-bold text-[#287A4D] sm:text-2xl">
+                {formatPrice(rewardPricing.customerPayableVnd)}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#F3D8A0] bg-[#FFF6E3] px-4 py-3 print:bg-transparent">
+            <div>
+              <span className="block text-[13px] font-bold text-[#182420]">
+                Thanh toán trực tiếp tại cửa hàng
+              </span>
+              <span className="text-[12px] text-[#7C4A05]">
+                Không cần thanh toán trước trên ứng dụng
+              </span>
+            </div>
+            <span className="font-sans text-xl font-bold text-[#C3441B] tabular-nums sm:text-2xl">
+              {formatPrice(totalPrice)}
             </span>
           </div>
-          <span className="font-sans text-xl font-bold text-[#C3441B] tabular-nums sm:text-2xl">
-            {formatPrice(totalPrice)}
-          </span>
-        </div>
+        )}
       </div>
 
       {/* Ticket Serrated Perforation Divider */}

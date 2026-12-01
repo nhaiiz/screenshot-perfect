@@ -16,6 +16,7 @@
  */
 
 import { fetchCsrfToken, clearCachedCsrfToken } from "./interest-api";
+import type { RewardPricingData } from "./reservation-api";
 
 // ============================================================================
 // DTO & Interface Definitions
@@ -101,6 +102,13 @@ export interface AdminReconciliationHistory {
 export interface AdminReservationDetailResponse {
   reservation: AdminReservationItem;
   history: AdminReconciliationHistory[];
+  rewardPricing?: RewardPricingData | null;
+}
+
+export interface AdminRewardNoShowResult {
+  state: "no_show";
+  releasedAt: string;
+  replayed: boolean;
 }
 
 export interface AdminReconcileReceipt {
@@ -521,6 +529,7 @@ export async function reconcileAdminPickup(
     expectedRevision: number;
     evidence: "report" | "manual";
     reason: string;
+    fulfilledQuantity?: number;
     idempotencyKey?: string;
   },
 ): Promise<AdminApiResult<AdminReconcileReceipt>> {
@@ -534,6 +543,28 @@ export async function reconcileAdminPickup(
         state: input.state,
         expectedRevision: input.expectedRevision,
         evidence: input.evidence,
+        reason: input.reason.trim(),
+        ...(input.state === "confirmed" && input.fulfilledQuantity !== undefined
+          ? { fulfilledQuantity: input.fulfilledQuantity }
+          : {}),
+      },
+    },
+  );
+}
+
+export async function confirmAdminRewardNoShow(
+  id: string,
+  input: {
+    expectedRevision: number;
+    reason: string;
+  },
+): Promise<AdminApiResult<AdminRewardNoShowResult>> {
+  return fetchAdminApi<AdminRewardNoShowResult>(
+    `/api/v2/admin/reservations/${encodeURIComponent(id)}/reward-no-show`,
+    {
+      method: "POST",
+      body: {
+        expectedRevision: input.expectedRevision,
         reason: input.reason.trim(),
       },
     },

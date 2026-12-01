@@ -10,6 +10,7 @@ import {
 } from "./stamp-card";
 import { MyReservations } from "./my-reservations";
 import * as api from "@/lib/marketplace/reservation-api";
+import * as loyaltyApi from "@/lib/marketplace/loyalty-api";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -167,24 +168,26 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
     expect(localStorage.length).toBe(0);
   });
 
-  it("integrates StampCard into MyReservations without bypassing authentication", async () => {
+  it("hides StampCard for unauthenticated guests on MyReservations", async () => {
     vi.spyOn(api, "getCustomerSession").mockResolvedValue({
       ok: true,
       status: 200,
       session: anonymousSession,
     });
     const historySpy = vi.spyOn(api, "getMyReservations");
+    const loyaltySpy = vi.spyOn(loyaltyApi, "getMyLoyalty");
 
     render(<MyReservations />);
 
-    // Guest sees OTP login AND guest StampCard, never reservation history or preview controls
+    // Guest sees OTP login, never StampCard, reservation history, or preview controls
     expect(await screen.findByLabelText("Email")).toBeInTheDocument();
-    expect(screen.getByTestId("vnvh-stamp-card")).toHaveAttribute("data-stamp-mode", "guest");
+    expect(screen.queryByTestId("vnvh-stamp-card")).not.toBeInTheDocument();
     expect(screen.queryByTestId("stamp-preview-controls")).not.toBeInTheDocument();
     expect(historySpy).not.toHaveBeenCalled();
+    expect(loyaltySpy).not.toHaveBeenCalled();
   });
 
-  it("switches preview states directly on ready MyReservations page alongside real tickets", async () => {
+  it("loads authoritative loyalty on ready MyReservations and supports dev preview switching", async () => {
     vi.spyOn(api, "getCustomerSession").mockResolvedValue({
       ok: true,
       status: 200,
@@ -195,20 +198,189 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
       status: 200,
       reservations: [sampleReservation],
     });
+    vi.spyOn(loyaltyApi, "getMyLoyalty").mockResolvedValue({
+      ok: true,
+      status: 200,
+      card: {
+        campaignId: "61100000-0000-4000-8000-000000000001",
+        cardId: "61400000-0000-4000-8000-000000000001",
+        cycle: 1,
+        stamps: 0,
+        confirmedStamps: 0,
+        pendingStamps: 0,
+        displayedStamps: 0,
+        stampsRequired: 3,
+        cardRevision: 1,
+        pendingSources: [],
+        lastProvisionalRevocationAt: null,
+        earningOpen: true,
+        confirmationPending: false,
+        state: "earning",
+        reward: null,
+        updatedAt: "2026-12-01T10:00:00Z",
+      },
+    });
 
     render(<MyReservations />);
 
     expect(await screen.findByText("Túi cơm tối ấm bụng")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Vé của tôi" })).toBeInTheDocument();
-    // Standalone Refresh button must be removed
     expect(screen.queryByRole("button", { name: /Làm mới/i })).not.toBeInTheDocument();
 
-    const card = screen.getByTestId("vnvh-stamp-card");
+    const card = await screen.findByTestId("vnvh-stamp-card");
     expect(card).toHaveAttribute("data-stamp-count", "0");
 
     fireEvent.click(screen.getByRole("button", { name: "3/3" }));
     expect(card).toHaveAttribute("data-stamp-count", "3");
     expect(screen.getByText("Một bữa ngon dành riêng cho bạn!")).toBeInTheDocument();
     expect(localStorage.length).toBe(0);
+  });
+
+  it("maps L01.3 provisional, 3-pending, available, held, and review_required states accurately", () => {
+    const base: loyaltyApi.LoyaltyCardData = {
+      campaignId: "61100000-0000-4000-8000-000000000001",
+      cardId: "61400000-0000-4000-8000-000000000001",
+      cycle: 1,
+      stamps: 1,
+      confirmedStamps: 1,
+      pendingStamps: 1,
+      displayedStamps: 2,
+      stampsRequired: 3,
+      cardRevision: 2,
+      pendingSources: [{ sourceId: "61300000-0000-4000-8000-000000000001", slots: 1 }],
+      lastProvisionalRevocationAt: null,
+      earningOpen: true,
+      confirmationPending: false,
+      state: "earning",
+      reward: null,
+      updatedAt: "2026-12-01T10:00:00Z",
+    };
+
+    const onRedeem = vi.fn();
+    const onHeld = vi.fn();
+
+    const { rerender } = render(
+      <StampCard loyalty={base} onRedeemClick={onRedeem} onViewHeldTicket={onHeld} />
+    );
+    expect(screen.getByText("Dấu mới đang chờ xác nhận.")).toBeInTheDocument();
+    expect(screen.queryByTestId("golden-ticket-cta")).not.toBeInTheDocument();
+
+    // 3 displayed stamps awaiting confirmation: Golden Ticket remains locked
+    rerender(
+      <StampCard
+        loyalty={{
+          ...base,
+          stamps: 1,
+          confirmedStamps: 1,
+          pendingStamps: 2,
+          displayedStamps: 3,
+          confirmationPending: true,
+          cardRevision: 3,
+        }}
+        onRedeemClick={onRedeem}
+      />
+    );
+    expect(screen.getByText("Đủ dấu rồi! Đang chờ xác nhận.")).toBeInTheDocument();
+    expect(screen.queryByTestId("golden-ticket-cta")).not.toBeInTheDocument();
+
+    // 3 confirmed stamps -> Golden Ticket unlocked
+    rerender(
+      <StampCard
+        loyalty={{
+          ...base,
+          stamps: 3,
+          confirmedStamps: 3,
+          pendingStamps: 0,
+          displayedStamps: 3,
+          confirmationPending: false,
+          state: "complete",
+          reward: { id: "61400000-0000-4000-8000-000000000001", state: "available", maxListedPriceVnd: 39000 },
+          cardRevision: 4,
+        }}
+        onRedeemClick={onRedeem}
+      />
+    );
+    fireEvent.click(screen.getByTestId("golden-ticket-cta"));
+    expect(onRedeem).toHaveBeenCalledTimes(1);
+
+    // Held reward
+    rerender(
+      <StampCard
+        loyalty={{
+          ...base,
+          stamps: 3,
+          confirmedStamps: 3,
+          pendingStamps: 0,
+          displayedStamps: 3,
+          state: "complete",
+          reward: { id: "61400000-0000-4000-8000-000000000001", state: "held", maxListedPriceVnd: 39000 },
+          cardRevision: 5,
+        }}
+        onViewHeldTicket={onHeld}
+      />
+    );
+    expect(screen.getByText("Bữa tặng đang chờ bạn đến nhận.")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("golden-ticket-held-btn"));
+    expect(onHeld).toHaveBeenCalledTimes(1);
+
+    // Review required
+    rerender(
+      <StampCard
+        loyalty={{
+          ...base,
+          stamps: 3,
+          confirmedStamps: 3,
+          pendingStamps: 0,
+          displayedStamps: 3,
+          state: "complete",
+          reward: { id: "61400000-0000-4000-8000-000000000001", state: "review_required", maxListedPriceVnd: 39000 },
+          cardRevision: 6,
+        }}
+        onRedeemClick={onRedeem}
+      />
+    );
+    expect(screen.getByText(/Quyền bữa tặng đang được kiểm tra lại/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("golden-ticket-cta")).not.toBeInTheDocument();
+  });
+
+  it("does not replay stamp earning animation when a provisional source becomes confirmed", () => {
+    const timelineSpy = vi.spyOn(gsap, "timeline");
+    const provisional: loyaltyApi.LoyaltyCardData = {
+      campaignId: "61100000-0000-4000-8000-000000000001",
+      cardId: "61400000-0000-4000-8000-000000000001",
+      cycle: 1,
+      stamps: 0,
+      confirmedStamps: 0,
+      pendingStamps: 1,
+      displayedStamps: 1,
+      stampsRequired: 3,
+      cardRevision: 2,
+      pendingSources: [{ sourceId: "61300000-0000-4000-8000-000000000001", slots: 1 }],
+      lastProvisionalRevocationAt: null,
+      earningOpen: true,
+      confirmationPending: false,
+      state: "earning",
+      reward: null,
+      updatedAt: "2026-12-01T10:00:00Z",
+    };
+
+    const { rerender } = render(<StampCard loyalty={provisional} />);
+    expect(timelineSpy).not.toHaveBeenCalled();
+
+    // Confirm the same provisional stamp (displayed stays 1, confirmed becomes 1, pending becomes 0)
+    rerender(
+      <StampCard
+        loyalty={{
+          ...provisional,
+          stamps: 1,
+          confirmedStamps: 1,
+          pendingStamps: 0,
+          displayedStamps: 1,
+          pendingSources: [],
+          cardRevision: 3,
+        }}
+      />
+    );
+    expect(timelineSpy).not.toHaveBeenCalled();
   });
 });

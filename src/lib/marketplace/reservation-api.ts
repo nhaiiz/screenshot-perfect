@@ -45,6 +45,14 @@ export interface AuthSessionData {
   csrfToken: string;
 }
 
+export interface RewardPricingData {
+  grossVnd: number;
+  discountVnd: number;
+  customerPayableVnd: 0;
+  fundingSource: "VNVH";
+  partnerSettlementVnd: number | null;
+}
+
 /** Canonical snake_case DTO returned by Codex PR05.2 backend */
 export interface ConfirmedReservationData {
   id: string;
@@ -57,6 +65,7 @@ export interface ConfirmedReservationData {
   quantity: number;
   unit_price: number; // in VND
   total_price: number; // in VND
+  reward_pricing?: RewardPricingData;
   pickup_starts_at: string; // ISO 8601 UTC
   pickup_ends_at: string; // ISO 8601 UTC
   active_date: string; // YYYY-MM-DD

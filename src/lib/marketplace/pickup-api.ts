@@ -84,6 +84,7 @@ export type PickupVerificationResult =
 
 export interface PickupReportRequest {
   reportProof: string;
+  fulfilledQuantity?: number | undefined;
   idempotencyKey?: string | undefined;
 }
 
@@ -181,6 +182,8 @@ function mapPickupErrorCode(code: string, status: number, retryAfter?: number): 
       return "Không tìm thấy dữ liệu yêu cầu.";
     case "PICKUP_PIN_RETRY":
       return "Mã PIN ngẫu nhiên bị trùng, vui lòng bấm thử lại để hệ thống tạo mã mới.";
+    case "IDEMPOTENCY_CONFLICT":
+      return "Báo cáo trước đó đã ghi nhận số lượng giao khác. Vui lòng kiểm tra lại.";
     default:
       if (status === 403) {
         return "Xác minh thất bại. Mã QR hoặc mã PIN không hợp lệ.";
@@ -481,6 +484,19 @@ export async function submitPickupReport(
     };
   }
 
+  const fulfilledQty = params.fulfilledQuantity;
+  if (
+    fulfilledQty !== undefined &&
+    (!Number.isInteger(fulfilledQty) || fulfilledQty < 1 || fulfilledQty > 3)
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      code: "BAD_REQUEST",
+      message: "Số lượng giao thực tế phải từ 1 đến 3 túi.",
+    };
+  }
+
   const idempotencyKey = params.idempotencyKey?.trim() || generateReportIdempotencyKey();
 
   const performCall = async (csrfToken: string): Promise<Response> => {
@@ -493,7 +509,10 @@ export async function submitPickupReport(
         "X-CSRF-Token": csrfToken,
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify({ reportProof: proof }),
+      body: JSON.stringify({
+        reportProof: proof,
+        ...(fulfilledQty === undefined ? {} : { fulfilledQuantity: fulfilledQty }),
+      }),
     });
   };
 

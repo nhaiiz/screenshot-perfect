@@ -1,16 +1,28 @@
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
+import { ArrowRight, Clock3, Gift, ShieldAlert } from "lucide-react";
+import type { LoyaltyCardData } from "@/lib/marketplace/loyalty-api";
 import "./stamp-card.css";
 
 export type StampCount = 0 | 1 | 2 | 3;
-export type StampCardMode = "active" | "guest" | "unavailable";
+export type StampCardMode = "active" | "guest" | "unavailable" | "loading" | "error";
 export type StampPreviewState = "0" | "1" | "2" | "3" | "guest" | "unavailable";
 
 export interface StampCardProps {
-  /** Number of earned stamps in preview (0 to 3). */
-  count: StampCount;
-  /** Presentation mode: active progress, signed-out guest, or feature unavailable. */
+  /** Number of earned stamps in preview (0 to 3). Ignored when `loyalty` is passed. */
+  count?: StampCount;
+  /** Presentation mode: active progress, signed-out guest, loading, error, or feature unavailable. */
   mode?: StampCardMode;
+  /** Authoritative loyalty snapshot from GET /api/v2/me/loyalty. */
+  loyalty?: LoyaltyCardData | null;
+  /** Compact error banner text when loyalty fetch failed. */
+  errorMessage?: string | null;
+  /** Notice shown when a provisional stamp was revoked during reconciliation. */
+  revocationNotice?: string | null;
+  /** Callback when customer taps the unlocked Golden Ticket to open reward selection. */
+  onRedeemClick?: () => void;
+  /** Callback when customer taps to open an already-held reward reservation ticket. */
+  onViewHeldTicket?: () => void;
   /** Development-only callback when PO taps the next empty slot to preview earning animation. */
   onPreviewIncrement?: (nextCount: StampCount) => void;
 }
@@ -213,10 +225,100 @@ function GoldenTicketArtwork({ unlocked }: { unlocked: boolean }) {
   );
 }
 
-export function StampCard({ count, mode = "active", onPreviewIncrement }: StampCardProps) {
-  const effectiveCount: StampCount = mode === "active" ? count : 0;
-  const isCompleted = mode === "active" && effectiveCount === 3;
-  const previewEnabled = isStampCardPreviewEnabled();
+interface LoyaltyMotionSnapshot {
+  cardId: string | null;
+  cardRevision: number | null;
+  displayed: StampCount;
+  confirmed: StampCount;
+  pendingSourceIds: string[];
+  rewardAvailable: boolean;
+}
+
+function clampStampCount(n: number): StampCount {
+  if (n <= 0) return 0;
+  if (n === 1) return 1;
+  if (n === 2) return 2;
+  return 3;
+}
+
+function resolveAuthoritativeMessage(loyalty: LoyaltyCardData): string {
+  const confirmed = clampStampCount(loyalty.confirmedStamps ?? loyalty.stamps);
+  const pending = clampStampCount(loyalty.pendingStamps ?? 0);
+  const displayed = clampStampCount(loyalty.displayedStamps ?? confirmed + pending);
+
+  if (loyalty.state === "inactive") {
+    return "Thẻ tích tem hiện chưa mở.";
+  }
+
+  if (loyalty.reward) {
+    if (loyalty.reward.state === "available") {
+      return "Một bữa ngon dành riêng cho bạn!";
+    }
+    if (loyalty.reward.state === "held") {
+      return "Bữa tặng đang chờ bạn đến nhận.";
+    }
+    return "Quyền bữa tặng đang được kiểm tra lại. Vui lòng chờ đối soát.";
+  }
+
+  if (loyalty.confirmationPending || (displayed === 3 && pending > 0)) {
+    return "Đủ dấu rồi! Đang chờ xác nhận.";
+  }
+
+  if (pending > 0) {
+    return "Dấu mới đang chờ xác nhận.";
+  }
+
+  if (loyalty.earningOpen === false) {
+    return "Chiến dịch tích dấu đã tạm đóng.";
+  }
+
+  return CONTEXTUAL_MESSAGES[confirmed];
+}
+
+export function StampCard({
+  count = 0,
+  mode: explicitMode,
+  loyalty,
+  errorMessage,
+  revocationNotice,
+  onRedeemClick,
+  onViewHeldTicket,
+  onPreviewIncrement,
+}: StampCardProps) {
+  const hasLoyaltyPayload = Boolean(loyalty);
+  const mode: StampCardMode = explicitMode
+    ? explicitMode
+    : loyalty
+      ? loyalty.state === "inactive"
+        ? "unavailable"
+        : "active"
+      : "active";
+
+  const confirmedCount: StampCount =
+    mode === "active"
+      ? loyalty
+        ? clampStampCount(loyalty.confirmedStamps ?? loyalty.stamps)
+        : count
+      : 0;
+  const pendingCount: StampCount =
+    mode === "active" && loyalty ? clampStampCount(loyalty.pendingStamps ?? 0) : 0;
+  const effectiveCount: StampCount =
+    mode === "active"
+      ? loyalty
+        ? clampStampCount(loyalty.displayedStamps ?? confirmedCount + pendingCount)
+        : count
+      : 0;
+
+  // Authoritative Golden Ticket unlock: ONLY when backend reports state === "complete" & reward != null
+  // (or in dev-preview mode when no loyalty payload is provided and count === 3).
+  const rewardState = loyalty?.reward?.state ?? null;
+  const isRewardAvailable = loyalty
+    ? loyalty.state === "complete" && rewardState === "available"
+    : mode === "active" && effectiveCount === 3;
+  const isRewardHeld = Boolean(loyalty && rewardState === "held");
+  const isRewardUnderReview = Boolean(loyalty && rewardState === "review_required");
+  const isCompleted = isRewardAvailable || isRewardHeld;
+  const previewEnabled = !hasLoyaltyPayload && isStampCardPreviewEnabled();
 
   const stickerRefs = useRef<Array<HTMLSpanElement | null>>([null, null, null]);
   const ringRefs = useRef<Array<HTMLSpanElement | null>>([null, null, null]);
@@ -224,13 +326,28 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
   const badgeRef = useRef<HTMLSpanElement | null>(null);
   const rewardRef = useRef<HTMLDivElement | null>(null);
 
-  const prevCountRef = useRef<StampCount>(effectiveCount);
+  const prevSnapshotRef = useRef<LoyaltyMotionSnapshot | null>(null);
   const prevModeRef = useRef<StampCardMode>(mode);
 
+  const currentCardId = loyalty?.cardId ?? null;
+  const currentRevision = loyalty?.cardRevision ?? null;
+  const currentSourceKey = (loyalty?.pendingSources ?? []).map((s) => s.sourceId).join(",");
+
   useEffect(() => {
-    const prevCount = prevCountRef.current;
+    const prevSnapshot = prevSnapshotRef.current;
     const prevMode = prevModeRef.current;
-    prevCountRef.current = effectiveCount;
+    const currentSourceIds = currentSourceKey ? currentSourceKey.split(",") : [];
+
+    const nextSnapshot: LoyaltyMotionSnapshot = {
+      cardId: currentCardId,
+      cardRevision: currentRevision,
+      displayed: effectiveCount,
+      confirmed: confirmedCount,
+      pendingSourceIds: currentSourceIds,
+      rewardAvailable: isRewardAvailable,
+    };
+
+    prevSnapshotRef.current = nextSnapshot;
     prevModeRef.current = mode;
 
     if (mode !== "active") {
@@ -240,11 +357,47 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
       return;
     }
 
-    // Do not replay stamp animation on initial page load or refresh
-    const shouldAnimate = prevMode === "active" && effectiveCount > prevCount;
     const reduced = prefersReducedMotion();
+    let shouldAnimateStamps = false;
+    let animateFromIdx: number = effectiveCount;
+    let shouldAnimateReward = false;
 
-    if (!shouldAnimate || reduced) {
+    if (prevSnapshot && prevMode === "active") {
+      if (hasLoyaltyPayload && loyalty) {
+        // Authoritative L01.3 motion rules:
+        // Only animate new stamp after an initial snapshot in the same session, same cardId,
+        // cardRevision changed, displayed increased, and there is a new pending sourceId.
+        const sameCard = prevSnapshot.cardId === currentCardId && currentCardId !== null;
+        const revisionChanged = prevSnapshot.cardRevision !== currentRevision;
+        const hasNewPendingSource = currentSourceIds.some(
+          (id) => !prevSnapshot.pendingSourceIds.includes(id)
+        );
+        if (
+          sameCard &&
+          revisionChanged &&
+          effectiveCount > prevSnapshot.displayed &&
+          hasNewPendingSource
+        ) {
+          shouldAnimateStamps = true;
+          animateFromIdx = prevSnapshot.displayed;
+        }
+        // Golden Ticket reveal only when transitioning to available on the same card
+        if (
+          sameCard &&
+          !prevSnapshot.rewardAvailable &&
+          isRewardAvailable
+        ) {
+          shouldAnimateReward = true;
+        }
+      } else if (effectiveCount > prevSnapshot.displayed) {
+        // Dev preview interactive mode
+        shouldAnimateStamps = true;
+        animateFromIdx = prevSnapshot.displayed;
+        shouldAnimateReward = effectiveCount === 3;
+      }
+    }
+
+    if ((!shouldAnimateStamps && !shouldAnimateReward) || reduced) {
       stickerRefs.current.forEach((el, idx) => {
         if (!el) return;
         if (idx < effectiveCount) {
@@ -275,8 +428,7 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
     }
 
     const ctx = gsap.context(() => {
-      // Ensure already-earned stickers and segments stay locked in their final state
-      for (let idx = 0; idx < prevCount; idx++) {
+      for (let idx = 0; idx < animateFromIdx; idx++) {
         const prevSticker = stickerRefs.current[idx];
         const prevSeg = segmentRefs.current[idx];
         if (prevSticker) {
@@ -294,79 +446,112 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
 
       const tl = gsap.timeline();
 
-      for (let idx = prevCount; idx < effectiveCount; idx++) {
-        const sticker = stickerRefs.current[idx];
-        const ring = ringRefs.current[idx];
-        const seg = segmentRefs.current[idx];
-        const targetRot = STAMP_ROTATIONS[idx] ?? 0;
+      if (shouldAnimateStamps) {
+        for (let idx = animateFromIdx; idx < effectiveCount; idx++) {
+          const sticker = stickerRefs.current[idx];
+          const ring = ringRefs.current[idx];
+          const seg = segmentRefs.current[idx];
+          const targetRot = STAMP_ROTATIONS[idx] ?? 0;
 
-        if (sticker) {
-          tl.fromTo(
-            sticker,
-            { scale: 2.1, opacity: 0, y: -8, rotation: targetRot - 28 },
-            {
-              scale: 0.9,
-              opacity: 1,
-              y: 0,
-              rotation: targetRot,
-              duration: 0.18,
-              ease: "power3.in",
-            },
-            idx === prevCount ? 0 : ">-0.06"
-          ).to(sticker, {
-            scale: 1,
-            duration: 0.22,
-            ease: "back.out(2.2)",
-          });
+          if (sticker) {
+            tl.fromTo(
+              sticker,
+              { scale: 2.1, opacity: 0, y: -8, rotation: targetRot - 28 },
+              {
+                scale: 0.9,
+                opacity: 1,
+                y: 0,
+                rotation: targetRot,
+                duration: 0.18,
+                ease: "power3.in",
+              },
+              idx === animateFromIdx ? 0 : ">-0.06"
+            ).to(sticker, {
+              scale: 1,
+              duration: 0.22,
+              ease: "back.out(2.2)",
+            });
+          }
+
+          if (ring) {
+            tl.fromTo(
+              ring,
+              { scale: 1, opacity: 0.9 },
+              { scale: 1.48, opacity: 0, duration: 0.42, ease: "power2.out" },
+              "<0.04"
+            );
+          }
+
+          if (seg) {
+            tl.fromTo(
+              seg,
+              { scaleX: 0, opacity: 0.45 },
+              { scaleX: 1, opacity: 1, duration: 0.22, ease: "power2.out" },
+              "<"
+            );
+          }
         }
 
-        if (ring) {
+        if (badgeRef.current) {
           tl.fromTo(
-            ring,
-            { scale: 1, opacity: 0.9 },
-            { scale: 1.48, opacity: 0, duration: 0.42, ease: "power2.out" },
-            "<0.04"
+            badgeRef.current,
+            { scale: 1.24, rotation: -6 },
+            { scale: 1, rotation: 0, duration: 0.26, ease: "back.out(2)" },
+            0.08
           );
         }
-
-        if (seg) {
-          tl.fromTo(
-            seg,
-            { scaleX: 0, opacity: 0.45 },
-            { scaleX: 1, opacity: 1, duration: 0.22, ease: "power2.out" },
-            "<"
-          );
-        }
+      } else {
+        // Ensure stickers stay static when only reward reveal plays
+        stickerRefs.current.forEach((el, idx) => {
+          if (el && idx < effectiveCount) {
+            gsap.set(el, { scale: 1, opacity: 1, y: 0, rotation: STAMP_ROTATIONS[idx] ?? 0 });
+          }
+        });
+        segmentRefs.current.forEach((seg, idx) => {
+          if (seg) {
+            gsap.set(seg, {
+              scaleX: idx < effectiveCount ? 1 : 0,
+              opacity: idx < effectiveCount ? 1 : 0.45,
+            });
+          }
+        });
       }
 
-      if (badgeRef.current) {
-        tl.fromTo(
-          badgeRef.current,
-          { scale: 1.24, rotation: -6 },
-          { scale: 1, rotation: 0, duration: 0.26, ease: "back.out(2)" },
-          0.08
-        );
-      }
-
-      if (effectiveCount === 3 && rewardRef.current) {
+      if (shouldAnimateReward && rewardRef.current) {
         tl.fromTo(
           rewardRef.current,
           { scale: 0.9, opacity: 0.7 },
           { scale: 1, opacity: 1, duration: 0.32, ease: "back.out(1.8)" },
-          "-=0.14"
+          shouldAnimateStamps ? "-=0.14" : 0
         );
       }
     });
 
     return () => ctx.revert();
-  }, [effectiveCount, mode]);
+  }, [
+    confirmedCount,
+    currentCardId,
+    currentRevision,
+    currentSourceKey,
+    effectiveCount,
+    hasLoyaltyPayload,
+    isRewardAvailable,
+    loyalty,
+    mode,
+  ]);
 
   const contextMessage =
     mode === "guest"
       ? "Đăng nhập Dinner Pass để giữ tem."
-      : mode === "unavailable"
-      ? "Thẻ tích tem hiện chưa mở."
-      : CONTEXTUAL_MESSAGES[effectiveCount];
+      : mode === "loading"
+        ? "Đang tải thẻ tích tem của bạn…"
+        : mode === "error"
+          ? errorMessage || "Tạm thời không thể tải thẻ tích tem. Các vé của bạn vẫn hoạt động bình thường."
+          : mode === "unavailable"
+            ? "Thẻ tích tem hiện chưa mở."
+            : loyalty
+              ? resolveAuthoritativeMessage(loyalty)
+              : CONTEXTUAL_MESSAGES[effectiveCount];
 
   return (
     <section
@@ -374,6 +559,9 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
       data-testid="vnvh-stamp-card"
       data-stamp-mode={mode}
       data-stamp-count={effectiveCount}
+      data-stamp-confirmed={confirmedCount}
+      data-stamp-pending={pendingCount}
+      data-reward-state={rewardState ?? "none"}
       className={`vnvh-stamp-v3 print:hidden ${
         isCompleted ? "vnvh-stamp-v3--completed" : ""
       }`}
@@ -387,6 +575,11 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
           {previewEnabled && (
             <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white">
               Xem trước
+            </span>
+          )}
+          {loyalty?.cycle && mode === "active" && (
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-white/95">
+              Vòng {loyalty.cycle}
             </span>
           )}
         </div>
@@ -410,103 +603,152 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
       </h2>
 
       {/* 4-Slot Collectible Grid: 3 Recessed Holes + 1 Wider Golden Ticket Stub */}
-      <div
-        className="vnvh-stamp-v3__grid mt-3.5"
-        role="list"
-        aria-label="Các ô tem tích lũy"
-      >
-        {[0, 1, 2].map((slotIdx) => {
-          const isFilled = mode === "active" && slotIdx < effectiveCount;
-          const isNextPreviewSlot =
-            previewEnabled &&
-            Boolean(onPreviewIncrement) &&
-            mode === "active" &&
-            slotIdx === effectiveCount &&
-            effectiveCount < 3;
-
-          const label = STAMP_LABELS[slotIdx] ?? `Túi ${slotIdx + 1}`;
-          const slotAria = isFilled
-            ? `${label}: đã nhận dấu`
-            : isNextPreviewSlot
-            ? `${label}: chạm để xem trước đóng dấu`
-            : `${label}: chưa nhận`;
-
-          return (
-            <div key={label} role="listitem" className="vnvh-stamp-v3__cell">
-              <button
-                type="button"
-                aria-label={slotAria}
-                disabled={!isNextPreviewSlot}
-                onClick={() => {
-                  if (isNextPreviewSlot && onPreviewIncrement) {
-                    onPreviewIncrement((effectiveCount + 1) as StampCount);
-                  }
-                }}
-                className={`vnvh-stamp-v3__slot ${
-                  isNextPreviewSlot ? "cursor-pointer" : "cursor-default"
-                }`}
-              >
-                <span
-                  className={`vnvh-stamp-v3__hole ${
-                    isNextPreviewSlot ? "vnvh-stamp-v3__hole--next" : ""
-                  }`}
-                />
-                <span
-                  ref={(el) => {
-                    stickerRefs.current[slotIdx] = el;
-                  }}
-                  style={{
-                    opacity: isFilled ? 1 : 0,
-                    transform: isFilled
-                      ? `rotate(${STAMP_ROTATIONS[slotIdx] ?? 0}deg)`
-                      : undefined,
-                  }}
-                  className="vnvh-stamp-v3__sticker"
-                >
-                  <StickerArtwork slotIndex={slotIdx} />
-                </span>
-                <span
-                  ref={(el) => {
-                    ringRefs.current[slotIdx] = el;
-                  }}
-                  className="vnvh-stamp-v3__impact-ring"
-                  aria-hidden="true"
-                />
-              </button>
-              <span className="text-[11px] font-medium text-white/90">{label}</span>
-            </div>
-          );
-        })}
-
-        {/* 4th Slot: The Golden Ticket */}
-        <div
-          role="listitem"
-          aria-label={
-            isCompleted
-              ? "Bữa tặng TẶNG 1: đã mở khóa"
-              : "Bữa tặng TẶNG 1: chưa mở khóa"
-          }
-          className="vnvh-stamp-v3__cell"
-        >
-          <div className="vnvh-stamp-v3__slot vnvh-stamp-v3__slot--reward">
+      {mode === "loading" ? (
+        <div className="mt-3.5 grid grid-cols-4 gap-2 sm:gap-3" aria-hidden="true">
+          {[0, 1, 2, 3].map((idx) => (
             <div
-              ref={rewardRef}
-              className={`vnvh-stamp-v3__stub ${
-                isCompleted ? "vnvh-stamp-v3__stub--unlocked" : ""
-              }`}
-            >
-              <GoldenTicketArtwork unlocked={isCompleted} />
-            </div>
-          </div>
-          <span className="text-[11px] font-medium text-white/90">Bữa tặng</span>
+              key={idx}
+              className="aspect-square w-full animate-pulse rounded-full bg-white/15"
+            />
+          ))}
         </div>
-      </div>
+      ) : (
+        <div
+          className="vnvh-stamp-v3__grid mt-3.5"
+          role="list"
+          aria-label="Các ô tem tích lũy"
+        >
+          {[0, 1, 2].map((slotIdx) => {
+            const isConfirmed = mode === "active" && slotIdx < confirmedCount;
+            const isPending =
+              mode === "active" && slotIdx >= confirmedCount && slotIdx < effectiveCount;
+            const isFilled = isConfirmed || isPending;
+            const isNextPreviewSlot =
+              previewEnabled &&
+              Boolean(onPreviewIncrement) &&
+              mode === "active" &&
+              slotIdx === effectiveCount &&
+              effectiveCount < 3;
+
+            const label = STAMP_LABELS[slotIdx] ?? `Túi ${slotIdx + 1}`;
+            const slotAria = isConfirmed
+              ? `${label}: đã xác nhận`
+              : isPending
+                ? `${label}: dấu tạm đang chờ xác nhận`
+                : isNextPreviewSlot
+                  ? `${label}: chạm để xem trước đóng dấu`
+                  : `${label}: chưa nhận`;
+
+            return (
+              <div key={label} role="listitem" className="vnvh-stamp-v3__cell">
+                <button
+                  type="button"
+                  aria-label={slotAria}
+                  disabled={!isNextPreviewSlot}
+                  onClick={() => {
+                    if (isNextPreviewSlot && onPreviewIncrement) {
+                      onPreviewIncrement((effectiveCount + 1) as StampCount);
+                    }
+                  }}
+                  className={`vnvh-stamp-v3__slot ${
+                    isNextPreviewSlot ? "cursor-pointer" : "cursor-default"
+                  }`}
+                >
+                  <span
+                    className={`vnvh-stamp-v3__hole ${
+                      isNextPreviewSlot ? "vnvh-stamp-v3__hole--next" : ""
+                    }`}
+                  />
+                  <span
+                    ref={(el) => {
+                      stickerRefs.current[slotIdx] = el;
+                    }}
+                    style={{
+                      opacity: isFilled ? 1 : 0,
+                      transform: isFilled
+                        ? `rotate(${STAMP_ROTATIONS[slotIdx] ?? 0}deg)`
+                        : undefined,
+                    }}
+                    className={`vnvh-stamp-v3__sticker ${
+                      isPending ? "vnvh-stamp-v3__sticker--pending" : ""
+                    }`}
+                  >
+                    <StickerArtwork slotIndex={slotIdx} />
+                  </span>
+                  {isPending && (
+                    <span
+                      className="vnvh-stamp-v3__pending-badge"
+                      title="Đang chờ xác nhận"
+                      aria-hidden="true"
+                    >
+                      <Clock3 size={11} strokeWidth={2.5} />
+                    </span>
+                  )}
+                  <span
+                    ref={(el) => {
+                      ringRefs.current[slotIdx] = el;
+                    }}
+                    className="vnvh-stamp-v3__impact-ring"
+                    aria-hidden="true"
+                  />
+                </button>
+                <span className="text-[11px] font-medium text-white/90">
+                  {isPending ? "Chờ xác nhận" : label}
+                </span>
+              </div>
+            );
+          })}
+
+          {/* 4th Slot: The Golden Ticket */}
+          <div
+            role="listitem"
+            aria-label={
+              isRewardAvailable
+                ? "Bữa tặng TẶNG 1: đã mở khóa, chạm để chọn bữa tặng"
+                : isRewardHeld
+                  ? "Bữa tặng TẶNG 1: đang giữ vé nhận món"
+                  : isRewardUnderReview
+                    ? "Bữa tặng TẶNG 1: đang tạm khóa để đối soát"
+                    : "Bữa tặng TẶNG 1: chưa mở khóa"
+            }
+            className="vnvh-stamp-v3__cell"
+          >
+            <div className="vnvh-stamp-v3__slot vnvh-stamp-v3__slot--reward">
+              {isRewardAvailable && onRedeemClick ? (
+                <button
+                  type="button"
+                  onClick={onRedeemClick}
+                  data-testid="golden-ticket-redeem-btn"
+                  aria-label="Chọn bữa tặng Golden Ticket"
+                  className="vnvh-stamp-v3__stub vnvh-stamp-v3__stub--unlocked vnvh-stamp-v3__stub--clickable w-full h-full"
+                >
+                  <div ref={rewardRef} className="flex flex-col items-center justify-center gap-0.5">
+                    <GoldenTicketArtwork unlocked />
+                  </div>
+                </button>
+              ) : (
+                <div
+                  ref={rewardRef}
+                  className={`vnvh-stamp-v3__stub ${
+                    isRewardAvailable || isRewardHeld ? "vnvh-stamp-v3__stub--unlocked" : ""
+                  }`}
+                >
+                  <GoldenTicketArtwork unlocked={isRewardAvailable || isRewardHeld} />
+                </div>
+              )}
+            </div>
+            <span className="text-[11px] font-medium text-white/90">
+              {isRewardAvailable ? "Chọn quà" : isRewardHeld ? "Đang giữ" : "Bữa tặng"}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Perforated Ticket Cutout */}
       <div className="vnvh-stamp-v3__perf" aria-hidden="true" />
 
-      {/* Compact Stub Footer: Sleek 3-segment Progress + Single Contextual Message */}
-      <div className="pt-2.5 pb-3.5 sm:pb-4">
+      {/* Compact Stub Footer: Sleek 3-segment Progress + Contextual Message + Authoritative Action */}
+      <div className="pt-2.5 pb-3.5 sm:pb-4 space-y-2">
         {mode === "active" && (
           <div
             role="progressbar"
@@ -514,10 +756,11 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
             aria-valuemin={0}
             aria-valuemax={3}
             aria-valuenow={effectiveCount}
-            className="mb-2 grid grid-cols-3 gap-1.5"
+            className="grid grid-cols-3 gap-1.5"
           >
             {[0, 1, 2].map((segIdx) => {
               const filled = segIdx < effectiveCount;
+              const segPending = segIdx >= confirmedCount && segIdx < effectiveCount;
               return (
                 <div
                   key={segIdx}
@@ -530,7 +773,7 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
                     style={{
                       transform: `scaleX(${filled ? 1 : 0})`,
                       transformOrigin: "left center",
-                      opacity: filled ? 1 : 0.45,
+                      opacity: filled ? (segPending ? 0.65 : 1) : 0.45,
                     }}
                     className="h-full w-full rounded-full bg-[#FFF6E3]"
                   />
@@ -540,12 +783,58 @@ export function StampCard({ count, mode = "active", onPreviewIncrement }: StampC
           </div>
         )}
 
-        <p
-          aria-live="polite"
-          className="font-display text-[13.5px] font-bold leading-snug text-white"
-        >
-          {contextMessage}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p
+            aria-live="polite"
+            className="font-display text-[13.5px] font-bold leading-snug text-white"
+          >
+            {contextMessage}
+          </p>
+
+          {isRewardAvailable && onRedeemClick && (
+            <button
+              type="button"
+              onClick={onRedeemClick}
+              data-testid="golden-ticket-cta"
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FFF6E3] px-3.5 py-1.5 text-[12px] font-extrabold text-[#C3441B] shadow-2xs transition-colors hover:bg-white"
+            >
+              <Gift size={13} aria-hidden="true" />
+              <span>Chọn bữa tặng</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          )}
+
+          {isRewardHeld && onViewHeldTicket && (
+            <button
+              type="button"
+              onClick={onViewHeldTicket}
+              data-testid="golden-ticket-held-btn"
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-white/20 px-3 py-1.5 text-[12px] font-bold text-white transition-colors hover:bg-white/30"
+            >
+              <span>Xem vé bữa tặng</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {isRewardUnderReview && (
+          <div className="flex items-start gap-2 rounded-xl bg-black/20 px-3 py-2 text-[12px] text-white/95">
+            <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>
+              Trạng thái đổi quà đang tạm khóa trong thời gian đội ngũ kiểm tra đối soát đơn trước đó.
+            </span>
+          </div>
+        )}
+
+        {revocationNotice && (
+          <div
+            role="status"
+            data-testid="stamp-revocation-notice"
+            className="rounded-xl bg-black/20 px-3 py-2 text-[12px] font-medium text-white/95"
+          >
+            {revocationNotice}
+          </div>
+        )}
       </div>
     </section>
   );

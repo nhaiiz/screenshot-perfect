@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -12,8 +12,9 @@ import {
   Store,
   Ticket,
 } from "lucide-react";
-import { formatPrice } from "@/lib/marketplace/catalog";
+import { formatPrice, type Category } from "@/lib/marketplace/catalog";
 import { formatVietnamDate, formatVietnamTimeRange } from "@/lib/marketplace/checkout";
+import { getMyLoyalty, type LoyaltyCardData } from "@/lib/marketplace/loyalty-api";
 import {
   cancelReservation,
   getCustomerSession,
@@ -28,6 +29,7 @@ import {
   type ConfirmedReservationData,
 } from "@/lib/marketplace/reservation-api";
 import { DinnerTicketCard } from "./dinner-ticket-card";
+import { RewardRedemptionSheet } from "./reward-redemption-sheet";
 import {
   isStampCardPreviewEnabled,
   StampCard,
@@ -84,16 +86,18 @@ const STAMP_PREVIEW_STATES = new Set<StampPreviewState>([
   "unavailable",
 ]);
 
-function readInitialStampPreview(): StampPreviewState {
+function readInitialStampPreview(): StampPreviewState | null {
   if (!isStampCardPreviewEnabled() || typeof window === "undefined") {
-    return "0";
+    return null;
   }
   const param = new URLSearchParams(window.location.search).get("stampPreview");
   if (param && STAMP_PREVIEW_STATES.has(param as StampPreviewState)) {
     return param as StampPreviewState;
   }
-  return "0";
+  return null;
 }
+
+const LOYALTY_POLL_DELAYS_MS = [5000, 10000, 20000] as const;
 
 export function MyReservations() {
   const emailInputId = useId();
@@ -102,7 +106,9 @@ export function MyReservations() {
   const errorAlertId = useId();
 
   const stampPreviewEnabled = isStampCardPreviewEnabled();
-  const [stampPreview, setStampPreview] = useState<StampPreviewState>(readInitialStampPreview);
+  const [stampPreviewOverride, setStampPreviewOverride] = useState<StampPreviewState | null>(
+    readInitialStampPreview
+  );
 
   const [state, setState] = useState<"loading" | "ready" | "signin" | "error" | "unavailable">("loading");
   const [signedInEmail, setSignedInEmail] = useState<string | undefined>(undefined);
@@ -110,6 +116,18 @@ export function MyReservations() {
   const [ticket, setTicket] = useState<ConfirmedReservationData | null>(null);
   const [ticketError, setTicketError] = useState("");
   const [ticketLoading, setTicketLoading] = useState(false);
+
+  // Authoritative Rescue Club Loyalty State
+  const [loyalty, setLoyalty] = useState<LoyaltyCardData | null>(null);
+  const [loyaltyStatus, setLoyaltyStatus] = useState<
+    "idle" | "loading" | "ready" | "unavailable" | "error"
+  >("idle");
+  const [loyaltyError, setLoyaltyError] = useState("");
+  const [revocationNotice, setRevocationNotice] = useState<string | null>(null);
+  const [redeemOpen, setRedeemOpen] = useState(false);
+  const [catalogLookup, setCatalogLookup] = useState<
+    ReadonlyMap<string, { image_url?: string | null; category?: Category; pickup_window?: string }>
+  >(() => new Map());
 
   // Dinner Pass OTP Authentication State
   const [email, setEmail] = useState("");
@@ -130,6 +148,84 @@ export function MyReservations() {
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  const activeUserIdRef = useRef<string | null>(null);
+  const loyaltySeqRef = useRef(0);
+  const loyaltyInFlightRef = useRef<Promise<void> | null>(null);
+  const lastLoyaltyFetchAtRef = useRef(0);
+  const lastRevocationAtRef = useRef<string | null>(null);
+
+  const clearCustomerLoyaltyState = useCallback(() => {
+    loyaltySeqRef.current += 1;
+    loyaltyInFlightRef.current = null;
+    lastRevocationAtRef.current = null;
+    setLoyalty(null);
+    setLoyaltyStatus("idle");
+    setLoyaltyError("");
+    setRevocationNotice(null);
+    setRedeemOpen(false);
+  }, []);
+
+  const refreshLoyalty = useCallback(
+    async (options?: { force?: boolean }) => {
+      if (!options?.force && loyaltyInFlightRef.current) {
+        return loyaltyInFlightRef.current;
+      }
+
+      const seq = ++loyaltySeqRef.current;
+      lastLoyaltyFetchAtRef.current = Date.now();
+      setLoyaltyStatus((prev) => (prev === "ready" ? "ready" : "loading"));
+      setLoyaltyError("");
+
+      const task = (async () => {
+        const res = await getMyLoyalty();
+        if (seq !== loyaltySeqRef.current) return;
+
+        if (!res.ok) {
+          if (res.code === "UNAUTHENTICATED") {
+            activeUserIdRef.current = null;
+            clearCustomerLoyaltyState();
+            setList([]);
+            setTicket(null);
+            setOtpSent(false);
+            setCode("");
+            setSignedInEmail(undefined);
+            setState("signin");
+            return;
+          }
+          if (res.code === "UNAVAILABLE") {
+            setLoyalty(null);
+            setLoyaltyStatus("unavailable");
+            return;
+          }
+          setLoyaltyStatus("error");
+          setLoyaltyError(res.message);
+          return;
+        }
+
+        const nextCard = res.card;
+        const prevRevAt = lastRevocationAtRef.current;
+        const nextRevAt = nextCard.lastProvisionalRevocationAt ?? null;
+        if (prevRevAt !== null && nextRevAt && nextRevAt !== prevRevAt) {
+          setRevocationNotice("Dấu tạm đã được điều chỉnh sau đối soát");
+        } else if (nextRevAt && prevRevAt === null && nextCard.pendingStamps === 0) {
+          // Do not retroactively alert on initial load unless revocation happened in-session
+        }
+        lastRevocationAtRef.current = nextRevAt;
+
+        setLoyalty(nextCard);
+        setLoyaltyStatus(nextCard.state === "inactive" ? "unavailable" : "ready");
+      })().finally(() => {
+        if (seq === loyaltySeqRef.current) {
+          loyaltyInFlightRef.current = null;
+        }
+      });
+
+      loyaltyInFlightRef.current = task;
+      return task;
+    },
+    [clearCustomerLoyaltyState]
+  );
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = window.setInterval(() => {
@@ -144,10 +240,12 @@ export function MyReservations() {
     setConfirmingCancel(false);
     setCancelError("");
     setTicketLoading(true);
-    const result = await getReservationDetail(id);
+    const [result] = await Promise.all([getReservationDetail(id), refreshLoyalty()]);
     if (attempt !== generation.current) return;
     setTicketLoading(false);
     if (result.status === 401) {
+      activeUserIdRef.current = null;
+      clearCustomerLoyaltyState();
       setList([]);
       setOtpSent(false);
       setCode("");
@@ -176,6 +274,8 @@ export function MyReservations() {
     const session = await getCustomerSession();
     if (attempt !== generation.current) return;
     if (session.status === 401 || session.session?.authenticated === false) {
+      activeUserIdRef.current = null;
+      clearCustomerLoyaltyState();
       setList([]);
       setOtpSent(false);
       setCode("");
@@ -189,13 +289,21 @@ export function MyReservations() {
     }
 
     const sessionUser = session.session.user as { id: string; email?: string } | null;
+    const nextUserId = sessionUser?.id ?? null;
+    if (activeUserIdRef.current && nextUserId && activeUserIdRef.current !== nextUserId) {
+      clearCustomerLoyaltyState();
+    }
+    activeUserIdRef.current = nextUserId;
+
     if (sessionUser?.email) {
       setSignedInEmail(sessionUser.email);
     }
 
-    const result = await getMyReservations();
+    const [result] = await Promise.all([getMyReservations(), refreshLoyalty({ force: true })]);
     if (attempt !== generation.current) return;
     if (result.status === 401) {
+      activeUserIdRef.current = null;
+      clearCustomerLoyaltyState();
       setList([]);
       setOtpSent(false);
       setCode("");
@@ -312,11 +420,64 @@ export function MyReservations() {
     }
   }
 
+  // Refetch loyalty when returning to browser tab or window focus (authenticated only)
+  useEffect(() => {
+    if (state !== "ready" && state !== "unavailable") return;
+
+    const handleResume = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (Date.now() - lastLoyaltyFetchAtRef.current < 2500) return;
+      void refreshLoyalty();
+    };
+
+    window.addEventListener("focus", handleResume);
+    document.addEventListener("visibilitychange", handleResume);
+    return () => {
+      window.removeEventListener("focus", handleResume);
+      document.removeEventListener("visibilitychange", handleResume);
+    };
+  }, [refreshLoyalty, state]);
+
+  // Bounded 5s / 10s / 20s foreground refresh when a confirmed Dinner Ticket is open
+  // or provisional stamps are awaiting confirmation. Stops on close, hidden tab, logout, or 3 turns.
+  useEffect(() => {
+    if (state !== "ready") return;
+    const isTicketActive = ticket?.status === "confirmed";
+    const hasPendingStamps = (loyalty?.pendingStamps ?? 0) > 0;
+    if (!isTicketActive && !hasPendingStamps) return;
+
+    let cancelled = false;
+    let timerId: number | null = null;
+    let step = 0;
+
+    const scheduleNext = () => {
+      if (cancelled || step >= LOYALTY_POLL_DELAYS_MS.length) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const delay = LOYALTY_POLL_DELAYS_MS[step]!;
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        step += 1;
+        await refreshLoyalty();
+        scheduleNext();
+      }, delay);
+    };
+
+    scheduleNext();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [loyalty?.pendingStamps, refreshLoyalty, state, ticket?.id, ticket?.status]);
+
   async function handleSignOut() {
     if (busy) return;
     setBusy(true);
     try {
       await logoutCustomer();
+      activeUserIdRef.current = null;
+      clearCustomerLoyaltyState();
       clearDestination();
       destination.current = null;
       setTicket(null);
@@ -341,6 +502,7 @@ export function MyReservations() {
         setTicket(updated);
         setList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
         setConfirmingCancel(false);
+        void refreshLoyalty({ force: true });
       } else {
         setCancelError(res.message);
       }
@@ -350,6 +512,58 @@ export function MyReservations() {
       setCancelling(false);
     }
   }
+
+  const handleOpenRedeemSheet = useCallback(() => {
+    setRedeemOpen(true);
+    if (catalogLookup.size === 0 && typeof fetch === "function") {
+      void fetch("/api/v2/catalog/bags", { headers: { Accept: "application/json" } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { items?: Array<{ id: string; image_url?: string | null; category?: Category; pickup_window?: string }> } | null) => {
+          if (!data?.items) return;
+          const map = new Map<string, { image_url?: string | null; category?: Category; pickup_window?: string }>();
+          for (const bag of data.items) {
+            if (bag?.id) {
+              map.set(bag.id, {
+                image_url: bag.image_url ?? null,
+                ...(bag.category ? { category: bag.category } : {}),
+                ...(bag.pickup_window ? { pickup_window: bag.pickup_window } : {}),
+              });
+            }
+          }
+          setCatalogLookup(map);
+        })
+        .catch(() => {
+          // B01 category fallbacks handle missing catalog metadata cleanly
+        });
+    }
+  }, [catalogLookup.size]);
+
+  const handleRewardRedeemed = useCallback(
+    async (reservation: ConfirmedReservationData) => {
+      setRedeemOpen(false);
+      setTicket(reservation);
+      setList((prev) => [reservation, ...prev.filter((item) => item.id !== reservation.id)]);
+      const [reservationsRes] = await Promise.all([
+        getMyReservations(),
+        refreshLoyalty({ force: true }),
+      ]);
+      if (reservationsRes.ok) {
+        setList(reservationsRes.reservations);
+      }
+    },
+    [refreshLoyalty]
+  );
+
+  const handleViewHeldTicket = useCallback(() => {
+    const heldTicket =
+      list.find((item) => item.status === "confirmed" && Boolean(item.reward_pricing)) ??
+      list.find((item) => item.status === "confirmed");
+    if (heldTicket) {
+      destination.current = heldTicket.id;
+      void openTicket(heldTicket.id, ++generation.current);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [list]);
 
   const groupedReservations = useMemo(() => {
     const active = list.filter((item) => item.status === "confirmed");
@@ -568,12 +782,6 @@ export function MyReservations() {
                 Xem thực đơn hôm nay
               </Link>
             </p>
-
-            {stampPreviewEnabled && (
-              <div className="mt-8">
-                <StampCard count={0} mode="guest" />
-              </div>
-            )}
           </section>
         )}
 
@@ -629,9 +837,23 @@ export function MyReservations() {
               </div>
             </div>
 
-            {stampPreviewEnabled && (
+            {loyaltyStatus !== "idle" && (
               <div className="mt-6">
-                <StampCard count={0} mode="unavailable" />
+                <StampCard
+                  loyalty={loyalty}
+                  mode={
+                    loyaltyStatus === "loading"
+                      ? "loading"
+                      : loyaltyStatus === "error"
+                        ? "error"
+                        : loyaltyStatus === "unavailable"
+                          ? "unavailable"
+                          : "active"
+                  }
+                  errorMessage={loyaltyError}
+                  revocationNotice={revocationNotice}
+                  onRedeemClick={handleOpenRedeemSheet}
+                />
               </div>
             )}
           </section>
@@ -689,28 +911,61 @@ export function MyReservations() {
               </div>
             </header>
 
-            {stampPreviewEnabled && (
-              <div className="space-y-3 print:hidden">
+            <div className="space-y-3 print:hidden">
+              {stampPreviewOverride ? (
                 <StampCard
                   count={
-                    stampPreview === "guest" || stampPreview === "unavailable"
+                    stampPreviewOverride === "guest" || stampPreviewOverride === "unavailable"
                       ? 0
-                      : (Number(stampPreview) as StampCount)
+                      : (Number(stampPreviewOverride) as StampCount)
                   }
                   mode={
-                    stampPreview === "guest"
+                    stampPreviewOverride === "guest"
                       ? "guest"
-                      : stampPreview === "unavailable"
-                      ? "unavailable"
-                      : "active"
+                      : stampPreviewOverride === "unavailable"
+                        ? "unavailable"
+                        : "active"
                   }
                   onPreviewIncrement={(nextCount) =>
-                    setStampPreview(String(nextCount) as StampPreviewState)
+                    setStampPreviewOverride(String(nextCount) as StampPreviewState)
                   }
                 />
-                <StampCardPreviewControls value={stampPreview} onChange={setStampPreview} />
-              </div>
-            )}
+              ) : (
+                <StampCard
+                  loyalty={loyalty}
+                  mode={
+                    loyaltyStatus === "loading" || loyaltyStatus === "idle"
+                      ? "loading"
+                      : loyaltyStatus === "error"
+                        ? "error"
+                        : loyaltyStatus === "unavailable"
+                          ? "unavailable"
+                          : "active"
+                  }
+                  errorMessage={loyaltyError}
+                  revocationNotice={revocationNotice}
+                  onRedeemClick={handleOpenRedeemSheet}
+                  onViewHeldTicket={handleViewHeldTicket}
+                />
+              )}
+              {stampPreviewEnabled && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <StampCardPreviewControls
+                    value={stampPreviewOverride ?? "0"}
+                    onChange={setStampPreviewOverride}
+                  />
+                  {stampPreviewOverride && (
+                    <button
+                      type="button"
+                      onClick={() => setStampPreviewOverride(null)}
+                      className="min-h-[32px] rounded-[8px] border border-[#D4D8D6] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#182420] hover:border-[#E55A2B]"
+                    >
+                      Dùng dữ liệu thật
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
 
             {ticketLoading && (
               <div
@@ -875,6 +1130,11 @@ export function MyReservations() {
                                   <span className="text-[13px] font-semibold text-[#54625E]">
                                     Số lượng: {item.quantity} túi
                                   </span>
+                                  {item.reward_pricing && (
+                                    <span className="inline-flex items-center rounded-full border border-[#F2A93B] bg-[#FFF6E3] px-2.5 py-0.5 text-[11px] font-bold text-[#9A5B00]">
+                                      Bữa tặng
+                                    </span>
+                                  )}
                                 </div>
 
                                 <div className="font-display text-xl font-bold text-[#182420]">
@@ -898,9 +1158,17 @@ export function MyReservations() {
 
                               <div className="flex items-center justify-between gap-4 border-t border-[#E8E8E8] pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
                                 <div className="text-left sm:text-right">
-                                  <div className="text-[12px] text-[#54625E]">Thanh toán tại quán</div>
-                                  <div className="font-sans text-lg font-bold text-[#E55A2B] tabular-nums">
-                                    {formatPrice(item.total_price)}
+                                  <div className="text-[12px] text-[#54625E]">
+                                    {item.reward_pricing ? "Cần thanh toán" : "Thanh toán tại quán"}
+                                  </div>
+                                  <div
+                                    className={`font-sans text-lg font-bold tabular-nums ${
+                                      item.reward_pricing ? "text-[#287A4D]" : "text-[#E55A2B]"
+                                    }`}
+                                  >
+                                    {item.reward_pricing
+                                      ? formatPrice(item.reward_pricing.customerPayableVnd)
+                                      : formatPrice(item.total_price)}
                                   </div>
                                 </div>
 
@@ -921,6 +1189,26 @@ export function MyReservations() {
           </div>
         )}
       </main>
+
+      <RewardRedemptionSheet
+        open={redeemOpen}
+        rewardId={loyalty?.reward?.id ?? null}
+        maxListedPriceVnd={loyalty?.reward?.maxListedPriceVnd ?? 39_000}
+        catalogLookup={catalogLookup}
+        onClose={() => setRedeemOpen(false)}
+        onRedeemed={(reservation) => void handleRewardRedeemed(reservation)}
+        onSessionExpired={() => {
+          activeUserIdRef.current = null;
+          clearCustomerLoyaltyState();
+          setList([]);
+          setTicket(null);
+          setOtpSent(false);
+          setCode("");
+          setSignedInEmail(undefined);
+          setState("signin");
+        }}
+        onRefreshLoyalty={() => void refreshLoyalty({ force: true })}
+      />
     </div>
   );
 }

@@ -200,6 +200,159 @@ const RESERVATIONS = [
   },
 ];
 
+const REWARD_RESERVATION = {
+  id: "80000000-0000-4000-8000-000000000099",
+  bag_id: "731dea10-0412-4481-a000-000000000002",
+  bag_title: "Túi bánh bơ mới nướng",
+  store_id: "3a732110-0412-4481-a000-000000000002",
+  store_name: "Lò Bánh Bơ Vàng",
+  store_address: "Võ Văn Tần, Quận 3",
+  customer_display_name: "Nguyễn An",
+  quantity: 1,
+  unit_price: 39000,
+  total_price: 39000,
+  reward_pricing: {
+    grossVnd: 39000,
+    discountVnd: 39000,
+    customerPayableVnd: 0,
+    fundingSource: "VNVH",
+    partnerSettlementVnd: null,
+  },
+  status: "confirmed",
+  active_date: "2099-11-25",
+  pickup_starts_at: "2099-11-25T17:30:00+07:00",
+  pickup_ends_at: "2099-11-25T19:30:00+07:00",
+  pickup_code: "CBT-G0LDEN99",
+  qr_url: "https://staging.vuangonvuahoi.id.vn/pickup/verify#tok_fixture_gold",
+  qr_expires_at: "2099-11-25T20:00:00+07:00",
+  created_at: "2026-11-25T16:15:00+07:00",
+  cancelled_at: null,
+};
+
+function buildFixtureLoyalty(mode) {
+  const campaignId = "61100000-0000-4000-8000-000000000001";
+  const cardId = "61400000-0000-4000-8000-000000000001";
+  switch (mode) {
+    case "provisional":
+      return {
+        campaignId,
+        cardId,
+        cycle: 1,
+        stamps: 1,
+        confirmedStamps: 1,
+        pendingStamps: 1,
+        displayedStamps: 2,
+        stampsRequired: 3,
+        cardRevision: 2,
+        pendingSources: [{ sourceId: "61300000-0000-4000-8000-000000000001", slots: 1 }],
+        lastProvisionalRevocationAt: null,
+        earningOpen: true,
+        confirmationPending: false,
+        state: "earning",
+        reward: null,
+        updatedAt: "2026-11-25T18:10:00+07:00",
+      };
+    case "three_pending":
+      return {
+        campaignId,
+        cardId,
+        cycle: 1,
+        stamps: 1,
+        confirmedStamps: 1,
+        pendingStamps: 2,
+        displayedStamps: 3,
+        stampsRequired: 3,
+        cardRevision: 3,
+        pendingSources: [
+          { sourceId: "61300000-0000-4000-8000-000000000001", slots: 1 },
+          { sourceId: "61300000-0000-4000-8000-000000000002", slots: 1 },
+        ],
+        lastProvisionalRevocationAt: null,
+        earningOpen: true,
+        confirmationPending: true,
+        state: "earning",
+        reward: null,
+        updatedAt: "2026-11-25T18:20:00+07:00",
+      };
+    case "available":
+      return {
+        campaignId,
+        cardId,
+        cycle: 1,
+        stamps: 3,
+        confirmedStamps: 3,
+        pendingStamps: 0,
+        displayedStamps: 3,
+        stampsRequired: 3,
+        cardRevision: 4,
+        pendingSources: [],
+        lastProvisionalRevocationAt: null,
+        earningOpen: true,
+        confirmationPending: false,
+        state: "complete",
+        reward: { id: cardId, state: "available", maxListedPriceVnd: 39000 },
+        updatedAt: "2026-11-25T18:30:00+07:00",
+      };
+    case "held":
+      return {
+        campaignId,
+        cardId,
+        cycle: 1,
+        stamps: 3,
+        confirmedStamps: 3,
+        pendingStamps: 0,
+        displayedStamps: 3,
+        stampsRequired: 3,
+        cardRevision: 5,
+        pendingSources: [],
+        lastProvisionalRevocationAt: null,
+        earningOpen: true,
+        confirmationPending: false,
+        state: "complete",
+        reward: { id: cardId, state: "held", maxListedPriceVnd: 39000 },
+        updatedAt: "2026-11-25T18:35:00+07:00",
+      };
+    case "cycle2":
+      return {
+        campaignId,
+        cardId: "61400000-0000-4000-8000-000000000002",
+        cycle: 2,
+        stamps: 0,
+        confirmedStamps: 0,
+        pendingStamps: 0,
+        displayedStamps: 0,
+        stampsRequired: 3,
+        cardRevision: 0,
+        pendingSources: [],
+        lastProvisionalRevocationAt: null,
+        earningOpen: true,
+        confirmationPending: false,
+        state: "earning",
+        reward: null,
+        updatedAt: "2026-11-25T19:00:00+07:00",
+      };
+    default:
+      return {
+        campaignId,
+        cardId,
+        cycle: 1,
+        stamps: 0,
+        confirmedStamps: 0,
+        pendingStamps: 0,
+        displayedStamps: 0,
+        stampsRequired: 3,
+        cardRevision: 0,
+        pendingSources: [],
+        lastProvisionalRevocationAt: null,
+        earningOpen: true,
+        confirmationPending: false,
+        state: "earning",
+        reward: null,
+        updatedAt: "2026-11-25T17:00:00+07:00",
+      };
+  }
+}
+
 const ADMIN_ITEMS = [
   {
     id: "80000000-0000-4000-8000-000000000001",
@@ -378,15 +531,81 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/v2/me/reservations" && req.method === "GET") {
       if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
-      return sendJson(res, 200, { ok: true, reservations: RESERVATIONS });
+      const items =
+        cookies.fixture_loyalty_mode === "held"
+          ? [REWARD_RESERVATION, ...RESERVATIONS]
+          : RESERVATIONS;
+      return sendJson(res, 200, { ok: true, reservations: items });
+    }
+
+    const resCancelMatch = /^\/api\/v2\/me\/reservations\/([0-9a-f-]+)\/cancel$/i.exec(url.pathname);
+    if (resCancelMatch && req.method === "POST") {
+      if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      const targetId = resCancelMatch[1].toLowerCase();
+      const base =
+        targetId === REWARD_RESERVATION.id
+          ? REWARD_RESERVATION
+          : RESERVATIONS.find((r) => r.id === targetId) || RESERVATIONS[0];
+      const cancelled = {
+        ...base,
+        status: "cancelled",
+        cancelled_at: "2026-11-25T16:45:00+07:00",
+        pickup_code: null,
+        qr_url: null,
+      };
+      const headers =
+        targetId === REWARD_RESERVATION.id
+          ? { "Set-Cookie": "fixture_loyalty_mode=available; Path=/; SameSite=Lax" }
+          : {};
+      return sendJson(res, 200, { ok: true, reservation: cancelled }, headers);
     }
 
     const resDetailMatch = /^\/api\/v2\/me\/reservations\/([0-9a-f-]+)$/i.exec(url.pathname);
     if (resDetailMatch && req.method === "GET") {
       if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
-      const found = RESERVATIONS.find((r) => r.id === resDetailMatch[1].toLowerCase());
+      const targetId = resDetailMatch[1].toLowerCase();
+      const found =
+        targetId === REWARD_RESERVATION.id
+          ? REWARD_RESERVATION
+          : RESERVATIONS.find((r) => r.id === targetId);
       if (!found) return sendJson(res, 404, { error: { code: "RESERVATION_NOT_FOUND" } });
       return sendJson(res, 200, { ok: true, reservation: found });
+    }
+
+    if (url.pathname === "/api/v2/me/loyalty" && req.method === "GET") {
+      if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      if (cookies.fixture_loyalty_mode === "disabled") {
+        return sendJson(res, 404, { error: { code: "NOT_FOUND" } });
+      }
+      return sendJson(res, 200, buildFixtureLoyalty(cookies.fixture_loyalty_mode || "0"));
+    }
+
+    if (url.pathname === "/api/v2/me/loyalty/eligible-bags" && req.method === "GET") {
+      if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      const eligible = BAGS.filter((b) => b.rescue_price <= 39000 && b.stock > 0).map((b) => {
+        const store = STORES.find((s) => s.id === b.store_id);
+        return {
+          bagId: b.id,
+          storeId: b.store_id,
+          title: b.title,
+          storeName: store?.name || "Cửa hàng đối tác",
+          listedPriceVnd: b.rescue_price,
+          stock: b.stock,
+          reservationClosesAt: b.reservationClosesAt,
+          pickupDay: b.active_date,
+        };
+      });
+      return sendJson(res, 200, { items: eligible, nextCursor: null });
+    }
+
+    if (url.pathname === "/api/v2/me/loyalty/redeem" && req.method === "POST") {
+      if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
+      return sendJson(
+        res,
+        201,
+        { ok: true, replayed: false, reservation: REWARD_RESERVATION },
+        { "Set-Cookie": "fixture_loyalty_mode=held; Path=/; SameSite=Lax" }
+      );
     }
 
     if (url.pathname === "/api/v2/reservations" && req.method === "POST") {
@@ -399,15 +618,18 @@ const server = http.createServer(async (req, res) => {
       if (body.pin === "000000") {
         return sendJson(res, 403, { error: { code: "PICKUP_VERIFICATION_FAILED" } });
       }
+      const qty = cookies.fixture_pickup_qty === "2" ? 2 : 1;
       return sendJson(res, 200, {
         status: "eligible",
-        quantity: 1,
+        quantity: qty,
         pickupStartsAt: "2026-11-25T18:00:00+07:00",
         pickupEndsAt: "2026-11-25T20:00:00+07:00",
+        reportingDeadline: "2026-11-25T22:00:00+07:00",
+        verifiedAt: "2026-11-25T18:10:00+07:00",
         reportedAt: null,
-        reconciliationStatus: "pending",
+        reconciliationStatus: null,
         reportProof: "proof_fixture_token_123",
-        reportProofExpiresAt: "2026-11-25T20:00:00+07:00",
+        reportProofExpiresAt: "2099-11-25T20:00:00+07:00",
       });
     }
 
@@ -420,11 +642,31 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/v2/admin/reservations" && req.method === "GET") {
+      const adminRewardItem = {
+        id: REWARD_RESERVATION.id,
+        bagId: REWARD_RESERVATION.bag_id,
+        bagTitle: `${REWARD_RESERVATION.bag_title} (Bữa tặng)`,
+        storeId: REWARD_RESERVATION.store_id,
+        storeName: REWARD_RESERVATION.store_name,
+        pickupCode: REWARD_RESERVATION.pickup_code,
+        pickupDate: REWARD_RESERVATION.active_date,
+        pickupStartsAt: REWARD_RESERVATION.pickup_starts_at,
+        pickupEndsAt: REWARD_RESERVATION.pickup_ends_at,
+        createdAt: REWARD_RESERVATION.created_at,
+        cancelledAt: null,
+        quantity: 1,
+        committedAmountVnd: 39000,
+        reportedAt: null,
+        status: "confirmed",
+        reconciliationState: "pending",
+        pickup: { state: "pending", revision: 0, recordedAt: null },
+        payment: { state: "pending", revision: 0, recordedAt: null, collectedAmountVnd: null },
+      };
       return sendJson(res, 200, {
-        items: ADMIN_ITEMS,
+        items: [adminRewardItem, ...ADMIN_ITEMS],
         summary: {
-          confirmedReservations: 2,
-          reservedQuantity: 3,
+          confirmedReservations: 3,
+          reservedQuantity: 4,
           pendingPickupReports: 1,
           officialPickupQuantity: 2,
           cancelledReservations: 1,
@@ -436,7 +678,34 @@ const server = http.createServer(async (req, res) => {
 
     const adminDetailMatch = /^\/api\/v2\/admin\/reservations\/([0-9a-f-]+)$/i.exec(url.pathname);
     if (adminDetailMatch && req.method === "GET") {
-      const found = ADMIN_ITEMS.find((r) => r.id === adminDetailMatch[1].toLowerCase()) || ADMIN_ITEMS[0];
+      const targetId = adminDetailMatch[1].toLowerCase();
+      if (targetId === REWARD_RESERVATION.id) {
+        return sendJson(res, 200, {
+          reservation: {
+            id: REWARD_RESERVATION.id,
+            bagId: REWARD_RESERVATION.bag_id,
+            bagTitle: REWARD_RESERVATION.bag_title,
+            storeId: REWARD_RESERVATION.store_id,
+            storeName: REWARD_RESERVATION.store_name,
+            pickupCode: REWARD_RESERVATION.pickup_code,
+            pickupDate: REWARD_RESERVATION.active_date,
+            pickupStartsAt: REWARD_RESERVATION.pickup_starts_at,
+            pickupEndsAt: REWARD_RESERVATION.pickup_ends_at,
+            createdAt: REWARD_RESERVATION.created_at,
+            cancelledAt: null,
+            quantity: 1,
+            committedAmountVnd: 39000,
+            reportedAt: null,
+            status: "confirmed",
+            reconciliationState: "pending",
+            pickup: { state: "pending", revision: 0, recordedAt: null },
+            payment: { state: "pending", revision: 0, recordedAt: null, collectedAmountVnd: null },
+          },
+          history: [],
+          rewardPricing: REWARD_RESERVATION.reward_pricing,
+        });
+      }
+      const found = ADMIN_ITEMS.find((r) => r.id === targetId) || ADMIN_ITEMS[0];
       return sendJson(res, 200, { reservation: found, history: [] });
     }
   }
