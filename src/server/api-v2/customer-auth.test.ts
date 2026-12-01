@@ -605,6 +605,28 @@ describe("customer loyalty BFF", () => {
     expect(loyalty).toHaveBeenCalledTimes(1);
   });
 
+  it("returns provisional 3/3 separately without an entitlement", async () => {
+    const provisional = {
+      ...card, cardId: other, confirmedStamps: 0, pendingStamps: 3, displayedStamps: 3,
+      cardRevision: 3, pendingSources: [{ sourceId: other, slots: 3 }],
+      lastProvisionalRevocationAt: null, earningOpen: true, confirmationPending: true,
+      updatedAt: "2026-11-30T08:00:00Z",
+    };
+    const { run } = runtime({ loyalty: () => Response.json({ customerId: id, ...provisional }) });
+    const jar = await login(run);
+    const response = await run(path, "GET", undefined, jar);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(provisional);
+    expect((await run(path + "/redeem", "POST", { rewardId: other, bagId: other }, jar)).status).toBe(404);
+  });
+
+  it("rejects an inconsistent provisional projection from the RPC", async () => {
+    const { run } = runtime({
+      loyalty: () => Response.json({ customerId: id, ...card, pendingStamps: 3, displayedStamps: 4 }),
+    });
+    expect((await run(path, "GET", undefined, await login(run))).status).toBe(502);
+  });
+
   it("rejects an RPC response for a different customer", async () => {
     const { run } = runtime({ loyalty: () => Response.json({ customerId: other, ...card }) });
     const response = await run(path, "GET", undefined, await login(run));

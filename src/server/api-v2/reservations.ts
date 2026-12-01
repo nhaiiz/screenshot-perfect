@@ -14,6 +14,13 @@ export const reservationRequest = z
 
 const timestamp = z.string().datetime({ offset: true });
 const vnd = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+export const rewardPricing = z.object({
+  grossVnd: vnd,
+  discountVnd: vnd,
+  customerPayableVnd: z.literal(0),
+  fundingSource: z.literal("VNVH"),
+  partnerSettlementVnd: vnd.nullable(),
+}).strict();
 const row = z
   .object({
     id: reservationId,
@@ -35,10 +42,15 @@ const row = z
     status: z.enum(["confirmed", "cancelled", "expired"]),
     created_at: timestamp,
     cancelled_at: timestamp.nullable(),
+    reward_pricing: rewardPricing.optional(),
   })
   .refine(
     (value) =>
       value.total_price_vnd === value.quantity * value.unit_price_vnd &&
+      (!value.reward_pricing || (value.quantity === 1 &&
+        value.reward_pricing.grossVnd === value.total_price_vnd &&
+        value.reward_pricing.discountVnd === value.total_price_vnd &&
+        value.total_price_vnd > 0 && value.total_price_vnd <= 39_000)) &&
       Date.parse(value.pickup_ends_at) > Date.parse(value.pickup_starts_at) &&
       (value.cancelled_at !== null) === (value.status === "cancelled"),
   );
@@ -47,6 +59,9 @@ const createResult = z.object({ reservation: row, replayed: z.boolean() });
 const listResult = z.array(row).max(50);
 const rpcError = z.object({ code: z.string(), message: z.string() });
 const businessErrors: ReadonlyMap<string, readonly [number, ErrorCode]> = new Map([
+  ["REWARD_UNAVAILABLE", [409, "REWARD_UNAVAILABLE"]],
+  ["REWARD_PRICE_INELIGIBLE", [409, "REWARD_PRICE_INELIGIBLE"]],
+  ["REDEMPTION_DISABLED", [409, "REDEMPTION_DISABLED"]],
   ["PROFILE_REQUIRED", [409, "PROFILE_REQUIRED"]],
   ["RESERVATION_NOT_FOUND", [404, "RESERVATION_NOT_FOUND"]],
   ["INTAKE_UNAVAILABLE", [409, "INTAKE_UNAVAILABLE"]],
@@ -59,6 +74,7 @@ const businessErrors: ReadonlyMap<string, readonly [number, ErrorCode]> = new Ma
 
 type ReservationRequest =
   | { action: "create"; bagId: string; quantity: number; key: string }
+  | { action: "redeem"; rewardId: string; bagId: string; quantity: 1; key: string }
   | { action: "list"; id?: string }
   | { action: "cancel"; id: string };
 
@@ -94,6 +110,7 @@ async function customerReservation(
     quantity: reservation.quantity,
     unit_price: reservation.unit_price_vnd,
     total_price: reservation.total_price_vnd,
+    ...(reservation.reward_pricing ? { reward_pricing: reservation.reward_pricing } : {}),
     pickup_starts_at: reservation.pickup_starts_at,
     pickup_ends_at: reservation.pickup_ends_at,
     active_date: reservation.pickup_day,
@@ -118,13 +135,16 @@ export async function runReservation(
 ) {
   const rpc = {
     create: "create_reservation_v1",
+    redeem: "redeem_my_loyalty_v1",
     list: "get_my_reservations_v1",
     cancel: "cancel_reservation_v1",
   }[request.action];
   const body =
     request.action === "create"
       ? { p_bag_id: request.bagId, p_quantity: request.quantity, p_idempotency_key: request.key }
-      : { p_reservation_id: request.id ?? null };
+      : request.action === "redeem"
+        ? { p_reward_id: request.rewardId, p_bag_id: request.bagId, p_key: request.key }
+        : { p_reservation_id: request.id ?? null };
 
   return upstream(
     transport,
@@ -143,7 +163,7 @@ export async function runReservation(
     async (response, upstreamSignal) => {
       const data = await readJson(response, 128 * 1024, upstreamSignal);
       if (!response.ok) throw normalizeRpcError(data);
-      if (request.action === "create") {
+      if (request.action === "create" || request.action === "redeem") {
         const result = createResult.parse(data);
         const reservation = await customerReservation(
           result.reservation,
@@ -151,7 +171,8 @@ export async function runReservation(
           true,
           config,
         );
-        if (reservation.bag_id !== request.bagId || reservation.quantity !== request.quantity) {
+                if (reservation.bag_id !== request.bagId || reservation.quantity !== request.quantity ||
+            (request.action === "redeem" && !reservation.reward_pricing)) {
           throw new ApiError(502, "RESERVATION_UNAVAILABLE");
         }
         return {

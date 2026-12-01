@@ -86,25 +86,52 @@ assert.equal(await checked(`SELECT count(*) FROM cbt_loyalty.rewards r JOIN cbt_
   WHERE c.customer_id='61000000-0000-4000-8000-000000000005'`), "1");
 console.log("ok concurrent pickup/payment and cross-reservation account serialization");
 
+// Confirmed stamps occupy slots before outstanding reports.
+const dId = "61000000-0000-4000-8000-000000000005";
+const dCard = await checked(asUser(dId,"otp","SELECT public.get_my_loyalty_v1()"));
+assert.deepEqual(JSON.parse(dCard).reward.state, "available");
+assert.equal(JSON.parse(dCard).pendingStamps, 0);
+
 const card = await checked(`SELECT id FROM cbt_loyalty.cards WHERE customer_id='${customer}'`);
 assert.match(card, /^[\da-f-]{36}$/);
 const before = Number(await checked(`SELECT stock FROM public.rescue_bags WHERE id='${bag}'`));
-await checked(`CREATE FUNCTION cbt_loyalty.fixture_hold(card uuid,bag uuid,key uuid) RETURNS jsonb
-  LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp
-  AS $$ SELECT cbt_loyalty.hold_reward(card,bag,key) $$;
-  REVOKE ALL ON FUNCTION cbt_loyalty.fixture_hold(uuid,uuid,uuid) FROM PUBLIC;
-  GRANT USAGE ON SCHEMA cbt_loyalty TO authenticated;
-  GRANT EXECUTE ON FUNCTION cbt_loyalty.fixture_hold(uuid,uuid,uuid) TO authenticated`);
-try {
-  const attempt = () => asUser(customer, "otp",
-    `SELECT cbt_loyalty.fixture_hold('${card}','${bag}',gen_random_uuid())`);
-  await overlap(attempt(), attempt(), "REWARD_UNAVAILABLE");
-  assert.equal(await checked(`SELECT count(*) FROM cbt_loyalty.redemptions WHERE card_id='${card}' AND released_at IS NULL`), "1");
-  assert.equal(Number(await checked(`SELECT stock FROM public.rescue_bags WHERE id='${bag}'`)), before - 1);
-  assert.equal(await checked(`SELECT count(*) FROM cbt_email.reservation_confirmation o
-    JOIN cbt_loyalty.redemptions d ON d.reservation_id=o.reservation_id WHERE d.card_id='${card}'`), "1");
-  console.log("ok concurrent reward attempts consume stock and enqueue exactly once");
-} finally {
-  await checked(`DROP FUNCTION cbt_loyalty.fixture_hold(uuid,uuid,uuid);
-    REVOKE USAGE ON SCHEMA cbt_loyalty FROM authenticated`);
+
+const attempt = () => asUser(customer, "otp",
+  `SELECT public.redeem_my_loyalty_v1('${card}','${bag}',gen_random_uuid())`);
+await overlap(attempt(), attempt(), "REWARD_UNAVAILABLE");
+assert.equal(await checked(`SELECT count(*) FROM cbt_loyalty.redemptions
+  WHERE card_id='${card}' AND released_at IS NULL`), "1");
+assert.equal(Number(await checked(`SELECT stock FROM public.rescue_bags WHERE id='${bag}'`)), before - 1);
+assert.equal(await checked(`SELECT count(*) FROM cbt_email.reservation_confirmation o
+  JOIN cbt_loyalty.redemptions d ON d.reservation_id=o.reservation_id
+  WHERE d.card_id='${card}' AND d.released_at IS NULL`), "1");
+console.log("ok concurrent reward attempts consume stock and enqueue exactly once");
+
+const cId = "61000000-0000-4000-8000-000000000004";
+const reportStore = "10000000-0000-4000-8000-000000000001";
+const pin = await checked(`SELECT version FROM cbt_pickup.store_pins WHERE store_id='${reportStore}'`);
+assert.match(pin, /^[\da-f-]{36}$/);
+await checked(`INSERT INTO cbt_reservation.reservations
+  (id,customer_id,bag_id,store_id,idempotency_key,quantity,unit_price_vnd,bag_title,store_name,
+   customer_display_name,pickup_address,pickup_starts_at,pickup_ends_at,created_at)
+  SELECT x,'${cId}',bag_id,store_id,gen_random_uuid(),1,30000,bag_title,store_name,
+    customer_display_name,pickup_address,pickup_starts_at,pickup_ends_at,created_at
+  FROM cbt_reservation.reservations CROSS JOIN unnest(ARRAY['${ticket(13)}'::uuid,'${ticket(14)}'::uuid]) x
+  WHERE id='${ticket(6)}'`);
+function report(n: number) {
+  return `SET ROLE service_role; SELECT public.report_store_pickup_quantity_v1('${ticket(n)}','${reportStore}',
+    '${pin}',clock_timestamp()+interval '3 minutes',gen_random_uuid(),1);`;
 }
+await overlap(report(13), report(14));
+await checked(reconcile(13,"payment"));
+await checked(asUser(admin,"password", `SELECT public.admin_reconcile_v1('${ticket(13)}','payment','pending',
+  NULL,'manual','Awaiting additional evidence',1,gen_random_uuid())`));
+assert.equal(JSON.parse(await checked(asUser(cId,"otp","SELECT public.get_my_loyalty_v1()"))).pendingStamps, 2);
+await overlap(reconcile(14,"payment"), reconcile(14,"pickup"));
+const after = JSON.parse(await checked(asUser(cId,"otp","SELECT public.get_my_loyalty_v1()")));
+assert.equal(after.pendingStamps, 1);
+assert.equal(after.confirmedStamps, 1);
+assert.equal(after.displayedStamps, 2);
+assert.equal(await checked(`SELECT count(*) FROM cbt_loyalty.ledger WHERE reservation_id='${ticket(14)}'
+  AND outcome IN ('pending','earned')`), "2");
+console.log("ok concurrent authorized reports and reconciliation preserve source and pending state");

@@ -1,5 +1,12 @@
 BEGIN;
--- Disposable PostgreSQL only. Load PR01–PR05.4, Partner Publication and loyalty.sql first.
+DO $$
+BEGIN
+  IF current_setting('data_directory') !~ '[/\\]\.l01-pg[^/\\]*$'
+     OR inet_server_addr() IS DISTINCT FROM inet '127.0.0.1'
+  THEN RAISE EXCEPTION 'Isolated L01 test fixture required'; END IF;
+END;
+$$;
+-- Disposable PostgreSQL only. Load PR01â€“PR05.4, Partner Publication and loyalty.sql first.
 \set a '61000000-0000-4000-8000-000000000001'
 \set b '61000000-0000-4000-8000-000000000002'
 \set admin '61000000-0000-4000-8000-000000000003'
@@ -82,6 +89,9 @@ SELECT pg_temp.check('authenticated has no direct table or redeem grant',
  AND pg_temp.denied('SELECT cbt_loyalty.hold_reward(NULL,NULL,NULL)','42501'));
 SET request.jwt.claims TO :'admin_claim';
 SELECT pg_temp.check('admin has no loyalty read',pg_temp.denied('SELECT public.get_my_loyalty_v1()','42501'));
+CREATE FUNCTION pg_temp.fulfill(n integer, qty integer) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.admin_reconcile_quantity_v1(pg_temp.ticket(n),'pickup','confirmed',NULL,'manual','Official quantity evidence',0,gen_random_uuid(),qty)
+$$;
 CREATE FUNCTION pg_temp.reconcile(n integer, kind text, state text, amount integer, revision integer DEFAULT 0)
 RETURNS jsonb LANGUAGE sql AS $$
  SELECT public.admin_reconcile_v1(pg_temp.ticket(n),kind,state,amount,'manual','Synthetic evidence',revision,
@@ -92,14 +102,55 @@ SELECT pg_temp.reconcile(10,'payment','reconciled',30000) AS r \gset
 RESET SESSION AUTHORIZATION;
 SELECT pg_temp.check('disabled campaign creates no ledger',NOT EXISTS(SELECT FROM cbt_loyalty.ledger));
 UPDATE cbt_loyalty.campaigns SET enabled=true WHERE id=:'campaign';
+INSERT INTO cbt_pickup.store_pins(store_id,salt,verifier,pin_fingerprint,issued_by,issued_at,expires_at)
+SELECT id,repeat('A',22),repeat('A',43),repeat(CASE WHEN id::text LIKE '%1' THEN 'B' ELSE 'C' END,43),
+ :'admin',clock_timestamp(),clock_timestamp()+interval '1 hour'
+FROM public.stores WHERE id IN ('10000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002');
+SELECT clock_timestamp()+interval '3 minutes' AS proof_expiry,
+ (SELECT version FROM cbt_pickup.store_pins WHERE store_id='10000000-0000-4000-8000-000000000001') AS pin_a,
+ (SELECT version FROM cbt_pickup.store_pins WHERE store_id='10000000-0000-4000-8000-000000000002') AS pin_b,
+ (SELECT qr_nonce FROM cbt_reservation.reservations WHERE id=pg_temp.ticket(1)) AS qr \gset
+\set store_a '10000000-0000-4000-8000-000000000001'
+\set store_b '10000000-0000-4000-8000-000000000002'
+SET ROLE service_role;
+SELECT public.pickup_verification_v1(:'qr') AS qr_verification \gset
+RESET ROLE;
+SELECT pg_temp.check('QR verification alone cannot create stamps',
+ NOT EXISTS(SELECT FROM cbt_loyalty.ledger WHERE reservation_id=pg_temp.ticket(1)));
+SET ROLE service_role;
+SELECT pg_temp.check('cross-store quantity report rejected',
+ public.report_store_pickup_quantity_v1(pg_temp.ticket(1),:'store_b',:'pin_b',:'proof_expiry',gen_random_uuid(),1)->>'status'='invalid');
+SELECT pg_temp.check('authorized report and retry use same source',
+ public.report_store_pickup_quantity_v1(pg_temp.ticket(1),:'store_a',:'pin_a',:'proof_expiry',gen_random_uuid(),1)->>'status'='reported');
+SELECT pg_temp.check('retry does not change report and quantity cannot be edited',
+ public.report_store_pickup_quantity_v1(pg_temp.ticket(1),:'store_a',:'pin_a',:'proof_expiry',gen_random_uuid(),1)->>'status'='already_reported');
+SELECT public.report_store_pickup_quantity_v1(pg_temp.ticket(6),:'store_a',:'pin_a',:'proof_expiry',gen_random_uuid(),1) AS report \gset
+SELECT public.report_store_pickup_quantity_v1(pg_temp.ticket(7),:'store_a',:'pin_a',:'proof_expiry',gen_random_uuid(),1) AS report \gset
+SELECT public.report_store_pickup_quantity_v1(pg_temp.ticket(8),:'store_a',:'pin_a',:'proof_expiry',gen_random_uuid(),1) AS report \gset
+SELECT public.report_store_pickup_quantity_v1(pg_temp.ticket(9),:'store_b',:'pin_b',:'proof_expiry',gen_random_uuid(),1) AS report \gset
+SELECT public.report_store_pickup_quantity_v1(pg_temp.ticket(12),:'store_a',:'pin_a',:'proof_expiry',gen_random_uuid(),1) AS report \gset
+RESET ROLE;
+SELECT pg_temp.check('partial report has evidence but no provisional stamp',
+ (SELECT fulfilled_quantity FROM cbt_pickup.reports WHERE reservation_id=pg_temp.ticket(6))=1
+ AND NOT EXISTS(SELECT FROM cbt_loyalty.ledger WHERE reservation_id=pg_temp.ticket(6)));
+
 SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
 SET request.jwt.claims TO :'a_claim';
-SELECT pg_temp.check('active campaign starts at zero',public.get_my_loyalty_v1() @> '{"cycle":1,"stamps":0,"reward":null}');
+SELECT pg_temp.check('provisional display does not change confirmed count',
+ public.get_my_loyalty_v1() @> '{"cycle":1,"stamps":0,"pendingStamps":1,"displayedStamps":1,"reward":null}');
+SELECT pg_temp.check('customer cannot report directly',
+ pg_temp.denied('SELECT public.report_store_pickup_quantity_v1(NULL,NULL,NULL,NULL,NULL,1)','42501')
+ AND pg_temp.denied('SELECT public.admin_confirm_reward_no_show_v1(NULL,0,''Fixture'')','42501'));
+SET request.jwt.claims TO :'d_claim';
+SELECT pg_temp.check('three provisional stamps are visible with no Golden Ticket',
+ public.get_my_loyalty_v1() @> '{"confirmedStamps":0,"pendingStamps":3,"displayedStamps":3,"confirmationPending":true,"reward":null}');
+SET request.jwt.claims TO :'b_claim';
+SELECT pg_temp.check('active campaign starts at zero for another account',public.get_my_loyalty_v1() @> '{"cycle":1,"stamps":0,"reward":null}');
 SET request.jwt.claims TO :'admin_claim';
 SELECT pg_temp.reconcile(1,'pickup','confirmed',NULL) AS r \gset
 SET request.jwt.claims TO :'a_claim';
-SELECT pg_temp.check('pickup alone does not earn',public.get_my_loyalty_v1()->>'stamps'='0');
+SELECT pg_temp.check('pickup alone does not earn',public.get_my_loyalty_v1() @> '{"stamps":0,"pendingStamps":1}');
 SET request.jwt.claims TO :'admin_claim';
 SELECT pg_temp.reconcile(1,'payment','reconciled',30000) AS r \gset
 SELECT pg_temp.check('payment replay does not append',pg_temp.reconcile(1,'payment','reconciled',30000) @> '{"replayed":true}');
@@ -115,9 +166,11 @@ SET request.jwt.claims TO :'b_claim';
 SELECT pg_temp.check('another account cannot see first card',public.get_my_loyalty_v1()->>'stamps'='0');
 RESET SESSION AUTHORIZATION;
 SELECT pg_temp.check('activation, quantity and collection ambiguity require review',
-  (SELECT count(*)=3 FROM cbt_loyalty.ledger WHERE outcome='review_required'
-   AND reason IN ('activation_boundary','collected_quantity_unverified','collection_mismatch')));
-UPDATE cbt_loyalty.campaigns SET whole_reservation_pickup=true WHERE id=:'campaign';
+  (SELECT count(DISTINCT reservation_id)=3 FROM cbt_loyalty.ledger WHERE reason IN
+   ('activation_boundary','collected_quantity_unverified','collection_mismatch'))
+  AND EXISTS(SELECT FROM cbt_loyalty.ledger WHERE reservation_id=pg_temp.ticket(7) AND outcome='revoked')
+  AND (SELECT count(DISTINCT reservation_id)=1 AND count(*)=2 FROM cbt_loyalty.ledger
+       WHERE reservation_id=pg_temp.ticket(1) AND outcome IN ('pending','earned')));
 
 SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
@@ -126,42 +179,38 @@ SELECT pg_temp.reconcile(2,'payment','reconciled',60000) AS r \gset
 SET request.jwt.claims TO :'a_claim';
 SELECT pg_temp.check('payment alone does not earn',public.get_my_loyalty_v1()->>'stamps'='1');
 SET request.jwt.claims TO :'admin_claim';
-SELECT pg_temp.reconcile(2,'pickup','confirmed',NULL) AS r \gset
+SELECT pg_temp.fulfill(2,2) AS r \gset
 SELECT pg_temp.reconcile(3,'pickup','confirmed',NULL) AS r \gset
 SELECT pg_temp.reconcile(3,'payment','reconciled',30000) AS r \gset
 SELECT pg_temp.reconcile(4,'payment','reconciled',90000) AS r \gset
-SELECT pg_temp.reconcile(4,'pickup','confirmed',NULL) AS r \gset
-SELECT pg_temp.reconcile(1,'payment','pending',NULL,1) AS r \gset
+SELECT pg_temp.fulfill(4,3) AS r \gset
 RESET SESSION AUTHORIZATION;
 SELECT pg_temp.check('cross-store two-bag award completes exactly once, full card earns no more',
- (SELECT sum(stamps)=3 FROM cbt_loyalty.ledger WHERE reservation_id IN (pg_temp.ticket(1),pg_temp.ticket(2),pg_temp.ticket(3)))
+ (SELECT sum(stamps)=3 FROM cbt_loyalty.ledger WHERE outcome='earned' AND reservation_id IN (pg_temp.ticket(1),pg_temp.ticket(2),pg_temp.ticket(3)))
  AND (SELECT count(*)=1 FROM cbt_loyalty.rewards r JOIN cbt_loyalty.cards c ON c.id=r.card_id WHERE c.customer_id=:'a'));
 SELECT pg_temp.check('three bags in one reservation and no silent reversal',
  (SELECT stamps FROM cbt_loyalty.cards WHERE customer_id=:'b')=3
- AND EXISTS(SELECT FROM cbt_loyalty.ledger WHERE reservation_id=pg_temp.ticket(1) AND reason='post_award_revision')
- AND (SELECT count(*) FROM cbt_admin_lite.reconciliation_history WHERE reservation_id=pg_temp.ticket(1))=3);
+);
 SELECT id AS a_card FROM cbt_loyalty.cards WHERE customer_id=:'a' \gset
 SELECT id AS b_card FROM cbt_loyalty.cards WHERE customer_id=:'b' \gset
-CREATE FUNCTION pg_temp.hold(card uuid,bag uuid,key uuid) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
-SET search_path=pg_catalog,pg_temp AS $$ SELECT cbt_loyalty.hold_reward(card,bag,key) $$;
 SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
 SET request.jwt.claims TO :'a_claim';
 SELECT pg_temp.check('redemption gated independently',
- pg_temp.denied(format('SELECT pg_temp.hold(%L,%L,gen_random_uuid())',:'a_card',:'price_cap'),'REDEMPTION_DISABLED'));
+ pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'a_card',:'price_cap'),'REDEMPTION_DISABLED'));
 RESET SESSION AUTHORIZATION;
-UPDATE cbt_loyalty.campaigns SET redemption_ready=true WHERE id=:'campaign';
+UPDATE cbt_loyalty.campaigns SET redemption_ready=true,settlement_basis_ref='synthetic-contract-only' WHERE id=:'campaign';
 SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
 SELECT pg_temp.check('reward ID tampering rejected',
- pg_temp.denied(format('SELECT pg_temp.hold(%L,%L,gen_random_uuid())',:'b_card',:'price_cap'),'REWARD_UNAVAILABLE'));
+ pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'b_card',:'price_cap'),'REWARD_UNAVAILABLE'));
 SELECT pg_temp.check('bad price and zero stock rejected',
- pg_temp.denied(format('SELECT pg_temp.hold(%L,%L,gen_random_uuid())',:'a_card',:'expensive'),'REWARD_PRICE_INELIGIBLE')
- AND pg_temp.denied(format('SELECT pg_temp.hold(%L,%L,gen_random_uuid())',:'a_card',:'no_stock'),'STOCK_UNAVAILABLE'));
+ pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'a_card',:'expensive'),'REWARD_PRICE_INELIGIBLE')
+ AND pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'a_card',:'no_stock'),'STOCK_UNAVAILABLE'));
 SELECT gen_random_uuid() AS key \gset
-SELECT pg_temp.hold(:'a_card',:'price_cap',:'key')->'reservation'->>'id' AS held \gset
+SELECT public.redeem_my_loyalty_v1(:'a_card',:'price_cap',:'key')->'reservation'->>'id' AS held \gset
 SELECT pg_temp.check('39000 accepted and replay returns original',
- pg_temp.hold(:'a_card',:'price_cap',:'key')->>'replayed'='true');
+ public.redeem_my_loyalty_v1(:'a_card',:'price_cap',:'key')->>'replayed'='true');
 SELECT pg_temp.check('hold does not open new card',public.get_my_loyalty_v1() @> '{"cycle":1,"stamps":3,"reward":{"state":"held"}}');
 RESET SESSION AUTHORIZATION;
 SELECT pg_temp.check('one stock decrement and rejected price rolled back',
@@ -181,9 +230,9 @@ SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
 SELECT public.create_reservation_v1(:'price_cap',3,gen_random_uuid())->'reservation'->>'id' AS paid_booking \gset
 SELECT pg_temp.check('reward hold shares daily quota',
- pg_temp.denied(format('SELECT pg_temp.hold(%L,%L,gen_random_uuid())',:'a_card',:'price_cap'),'DAILY_QUOTA_EXCEEDED'));
+ pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'a_card',:'price_cap'),'DAILY_QUOTA_EXCEEDED'));
 SELECT public.cancel_reservation_v1(:'paid_booking') AS r \gset
-SELECT pg_temp.hold(:'a_card',:'price_cap',gen_random_uuid())->'reservation'->>'id' AS reward_ticket \gset
+SELECT public.redeem_my_loyalty_v1(:'a_card',:'price_cap',gen_random_uuid())->'reservation'->>'id' AS reward_ticket \gset
 RESET SESSION AUTHORIZATION;
 -- Advance only the synthetic reservation window in this disposable DB.
 UPDATE cbt_reservation.reservations SET pickup_starts_at=now()-interval '5 minutes', pickup_ends_at=now()+interval '30 minutes'
@@ -192,6 +241,10 @@ SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
 SET request.jwt.claims TO :'admin_claim';
 SELECT public.admin_reconcile_v1(:'reward_ticket','pickup','confirmed',NULL,'manual','Fixture',0,gen_random_uuid()) AS r \gset
+SET request.jwt.claims TO :'a_claim';
+SELECT pg_temp.check('pickup alone cannot complete zero-payable redemption',
+ public.get_my_loyalty_v1() @> '{"cycle":1,"reward":{"state":"held"}}');
+SET request.jwt.claims TO :'admin_claim';
 SELECT public.admin_reconcile_v1(:'reward_ticket','payment','reconciled',0,'manual','Fixture',0,gen_random_uuid()) AS r \gset
 SET request.jwt.claims TO :'a_claim';
 SELECT pg_temp.check('official reward pickup starts a new zero-stamp card',
@@ -201,5 +254,38 @@ SELECT pg_temp.check('reward never earns and financial entries are append-only',
  NOT EXISTS(SELECT FROM cbt_loyalty.ledger WHERE reservation_id=:'reward_ticket' AND outcome='earned')
  AND NOT has_table_privilege('cbt_loyalty_engine','cbt_loyalty.ledger','UPDATE')
  AND NOT has_table_privilege('cbt_loyalty_engine','cbt_loyalty.ledger','DELETE'));
+
+SET SESSION AUTHORIZATION authenticator;
+SET ROLE authenticated;
+SET request.jwt.claims TO :'admin_claim';
+SELECT pg_temp.reconcile(1,'payment','pending',NULL,1) AS r \gset
+SELECT pg_temp.reconcile(11,'payment','reconciled',60000) AS r \gset
+SELECT pg_temp.fulfill(11,2) AS r \gset
+RESET SESSION AUTHORIZATION;
+SELECT pg_temp.check('post-consumption correction records dispute without revoking or reopening',
+ EXISTS(SELECT FROM cbt_loyalty.ledger WHERE reservation_id=pg_temp.ticket(1) AND reason='post_award_revision')
+ AND EXISTS(SELECT FROM cbt_loyalty.rewards WHERE card_id=:'a_card' AND disputed AND redeemed_at IS NOT NULL)
+ AND (SELECT count(*)=2 FROM cbt_loyalty.cards WHERE customer_id=:'a'));
+SET SESSION AUTHORIZATION authenticator;
+SET ROLE authenticated;
+SET request.jwt.claims TO :'b_claim';
+SELECT pg_temp.check('eligible list filters by active stores, price, stock and quota',
+ jsonb_array_length(public.get_my_loyalty_eligible_bags_v1())=1);
+SELECT public.redeem_my_loyalty_v1(:'b_card',:'price_cap',gen_random_uuid())->'reservation'->>'id' AS no_show_ticket \gset
+RESET SESSION AUTHORIZATION;
+UPDATE cbt_reservation.reservations SET pickup_starts_at=now()-interval '90 minutes',pickup_ends_at=now()-interval '40 minutes'
+ WHERE id=:'no_show_ticket';
+SELECT stock AS before_no_show FROM public.rescue_bags WHERE id=:'price_cap' \gset
+SET SESSION AUTHORIZATION authenticator;
+SET ROLE authenticated;
+SET request.jwt.claims TO :'admin_claim';
+SELECT public.admin_confirm_reward_no_show_v1(:'no_show_ticket',0,'Verified no delivery') AS r \gset
+SELECT pg_temp.check('no show is idempotent',public.admin_confirm_reward_no_show_v1(:'no_show_ticket',0,'Verified no delivery')->>'replayed'='true');
+SET request.jwt.claims TO :'b_claim';
+SELECT pg_temp.check('no show restores the same Golden Ticket',public.get_my_loyalty_v1() @> jsonb_build_object('reward',jsonb_build_object('id',:'b_card','state','available')));
+RESET SESSION AUTHORIZATION;
+SELECT pg_temp.check('no show does not release inventory or erase the reservation',
+ (SELECT stock FROM public.rescue_bags WHERE id=:'price_cap')=:'before_no_show'
+ AND EXISTS(SELECT FROM cbt_reservation.reservations WHERE id=:'no_show_ticket' AND cancelled_at IS NULL));
 
 COMMIT;

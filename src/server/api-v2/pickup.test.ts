@@ -48,6 +48,7 @@ const reportPath = "/api/v2/pickup/reports";
 const pinPath = "/api/v2/admin/stores/" + store + "/pickup-pin/";
 
 function runtime(options: {
+  loyalty?: boolean;
   admin?: boolean;
   previous?: boolean;
   limited?: boolean;
@@ -120,13 +121,14 @@ function runtime(options: {
         reportedAt: reportCount ? expiry : null,
       });
     }
-    if (name === "report_store_pickup_v1") {
+    if (name === "report_store_pickup_v1" || name === "report_store_pickup_quantity_v1") {
       expect(input).toEqual({
         p_reservation_id: reservation,
         p_store_id: store,
         p_pin_version: version,
         p_expires_at: expiry,
         p_idempotency_key: key,
+        ...(name === "report_store_pickup_quantity_v1" ? { p_fulfilled_quantity: 2 } : {}),
       });
       return Response.json({
         status: reportCount++ ? "already_reported" : "reported",
@@ -152,6 +154,7 @@ function runtime(options: {
       {
         environment: {
           ...env,
+          ...(options.loyalty ? { BFF_LOYALTY_ENABLED: "true" } : {}),
           ...(options.previous ? { BFF_PICKUP_PREVIOUS_SESSION_KEY: previousKey } : {}),
         },
         now: () => clock,
@@ -356,4 +359,18 @@ describe("PR05.3 BFF pickup", () => {
     expect(response.headers.get("Retry-After")).toBe("300");
     expect(rotated.rpcCalls).toEqual(["pickup_verification_v2"]);
   });
+});
+
+it("routes quantity evidence only with loyalty enabled and a verified proof", async () => {
+  const qrToken = new URL(await ticketUrl(config, nonce)).hash.slice(1);
+  for (const enabled of [false, true]) {
+    const mock = runtime({ loyalty: enabled });
+    const pin = await seedPin(mock);
+    const { reportProof } = await (await mock.run(verifyPath, { qrToken, pin })).json();
+    const response = await mock.run(reportPath, { reportProof, fulfilledQuantity: 2 }, "", {
+      "Idempotency-Key": key,
+    });
+    expect(response.status).toBe(enabled ? 201 : 404);
+    expect(mock.rpcCalls.includes("report_store_pickup_quantity_v1")).toBe(enabled);
+  }
 });

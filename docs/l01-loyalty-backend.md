@@ -1,52 +1,60 @@
-# L01.2 — THE RESCUE CLUB
+# L01.3 — THE RESCUE CLUB
 
-Baseline `7ac2b42e4a0cf4077a503fe7f0f2aa7b8c9cea9f`. SQL tại `supabase/staging/l01-loyalty/review/loyalty.sql`. BFF và chiến dịch mặc định tắt. Migration không tạo chiến dịch, không backfill, không cấp quyền đổi túi cho client.
+Baseline `7ac2b42e4a0cf4077a503fe7f0f2aa7b8c9cea9f`, nền L01.2 `b7f64291656b884609b882d432de2329e5b864c8`. Migration hợp nhất thay thế ứng viên L01.2 chưa cài hosted.
 
-## Nguồn dữ liệu và giao dịch
+## Chính sách và bằng chứng
 
-- `cbt_reservation.reservations` giữ UUID Auth, số lượng đặt, giá cam kết, thời điểm tạo, ngày lấy túi ICT và thời điểm hủy. Trạng thái `expired` trong API là trạng thái suy ra theo thời gian, không phải bằng chứng no-show.
-- `public.admin_reconcile_v1` ghi revision riêng cho `pickup` và `payment`, kể cả sau giờ lấy túi. Store report chỉ là báo cáo. Sự kiện chính thức là revision mới nhất trong `cbt_admin_lite.reconciliation_history`, với `pickup=confirmed`, `payment=reconciled` và số tiền thu khớp chính xác giá cam kết lớn hơn 0.
-- Trigger AFTER INSERT xử lý dưới khóa giao dịch hiện có của reservation, rồi khóa loyalty theo tài khoản. Tích dấu, ghi ledger và phát một quyền thưởng tại dấu thứ ba nằm trong cùng giao dịch với revision. Replay không chèn revision mới. Lỗi hạ tầng làm giao dịch rollback. Trường hợp nghiệp vụ chưa đủ bằng chứng ghi `review_required` và cho phép revision gốc commit.
-- Mỗi khách có một thẻ hiện hành mỗi chiến dịch, tối đa ba dấu. Quyền thưởng có ID bằng ID thẻ, được giữ bởi tối đa một redemption chưa giải phóng. Hủy hợp lệ theo RPC hiện tại giải phóng quyền trong giao dịch trả kho và quota. Xác nhận nhận túi thưởng chính thức đóng thẻ hiện hành và mở chu kỳ mới với 0 dấu. Túi thưởng không tích dấu.
-- `hold_reward` là nguyên mẫu SQL nội bộ, yêu cầu subject CUSTOMER có hồ sơ, quyền thưởng thuộc chủ tài khoản và `redemption_ready=true`. Hàm gọi `create_reservation_v1` giữ nguyên điều kiện ACTIVE, cửa sổ đặt, stock, quota ICT và idempotency. Kiểm tra giá và quyền thưởng diễn ra trước commit, nên thất bại rollback cả reservation, stock và email outbox. Khóa theo thứ tự customer/bag của Reservation Core trước khi lấy khóa loyalty. Không có khóa ngược từ loyalty về customer/bag.
-- Các bảng dùng FORCE RLS, role chạy hàm NOLOGIN/NOBYPASSRLS và chỉ có quyền cột cần dùng. Ledger không cấp UPDATE/DELETE cho role này. RPC công khai duy nhất dùng subject từ JWT đã được PostgREST xác thực và từ chối danh tính ADMIN/SELLER theo helper PR05.1/PR05.2. Không có API tích dấu.
+- **L1–L5, L7, L10–L14.** Một thẻ liên cửa hàng theo UUID Auth, tối đa ba dấu. Dấu xác nhận yêu cầu ADMIN xác nhận giao đủ và thu chính xác giá cam kết lớn hơn 0. Đơn nhiều túi cần số giao chính thức. Cả thời điểm tạo và thời điểm hoàn tất đủ hai điều kiện phải từ mốc chiến dịch. Mỗi reservation góp dấu một lần. Giao dịch vượt số dấu còn thiếu chỉ nhận phần còn chỗ. Nguồn đã bỏ qua không chuyển sang thẻ sau. Reservation đã tạo trước lúc bắt đầu chu kỳ mới cũng không góp vào chu kỳ mới.
+- **Dấu tạm.** `POST /api/v2/pickup/reports` nhận thêm `fulfilledQuantity` (1–3), cùng proof, CSRF và idempotency hiện tại. Chỉ RPC bảo vệ bằng proof/PIN/cửa sổ mới ghi trường này. Request cũ vẫn được nhận và không sinh dấu. Báo cáo một phần lưu bằng chứng nhưng không tạo dấu tạm. QR verify không ghi dấu. Một request thay đổi số lượng của báo cáo đã tồn tại trả `409 IDEMPOTENCY_CONFLICT`. Báo cáo chưa xác nhận vẫn không xác nhận thanh toán.
+- **Chuyển dấu.** Ledger append-only giữ cùng `reservation_id` cho provisional và confirmed/revoked, cùng revision đối soát. Pending đối soát giữ dấu. Số giao chính thức thiếu hoặc số thực thu không khớp ghi review; nếu đã cấp dấu tạm thì ghi thêm revocation khi có bằng chứng quyết định, không tự cấp lại khi có correction. Dấu xác nhận có ưu tiên hiển thị, dấu tạm còn chỗ xếp theo thời điểm báo cáo, rồi UUID. Các nguồn ngoài slot vẫn được lưu. Pending không giữ quyền tài chính và không chặn một giao dịch chính thức đủ điều kiện.
+- **L3, L6, L15, L19–L20.** Quyền thưởng do ba dấu xác nhận phát. Đổi đúng một túi qua Reservation Core, giá `1..39000`, stock, cửa hàng ACTIVE, giờ mở và đóng, quota tối đa 3 túi/ngày ICT. Hủy hợp lệ giải phóng đúng quyền đang giữ và giữ ngữ nghĩa kho/quota hiện có. No-show phải do ADMIN xác nhận sau D2, có lý do, revision khớp, chưa có báo cáo hay bằng chứng giao/thu trái ngược. Giải phóng quyền no-show giữ nguyên reservation, kho và ngữ nghĩa quota hiện có. Pickup chính thức của túi thưởng cộng với xác nhận thực thu 0 đóng thẻ cũ và mở đúng một thẻ 0 dấu. Không có bù tiền, đổi tiền mặt hay hoàn phần dư.
+- **L9, L16–L18.** VNVH là nguồn tài trợ. Correction sau khi đã tích ghi revision và đặt quyền bị ảnh hưởng vào review. Nếu quyền đã tiêu, vẫn lưu case mà không trừ dấu hay mở lại thẻ. Correction sau no-show có bằng chứng giao trái ngược khóa quyền, không tiêu nhầm một lượt giữ mới. Đóng giai đoạn tích dùng `ends_at` và giữ quyền chưa tiêu. `suspended` dừng tích và đổi mới trong tình huống khẩn cấp. Chốt ngày kết thúc và thực hiện thông báo trước theo quyết định vận hành. Không dùng một chiến dịch mới để phát thêm quyền khi khách còn quyền mở.
+- **Kế toán.** Giữ `gross = unit × quantity`. Túi thưởng lưu discount bằng gross, net bằng 0, funding `VNVH`, tham chiếu căn cứ thỏa thuận và settlement số tiền có thể null. Tham chiếu thỏa thuận là điều kiện bật `redemption_ready`. DB từ chối ghi thực thu dương cho túi thưởng. Không suy discount thành khoản phải trả đối tác. Khoản thực thu chính thức vẫn nằm ở revision payment, tách khỏi tài trợ và gross.
 
-## Hợp đồng dành cho Antigravity
+## Hợp đồng tích hợp Antigravity
 
-`GET /api/v2/me/loyalty`, session CUSTOMER cùng origin, không có query hay body. Không phụ thuộc cờ Reservation. Nếu chạy với cờ tắt, trả `404 NOT_FOUND`. Nếu cờ bật mà chưa đăng nhập, trả `401 UNAUTHENTICATED`. Tài khoản vận hành hoặc hồ sơ CUSTOMER chưa hoàn tất bị từ chối `403`. Upstream lỗi hoặc trả sai chủ tài khoản trả `502 LOYALTY_UNAVAILABLE`. Kết quả `Cache-Control: no-store`.
+### Thẻ khách
+
+`GET /api/v2/me/loyalty` cùng origin, CUSTOMER session, không tham số. `200`, `Cache-Control: no-store`. Cờ tắt trả `404 {"error":{"code":"NOT_FOUND"}}`. Khách chưa đăng nhập trả `401 {"error":{"code":"UNAUTHENTICATED"}}`. Thiếu hồ sơ hoặc tài khoản vận hành bị từ chối. Thiếu hoặc sai dữ liệu từ RPC trả lỗi theo hợp đồng BFF.
 
 ```json
 {
   "campaignId": "61100000-0000-4000-8000-000000000001",
-  "cardId": null,
+  "cardId": "61400000-0000-4000-8000-000000000001",
   "cycle": 1,
-  "stamps": 0,
+  "stamps": 1,
   "stampsRequired": 3,
+  "confirmedStamps": 1,
+  "pendingStamps": 2,
+  "displayedStamps": 3,
+  "cardRevision": 4,
+  "pendingSources": [{"sourceId":"61300000-0000-4000-8000-000000000001","slots":2}],
+  "lastProvisionalRevocationAt": null,
+  "earningOpen": true,
+  "confirmationPending": true,
   "state": "earning",
   "reward": null,
-  "updatedAt": null
+  "updatedAt": "2026-11-30T08:00:00Z"
 }
 ```
 
-`state` là `inactive`, `earning` hoặc `complete`. Khi inactive, campaignId, cardId, cycle, reward và updatedAt là null. `complete` trả `reward: { id, state: "available" | "held", maxListedPriceVnd: 39000 }`. `updatedAt` là thời điểm cập nhật thẻ, không phải thời điểm cập nhật trạng thái giữ quyền. BFF loại bỏ UUID khách khỏi JSON đầu ra.
+`stamps` giữ nghĩa đã xác nhận. Dùng `displayedStamps` để vẽ tổng, `pendingStamps` để phân biệt dấu tạm. Ba dấu có pending hiển thị “Đang chờ xác nhận”, chưa mở đổi thưởng. Với `inactive`, campaignId, cardId, cycle, cardRevision, reward và updatedAt là null, các số dấu bằng 0. Với campaign mới, cardId và revision có thể null đến khi phát sinh sự kiện. Các mốc 0/1/2 xác nhận có `state:"earning"`, `reward:null`. Mốc 3 xác nhận có `state:"complete"`, `reward:{id,state:"available"|"held"|"review_required",maxListedPriceVnd:39000}`. Khi `earningOpen:false`, quyền hợp lệ vẫn có thể đổi nếu DB cho phép. `held` không cho đặt thêm, `review_required` khóa đổi và giữ mọi liên kết reservation.
 
-Đề xuất sau khi có quyết định tài chính
+Chỉ animate dấu mới sau khi đã có snapshot trong cùng phiên, tuple `(cardId, cardRevision)` đổi, tiến độ hiển thị tăng và snapshot có nguồn pending mới. Khi một nguồn pending biến mất cùng lúc số xác nhận tăng, cập nhật kiểu dấu mà không phát lại animation. Khi `lastProvisionalRevocationAt` thay đổi, hiển thị điều chỉnh với thông báo “Dấu tạm đã được điều chỉnh sau đối soát”. Lần đọc đầu hoặc đổi `cardId` chỉ khởi tạo giao diện. Không dùng snapshot UI làm số dư.
 
-- `GET /api/v2/me/loyalty/rewards` trả danh sách quyền của chủ session, cùng enum và giới hạn giá. Có thể dùng luôn `reward` trong GET hiện tại nếu UI chỉ cần quyền hiện hành.
-- `GET /api/v2/me/loyalty/eligible-bags` trả catalog đang mở, có stock, store ACTIVE và giá trong `1..39000`. Kết quả đọc chỉ là ảnh chụp, giao dịch đổi túi phải kiểm tra lại.
-- `POST /api/v2/me/loyalty/redeem` dùng session, CSRF và `Idempotency-Key`, JSON `{ rewardId, bagId }`, số lượng cố định 1. Đề xuất trả `201` lần đầu, `200` khi replay cùng ID, `409` khi hết quyền, xung đột key, kho, cửa đặt hay quota. Dùng Dinner Ticket hiện tại. Ba endpoint này chưa được mở.
+Refetch khi vào My Reservations hoặc mở lại Dinner Ticket, khi focus/visibility quay lại, khi thao tác reservation thành công, và khoảng giãn 5/10/20 giây tối đa ba lần khi Dinner Ticket ở foreground trong cửa sổ nhận nếu người dùng đang chờ cập nhật. Dừng khi rời màn hình, ẩn trình duyệt hoặc hết ba lượt. Không cần Realtime hoặc gửi dữ liệu loyalty qua QR.
 
-## Giá và quyết định cần chốt
+### Đổi thưởng, nhận hàng và đối soát
 
-Giữ invariant `total_price_vnd = quantity * unit_price_vnd` và ý nghĩa giá cam kết của API cũ. Redemption nội bộ lưu giá niêm yết, giảm giá bằng giá niêm yết và số khách phải trả bằng 0. Collection thực tế vẫn nằm trong revision payment. Cần bổ sung trường giá phải trả/giảm giá cùng nguồn funding và khoản phải trả đối tác sau khi PO duyệt. Chưa có căn cứ tính settlement, hoàn tiền hay ghi VNVH funding như tiền mặt khách trả. Trước khi mở đổi túi, cần cập nhật BFF/ADMIN/Dinner Ticket/email để cùng hiển thị gross, discount, payable và thực thu đúng nghĩa. Trigger outbox hiện tại vẫn xếp email thông thường nếu gọi nguyên mẫu, nên nguyên mẫu chưa thể cấp cho client.
+- `GET /api/v2/me/loyalty/eligible-bags?cursor=<bagId>` trả `{"items":[],"nextCursor":null}` nếu không có túi hợp lệ. Mỗi mục có `bagId, storeId, title, storeName, listedPriceVnd, stock, reservationClosesAt, pickupDay`. Bỏ cursor ở trang đầu. Tối đa 50 túi mỗi trang, danh sách chỉ mang tính tham khảo.
+- `POST /api/v2/me/loyalty/redeem` với session, CSRF, `Idempotency-Key` và JSON `{"rewardId":"<uuid>","bagId":"<uuid>"}`. Trả cùng response đặt túi `{ok:true,reservation,replayed}`, 201 khi mới, 200 khi replay. `reservation.total_price` là gross. Trường `reward_pricing` có ví dụ `{"grossVnd":39000,"discountVnd":39000,"customerPayableVnd":0,"fundingSource":"VNVH","partnerSettlementVnd":null}`. GET lịch sử/chi tiết reservation cũng trả trường này cho túi thưởng. `409` gồm `REWARD_UNAVAILABLE`, `REWARD_PRICE_INELIGIBLE`, `REDEMPTION_DISABLED` và lỗi quota, stock, intake hoặc idempotency hiện có. Route ghi và danh sách túi yêu cầu cả cờ Loyalty và Reservations.
+- `POST /api/v2/admin/reservations/:id/pickup` nhận thêm `fulfilledQuantity` 0–3 cho state confirmed. Đơn nhiều túi có lời xác nhận đầy đủ khi số này khớp quantity của reservation. `POST /api/v2/admin/reservations/:id/reward-no-show` nhận `{expectedRevision,reason}`, trả `{state:"no_show",releasedAt,replayed}`. 409 nếu stale hoặc bằng chứng mâu thuẫn. Chi tiết ADMIN có `rewardPricing` khi cờ Loyalty bật. Role cửa hàng vẫn chỉ báo cáo, không gọi được các RPC ADMIN. Với reward, xác nhận payment `reconciled` với số thu 0 là xác nhận không thu tiền mặt.
+- Đề xuất thao tác ADMIN sau khi chốt cách xử lý tranh chấp: POST /api/v2/admin/loyalty/rewards/:id/review, dùng CSRF, Idempotency-Key và JSON {expectedCardRevision,decision,reason}. decision nhận keep_dispute hoặc clear_dispute khi chứng cứ được xác minh. Revision lỗi trả 409. Trong giao dịch, khóa tài khoản, đối chiếu nguồn tranh chấp, kiểm tra revision và ghi quyết định append-only. Giữ tranh chấp khi chưa có chứng cứ. API hiện chỉ ghi case và khóa đổi, chưa mở thao tác gỡ khóa hoặc sửa số dư.
+- Email/Dinner Ticket phải hiển thị `customerPayableVnd` cho reward, tách gross và discount. Outbox hiện xếp đúng một job theo reservation nhưng renderer hiện tại chưa đọc `reward_pricing`. Giữ email OFF và giữ redemption chưa được bật hosted cho đến khi xử lý hợp đồng render.
 
-- L8 hiện chỉ tự tích khi reservation và cả hai revision đều từ mốc chiến dịch. Reservation trước mốc nhưng giao sau mốc vào diện review. Không quét lịch sử.
-- Số lượng thực giao chưa được lưu. Nhiều túi cần quyết định cho phép dùng xác nhận toàn đơn làm bằng chứng. `whole_reservation_pickup` mặc định tắt. Thu thiếu, thu dư và revision sửa trước khi tích cần review. Khi đã tích, revision sửa chỉ ghi thêm review, quyền thưởng giữ nguyên.
-- `discard_overflow` mặc định tắt. Giao dịch vượt số dấu còn thiếu được đưa vào review cho đến khi chính sách có hiệu lực. Nguyên mẫu dùng quota hiện tại, giới hạn giá cứng và không thực hiện trả phần chênh hay hoàn tiền.
-- Cần PO chốt xử lý giao/thu một phần, no-show, đảo reconciliation, hoàn tiền sau khi dùng thưởng, đóng chiến dịch khi còn quyền, nguồn chứng từ funding và cơ sở thanh toán đối tác. Không tự thu hồi quyền trong các trường hợp này. No-show không có revision mới thì không có sự kiện tự động.
+## Cài đặt và phục hồi
 
-## Cài đặt, kiểm thử và dừng tính năng
-
-1. Xác minh backup và khả năng phục hồi riêng trước mọi lần cài hosted. Xác minh bản Reservation Core, Partner Publication, PR05.4, Auth helper và ACL/role membership của installer `postgres` khớp. Cần sở hữu hai bảng nguồn, quyền tạo schema/role, REFERENCES đến Auth và quyền chuyển sang role hiện đang sở hữu hai helper. Migration cố ý dừng khi có collision. Chuẩn bị cài SQL trong một giao dịch, sau đó phát hành BFF với `BFF_LOYALTY_ENABLED=false`. Giữ `redemption_ready=false`, email và Reservation theo cấu hình đã duyệt. Kích hoạt campaign/flag cần phê duyệt riêng.
-2. Native fixtures dùng PostgreSQL 17.12 mới trên loopback, PR01–PR05.4, Partner Publication và EMAIL-02, Auth mô phỏng theo bootstrap PR02. Dùng `local/native.sql` rồi `bun --no-env-file local/concurrency.ts <psql> <port>` trong thư mục `supabase/staging/l01-loyalty`. Dữ liệu hoàn toàn tổng hợp. Kiểm tra lại Auth/RLS của hệ thống managed ở bước hosted riêng.
-3. Nếu giao dịch cài thất bại, xác minh catalog trước khi thử lại. Sau commit, đóng quyền gọi redemption nếu từng được mở, tắt cờ BFF, dừng tác vụ ADMIN đang đối soát, chờ giao dịch đang chạy hoàn tất rồi tắt campaign. Giữ trigger xử lý hủy quyền đang giữ và lịch sử chỉnh sửa. Dừng ghi mới không làm mất lịch sử. Campaign tắt hiện ẩn thẻ trên API, chưa phải chính sách kết thúc chiến dịch cho khách. Khi đã có lịch sử tài chính, không drop schema hay đổi ngược các revision. Xử lý quyền đang giữ trước khi gỡ tích hợp. Rollback ứng dụng về phiên bản trước có thể giữ toàn bộ bảng và bằng chứng SQL.
+1. Backup và xác minh phục hồi trước hosted. Chạy `preflight.sql` ở đúng project, xác minh bản Reservation Core, PR05.3/D3, PR05.4 và Partner Publication, các ACL và installer `postgres`. `loyalty.sql` dùng một transaction. `post-install.sql` kiểm FORCE RLS, role, trigger và ACL từng RPC. Báo cáo số lượng chỉ truy vấn catalog hoặc bảng Loyalty.
+2. Cài SQL trước BFF. Cờ Loyalty, Reservations và Reservation Email giữ OFF, Cron tắt. Campaign chưa seed; quyền đổi toàn cục không được mở khi thiếu thông tin thương mại. Kiểm tra nạp đúng BFF và frontend trước khi xin kích hoạt riêng.
+3. Khi cần dừng, tạm dừng thao tác đang chạy và đặt campaign suspended bằng giao dịch được duyệt. Giữ truy cập, hủy, báo cáo và đối soát cho các vé đang giữ khi an toàn. Sau khi xử lý vé, có thể tắt BFF hoặc quay Worker về bản trước. Giữ catalog SQL khi đã có lịch sử. Không drop ledger, cột bằng chứng, report hay reservation sau khi dùng thực tế.
+4. Native chạy trên PostgreSQL 17.12 loopback với dữ liệu tổng hợp, Auth mô phỏng, PR01–PR05.4, Partner Publication và EMAIL-02. Dùng `local/native.sql`, sau đó `bun --no-env-file local/concurrency.ts <psql> <port>` và `local/edges.sql`. Các script không gọi hosted.

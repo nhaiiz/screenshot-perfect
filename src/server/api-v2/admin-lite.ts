@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { rewardPricing } from "./reservations";
 import type { ApiConfig } from "./config";
 import { ApiError, type ErrorCode, jsonResponse } from "./errors";
 import { readJson, upstream, type Transport } from "./transport";
@@ -115,7 +116,12 @@ const writeResult = z.object({
   collectedAmountVnd: vnd.nullable(),
 });
 const adjustment = { expectedRevision: revision, reason, evidence };
-const pickupInput = z.object({ ...adjustment, state: z.enum(["pending", "confirmed"]) }).strict();
+const pickupInput = z.object({
+  ...adjustment,
+  state: z.enum(["pending", "confirmed"]),
+  fulfilledQuantity: z.number().int().min(0).max(3).optional(),
+}).strict().refine((input) => input.fulfilledQuantity === undefined || input.state === "confirmed");
+const noShowInput = z.object({ expectedRevision: revision, reason }).strict();
 const paymentInput = z.discriminatedUnion("state", [
   z.object({ ...adjustment, state: z.literal("reconciled"), collectedAmountVnd: vnd }).strict(),
   z.object({ ...adjustment, state: z.literal("pending"), collectedAmountVnd: z.null() }).strict(),
@@ -205,7 +211,7 @@ const privateBags = z.array(privateBag).max(50);
 type Route =
   | { action: "board" | "search" | "create-store" | "create-bag" | "list-stores" | "list-bags"; method: "GET" | "POST" }
   | {
-      action: "detail" | "pickup" | "payment" | "edit-store" | "publication" | "publish" | "intake" | "stock";
+      action: "detail" | "pickup" | "payment" | "reward-no-show" | "edit-store" | "publication" | "publish" | "intake" | "stock";
       method: "GET" | "PUT" | "POST";
       id: string;
     };
@@ -217,10 +223,10 @@ export function matchAdminLite(path: string, method: string): Route | undefined 
     ? { action: "list-stores", method: "GET" } : { action: "create-store", method: "POST" };
   if (path === "/api/v2/admin/bags") return method === "GET"
     ? { action: "list-bags", method: "GET" } : { action: "create-bag", method: "POST" };
-  const reservation = /^\/api\/v2\/admin\/reservations\/([^/]+)(?:\/(pickup|payment))?$/.exec(path);
+  const reservation = /^\/api\/v2\/admin\/reservations\/([^/]+)(?:\/(pickup|payment|reward-no-show))?$/.exec(path);
   if (reservation?.[1]) {
     const suffix = reservation[2];
-    if (suffix === "pickup" || suffix === "payment")
+    if (suffix === "pickup" || suffix === "payment" || suffix === "reward-no-show")
       return { action: suffix, method: "POST", id: reservation[1] };
     return { action: "detail", method: "GET", id: reservation[1] };
   }
@@ -253,6 +259,7 @@ function queryInput(url: URL) {
 
 const conflicts: ReadonlyMap<string, ErrorCode> = new Map([
   ["PARTNER_PUBLICATION_CONFLICT", "PARTNER_PUBLICATION_CONFLICT"],
+  ["REWARD_PAYMENT_MUST_BE_ZERO", "REWARD_PAYMENT_MUST_BE_ZERO"],
   ["RECONCILIATION_CONFLICT", "RECONCILIATION_CONFLICT"],
   ["RECONCILIATION_UNAVAILABLE", "RECONCILIATION_UNAVAILABLE"],
   ["RECONCILIATION_UNCHANGED", "RECONCILIATION_UNCHANGED"],
@@ -290,6 +297,7 @@ export async function adminLite(
   transport: Transport,
   token: string,
   readBody: <T>(request: Request, schema: z.ZodType<T>) => Promise<T>,
+  loyaltyEnabled = false,
 ): Promise<Response> {
   const id = "id" in route ? parse(uuid, route.id) : null;
   const signal = request.signal;
@@ -370,13 +378,24 @@ export async function adminLite(
     }
     case "detail": {
       const query = parse(detailQuery, queryInput(url));
-      return jsonResponse(
-        await call(
-          "admin_reservation_detail_v1",
-          { p_id: id, p_history_offset: query.historyOffset },
-          detail,
-        ),
+      const result = await call(
+        "admin_reservation_detail_v1",
+        { p_id: id, p_history_offset: query.historyOffset },
+        detail,
       );
+      if (!loyaltyEnabled) return jsonResponse(result);
+      const pricing = await call("admin_reward_pricing_v1", { p_id: id }, rewardPricing.nullable());
+      return jsonResponse(pricing === null ? result : { ...result, rewardPricing: pricing });
+    }
+    case "reward-no-show": {
+      if (!loyaltyEnabled) throw new ApiError(404, "NOT_FOUND");
+      const input = await readBody(request, noShowInput);
+      const outcome = await call(
+        "admin_confirm_reward_no_show_v1",
+        { p_id: id, p_revision: input.expectedRevision, p_reason: input.reason },
+        z.object({ state: z.literal("no_show"), releasedAt: time, replayed: z.boolean() }),
+      );
+      return jsonResponse(outcome, outcome.replayed ? 200 : 201);
     }
     case "pickup":
     case "payment": {
@@ -385,8 +404,10 @@ export async function adminLite(
         route.action === "pickup"
           ? await readBody(request, pickupInput)
           : await readBody(request, paymentInput);
+      const quantity = "fulfilledQuantity" in input ? input.fulfilledQuantity : undefined;
+      if (quantity !== undefined && !loyaltyEnabled) throw new ApiError(404, "NOT_FOUND");
       const receipt = await call(
-        "admin_reconcile_v1",
+        quantity === undefined ? "admin_reconcile_v1" : "admin_reconcile_quantity_v1",
         {
           p_id: id,
           p_kind: route.action,
@@ -394,6 +415,7 @@ export async function adminLite(
           p_evidence: input.evidence,
           p_reason: input.reason,
           p_amount: "collectedAmountVnd" in input ? input.collectedAmountVnd : null,
+          ...(quantity === undefined ? {} : { p_fulfilled_quantity: quantity }),
           p_expected_revision: input.expectedRevision,
           p_key: key,
         },
