@@ -1159,26 +1159,67 @@ html {
 }
 
 @media (max-width: 640px) {
-  .marketplace-nav { min-height: 60px; gap: 10px; }
-  .marketplace-brand { gap: 8px; }
+  .marketplace-nav { min-height: 58px; gap: 8px; }
+  .marketplace-brand { gap: 8px; flex: 1 1 auto; }
   .marketplace-nav-actions { gap: 6px; }
   .marketplace-location { display: none; }
-  .marketplace-brand-text { font-size: 16.5px; }
+  .marketplace-brand-text { font-size: 16px; max-width: none; }
   .marketplace-mark { width: 30px; height: 30px; }
-  .marketplace-tickets-link { font-size: 12px; padding: 5px 9px; min-height: 36px; }
-  .marketplace-shortcut-btn { font-size: 12px; padding: 6px 11px; min-height: 36px; }
+  .marketplace-tickets-link { font-size: 12.5px; padding: 6px 10px; min-height: 40px; }
+  .marketplace-shortcut-btn { font-size: 12.5px; padding: 6px 12px; min-height: 40px; }
   .marketplace-shortcut-btn svg { display: none; }
-  .marketplace-catalog.dinner-table-stage { padding-block: 24px 56px; }
+  .marketplace-shortcut-btn--catalog { display: none; }
+
+  /* Explore Mobile Density Optimization */
+  .marketplace-catalog.dinner-table-stage { padding-block: 16px 48px; }
+  .dinner-table-header { gap: 10px; margin-bottom: 14px; padding-bottom: 12px; }
+  .dinner-table-headline { font-size: 1.55rem; line-height: 1.12; }
+  .dinner-table-lead { display: none; }
+  .dinner-table-meta-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .table-roulette-pill-btn { min-height: 38px; padding: 0 12px; font-size: 12.5px; }
+  .table-control-horizon { padding: 10px; gap: 8px; margin-bottom: 16px; border-radius: 16px; }
+  .table-filter-chip { width: 76px; padding: 5px; }
+  .table-filter-chip-avatar { height: 38px; }
+  .table-utilities-secondary-row { flex-wrap: wrap; gap: 8px; }
+  .table-sort-box {
+    flex: 1 1 135px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+  .table-sort-label { font-size: 11px; }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 430px) {
   .marketplace-wrap,
   .marketplace-footer-inner { width: calc(100% - 24px); }
-  .marketplace-brand-text { font-size: 15px; max-width: 118px; overflow: hidden; text-overflow: ellipsis; }
-  .marketplace-mark { display: none; }
-  .marketplace-tickets-link svg { display: none; }
-  .marketplace-tickets-link,
-  .marketplace-shortcut-btn { font-size: 11.5px; padding: 5px 8px; }
+  .marketplace-brand-text { font-size: 15.5px; }
+  .marketplace-tickets-link {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .marketplace-tickets-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .marketplace-shortcut-btn { font-size: 12px; padding: 6px 11px; min-height: 40px; }
+}
+
+@media (max-width: 340px) {
+  .marketplace-brand-text { font-size: 14px; }
+  .marketplace-mark { width: 26px; height: 26px; border-radius: 8px; }
+  .marketplace-shortcut-btn { font-size: 11.5px; padding: 5px 9px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

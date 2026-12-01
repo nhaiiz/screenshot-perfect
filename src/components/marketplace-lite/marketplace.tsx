@@ -257,8 +257,9 @@ function TableDishPlatter({
               width={1024}
               height={768}
               alt={listing.title}
-              loading={index < 4 ? "eager" : "lazy"}
-              decoding={index < 4 ? "sync" : "async"}
+              loading={index < 2 ? "eager" : "lazy"}
+              decoding="async"
+              fetchPriority={index === 0 ? "high" : undefined}
               className="dish-platter-img"
               onError={(e) => {
                 markImageUrlFailed(listing.image);
@@ -823,8 +824,8 @@ export function Marketplace({
               className="marketplace-tickets-link"
               aria-label="Xem danh sách Vé của tôi"
             >
-              <Ticket size={14} aria-hidden="true" />
-              <span>Vé của tôi</span>
+              <Ticket size={15} aria-hidden="true" />
+              <span className="marketplace-tickets-label">Vé của tôi</span>
             </Link>
 
             <Link
@@ -834,7 +835,9 @@ export function Marketplace({
               onClick={() =>
                 trackAnalyticsEvent("explore_cta_click", { entry_point: "header" })
               }
-              className="marketplace-shortcut-btn"
+              className={`marketplace-shortcut-btn ${
+                inCatalog ? "marketplace-shortcut-btn--catalog" : ""
+              }`}
               aria-label="Khám phá tất cả túi phần ăn hôm nay"
             >
               <UtensilsCrossed size={14} aria-hidden="true" />

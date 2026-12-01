@@ -1737,12 +1737,12 @@
 @media (max-width: 768px) {
   .cbt-flip-clock-bar.is-variant-forest {
     width: calc(100% - 1.5rem);
-    margin: 0 auto 3rem;
+    margin: 0 auto 1.75rem;
   }
 
   .cbt-next-dinner-card {
-    padding: 1.5rem 1.25rem;
-    border-radius: 22px;
+    padding: 1.25rem 1.1rem;
+    border-radius: 20px;
   }
 
   .v6-footer-col-right { align-items: flex-start; }
@@ -1750,19 +1750,19 @@
 
 @media (max-width: 640px) {
   :root {
-    --cbt-flap-h: 48px;
-    --cbt-flap-w: 36px;
-    --cbt-flap-fs: 1.45rem;
+    --cbt-flap-h: 46px;
+    --cbt-flap-w: 35px;
+    --cbt-flap-fs: 1.4rem;
   }
 
-  .cbt-embedded-gallery-wrap { padding: 1.75rem 1rem 2.25rem; }
-  .v6-unified-main.cbt-embedded-kitchen-wrap { padding: 2.75rem 1rem 3.25rem; }
+  .cbt-embedded-gallery-wrap { padding: 1.25rem 1rem 1.5rem; }
+  .v6-unified-main.cbt-embedded-kitchen-wrap { padding: 1.75rem 1rem 2.25rem; }
 
   .cbt-clock-instrument-wrap {
     flex-direction: column;
     align-items: flex-start;
-    padding: 1rem;
-    gap: 0.85rem;
+    padding: 0.9rem 1rem;
+    gap: 0.75rem;
   }
 
   .cbt-clock-tray-divider {
@@ -1776,15 +1776,19 @@
     align-items: stretch;
   }
 
+  .v6-kitchen-section {
+    gap: 1.25rem;
+  }
+
   .v6-kitchen-editorial-directory {
     grid-template-columns: 1fr;
-    gap: 1rem;
+    gap: 0.75rem;
   }
 
   .cbt-directory-row-btn {
     grid-template-columns: 1fr;
     grid-template-rows: auto auto auto;
-    gap: 0.4rem;
+    gap: 0.35rem;
   }
 
   .cbt-directory-col-time { justify-self: start; }
@@ -1802,7 +1806,21 @@
   }
 
   .cbt-filmstrip-track {
-    grid-template-columns: 1fr;
+    display: flex;
+    overflow-x: auto;
+    gap: 10px;
+    padding-bottom: 4px;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .cbt-filmstrip-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cbt-filmstrip-track > * {
+    flex: 0 0 216px;
+    scroll-snap-align: start;
   }
 }
 
