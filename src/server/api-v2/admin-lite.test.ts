@@ -101,6 +101,12 @@ function runtime(access: "admin" | "seller" | "revoked" = "admin") {
       expect(params).toEqual({ p_store: id, p_expected: "DRAFT", p_state: "ACTIVE", p_reason: "Verified" });
       return Response.json({ id, publicationState: "ACTIVE" });
     }
+    if (name === "admin_review_loyalty_reward_v1") {
+      expect(params).toEqual({ p_card: id, p_expected_revision: 2,
+        p_action: "keep_dispute", p_reason: "Verified case", p_key: key });
+      return Response.json({ cardId: id, cardRevision: 3, action: "keep_dispute", recordedAt: time, replayed: false });
+    }
+    if (name === "admin_reward_pricing_v1") return Response.json(null);
     if (name === "admin_reservation_detail_v1") {
       expect(params).toMatchObject({ p_id: id, p_history_offset: 50 });
       return Response.json({ reservation: item, history: [] });
@@ -311,4 +317,18 @@ describe("ADMIN Lite API", () => {
     expect(stale.status).toBe(409);
     expect(await stale.json()).toEqual({ error: { code: "RECONCILIATION_CONFLICT" } });
   });
+});
+
+it("permits a reasoned ADMIN dispute review with CSRF and an idempotency key", async () => {
+  const app = runtime();
+  const session = await sessionCookie();
+  const url = "/api/v2/admin/loyalty/rewards/" + id + "/review";
+  const body = { expectedCardRevision: 2, action: "keep_dispute", reason: "Verified case" };
+  const headers = { "Idempotency-Key": key };
+  expect((await app.run(url, "POST", "", body, headers)).status).toBe(401);
+  expect((await runtime("seller").run(url, "POST", session, body, headers)).status).toBe(403);
+  expect((await app.run(url, "POST", session, body, { ...headers, "X-CSRF-Token": "invalid" })).status).toBe(403);
+  expect((await app.run(url, "POST", session, { ...body, reason: "" }, headers)).status).toBe(400);
+  expect((await app.run(url, "POST", session, body)).status).toBe(400);
+  expect((await app.run(url, "POST", session, body, headers)).status).toBe(201);
 });

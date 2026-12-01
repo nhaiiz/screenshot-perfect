@@ -101,6 +101,7 @@ export function AdminWorkspace() {
   // Detail & Reconciliation Modals
   const [selectedDetailId, setSelectedDetailId] = useState<string | null>(null);
   const [reconcileTarget, setReconcileTarget] = useState<AdminReservationItem | null>(null);
+  const [reconcilePayable, setReconcilePayable] = useState<number>();
   const [reconcileKind, setReconcileKind] = useState<"pickup" | "payment" | null>(null);
   const [showCreateStoreModal, setShowCreateStoreModal] = useState<boolean>(false);
 
@@ -1213,13 +1214,15 @@ export function AdminWorkspace() {
         reservationId={selectedDetailId}
         isOpen={Boolean(selectedDetailId)}
         onClose={() => setSelectedDetailId(null)}
-        onTriggerReconcile={(kind, item) => {
+        onTriggerReconcile={(kind, item, payable) => {
+          setReconcilePayable(payable);
           setReconcileKind(kind);
           setReconcileTarget(item);
         }}
       />
       <AdminReconciliationActionModal
         kind={reconcileKind}
+        customerPayableVnd={reconcilePayable}
         reservation={reconcileTarget}
         isOpen={Boolean(reconcileKind && reconcileTarget)}
         onClose={() => {

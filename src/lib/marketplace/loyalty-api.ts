@@ -77,6 +77,8 @@ export type EligibleRewardBagsResult =
 
 export function mapLoyaltyRedeemErrorMessage(code: string): string {
   switch (code) {
+    case "REWARD_SETTLEMENT_UNAVAILABLE":
+      return "Cửa hàng chưa hỗ trợ đổi Golden Ticket cho túi này.";
     case "REWARD_UNAVAILABLE":
       return "Quyền bữa tặng hiện không khả dụng hoặc đang được giữ cho một vé khác.";
     case "REWARD_PRICE_INELIGIBLE":

@@ -57,7 +57,7 @@ interface ReservationDetailModalProps {
   reservationId: string | null;
   isOpen: boolean;
   onClose: () => void;
-  onTriggerReconcile: (kind: "pickup" | "payment", res: AdminReservationItem) => void;
+  onTriggerReconcile: (kind: "pickup" | "payment", res: AdminReservationItem, customerPayableVnd?: number) => void;
 }
 
 export function AdminReservationDetailModal({
@@ -279,12 +279,19 @@ export function AdminReservationDetailModal({
                         <strong className="text-[#287A4D]">{formatPrice(rewardPricing.customerPayableVnd)}</strong>
                       </div>
                       <div>
-                        <span className="text-[#54625E] block">Đối soát đối tác</span>
+                        <span className="text-[#54625E] block">Mức đối tác theo thỏa thuận</span>
                         <strong>
                           {rewardPricing.partnerSettlementVnd !== null
                             ? formatPrice(rewardPricing.partnerSettlementVnd)
-                            : "Chưa chốt (null)"}
+                            : "Chưa xác minh"}
                         </strong>
+                        <span className="text-[#54625E] block">
+                          {rewardPricing.settlementState === "recognized"
+                            ? "Đã ghi nhận nghĩa vụ của VNVH"
+                            : rewardPricing.settlementState === "released"
+                              ? "Không phát sinh nghĩa vụ"
+                              : "Chờ xác nhận bàn giao"}
+                        </span>
                       </div>
                     </div>
 
@@ -416,7 +423,7 @@ export function AdminReservationDetailModal({
                     type="button"
                     onClick={() => {
                       onClose();
-                      onTriggerReconcile("payment", res);
+                      onTriggerReconcile("payment", res, rewardPricing?.customerPayableVnd);
                     }}
                     className="w-full py-1.5 px-2.5 rounded-xl bg-white border border-[#D4D8D6] hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] font-semibold text-[#182420] text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
                   >
@@ -514,6 +521,7 @@ export function AdminReservationDetailModal({
 
 interface ReconciliationActionModalProps {
   kind: "pickup" | "payment" | null;
+  customerPayableVnd?: number | undefined;
   reservation: AdminReservationItem | null;
   isOpen: boolean;
   onClose: () => void;
@@ -522,6 +530,7 @@ interface ReconciliationActionModalProps {
 
 export function AdminReconciliationActionModal({
   kind,
+  customerPayableVnd,
   reservation,
   isOpen,
   onClose,
@@ -550,12 +559,12 @@ export function AdminReconciliationActionModal({
       } else {
         setStateInput("reconciled");
         setEvidence(reservation.reportedAt ? "report" : "manual");
-        setAmountInput(String(reservation.payment.collectedAmountVnd ?? reservation.committedAmountVnd));
+        setAmountInput(String(reservation.payment.collectedAmountVnd ?? customerPayableVnd ?? reservation.committedAmountVnd));
         setReason("Xác nhận đối soát tiền mặt tại quầy");
       }
       setErrorBanner(null);
     }
-  }, [reservation, kind]);
+  }, [reservation, kind, customerPayableVnd]);
 
   if (!isOpen || !reservation || !kind) return null;
 
@@ -745,6 +754,7 @@ export function AdminReconciliationActionModal({
                 step={1000}
                 required
                 value={amountInput}
+                readOnly={customerPayableVnd === 0}
                 onChange={(e) => setAmountInput(e.target.value)}
                 placeholder="Ví dụ: 60000"
                 className="w-full p-2.5 rounded-xl border border-stone-300 font-mono font-bold text-sm"

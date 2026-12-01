@@ -76,6 +76,24 @@ function reconcile(n: number, kind: "pickup" | "payment") {
     ${kind === "pickup" ? "'confirmed',NULL" : "'reconciled',30000"},
     'manual','Concurrent synthetic fixture',0,gen_random_uuid())`);
 }
+if (process.argv.includes("--settlement")) {
+  const held = await checked(`SELECT d.reservation_id FROM cbt_loyalty.redemptions d
+    JOIN cbt_loyalty.cards c ON c.id=d.card_id WHERE c.customer_id='${customer}' AND d.released_at IS NULL`);
+  assert.match(held, /^[\da-f-]{36}$/);
+  await checked(`UPDATE cbt_reservation.reservations SET pickup_starts_at=now()-interval '2 minutes',
+    pickup_ends_at=now()+interval '1 hour' WHERE id='${held}'`);
+  const operation = (kind: "payment" | "pickup") => asUser(admin, "password",
+    `SELECT public.admin_reconcile_v1('${held}','${kind}',
+       ${kind === "payment" ? "'reconciled',0" : "'confirmed',NULL"},
+       'manual','Concurrent reward fulfillment',0,gen_random_uuid())`);
+  await overlap(operation("payment"), operation("pickup"));
+  assert.equal(await checked(`SELECT count(*) FROM cbt_loyalty.settlement_obligations
+    WHERE reservation_id='${held}' AND partner_settlement_vnd=27317 AND vnvh_funding_obligation_vnd=27317`), "1");
+  assert.equal(await checked(`SELECT collected_amount_vnd FROM cbt_admin_lite.reconciliation_history
+    WHERE reservation_id='${held}' AND kind='payment'`), "0");
+  console.log("ok concurrent official reconciliation recognizes exactly one contractual obligation and zero cash");
+  process.exit(0);
+}
 await overlap(reconcile(8, "pickup"), reconcile(8, "payment"));
 assert.equal(await checked(`SELECT count(*) FROM cbt_loyalty.ledger WHERE reservation_id='${ticket(8)}' AND outcome='earned'`), "1");
 await checked(reconcile(9, "pickup"));
@@ -135,3 +153,18 @@ assert.equal(after.displayedStamps, 2);
 assert.equal(await checked(`SELECT count(*) FROM cbt_loyalty.ledger WHERE reservation_id='${ticket(14)}'
   AND outcome IN ('pending','earned')`), "2");
 console.log("ok concurrent authorized reports and reconciliation preserve source and pending state");
+
+const lastBag = "61200000-0000-4000-8000-000000000099";
+await checked(`INSERT INTO public.rescue_bags(id,store_id,title,original_price,min_value,rescue_price,stock)
+  SELECT '${lastBag}',store_id,'Last unit fixture',original_price,min_value,rescue_price,1
+  FROM public.rescue_bags WHERE id='${bag}';
+  INSERT INTO cbt_reservation.bag_schedules
+   (bag_id,published_at,published_by,pickup_starts_at,pickup_ends_at,intake_changed_at,intake_changed_by)
+  SELECT '${lastBag}',published_at,published_by,pickup_starts_at+interval '2 days',pickup_ends_at+interval '2 days',intake_changed_at,intake_changed_by
+  FROM cbt_reservation.bag_schedules WHERE bag_id='${bag}'`);
+const paid = (id: string) => asUser(id, "otp",
+  `SELECT public.create_reservation_v1('${lastBag}',1,gen_random_uuid())`);
+await overlap(paid(cId), paid(dId), "STOCK_UNAVAILABLE");
+assert.equal(await checked(`SELECT stock FROM public.rescue_bags WHERE id='${lastBag}'`), "0");
+assert.equal(await checked(`SELECT count(*) FROM cbt_reservation.reservations WHERE bag_id='${lastBag}'`), "1");
+console.log("ok ordinary customers compete for the last unit with exactly one paid reservation");

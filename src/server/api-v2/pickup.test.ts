@@ -361,7 +361,7 @@ describe("PR05.3 BFF pickup", () => {
   });
 });
 
-it("routes quantity evidence only with loyalty enabled and a verified proof", async () => {
+it("routes verified quantity evidence independently of the loyalty flag", async () => {
   const qrToken = new URL(await ticketUrl(config, nonce)).hash.slice(1);
   for (const enabled of [false, true]) {
     const mock = runtime({ loyalty: enabled });
@@ -370,7 +370,7 @@ it("routes quantity evidence only with loyalty enabled and a verified proof", as
     const response = await mock.run(reportPath, { reportProof, fulfilledQuantity: 2 }, "", {
       "Idempotency-Key": key,
     });
-    expect(response.status).toBe(enabled ? 201 : 404);
-    expect(mock.rpcCalls.includes("report_store_pickup_quantity_v1")).toBe(enabled);
+    expect(response.status).toBe(201);
+    expect(mock.rpcCalls.includes("report_store_pickup_quantity_v1")).toBe(true);
   }
 });

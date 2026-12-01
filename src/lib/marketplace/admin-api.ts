@@ -102,7 +102,10 @@ export interface AdminReconciliationHistory {
 export interface AdminReservationDetailResponse {
   reservation: AdminReservationItem;
   history: AdminReconciliationHistory[];
-  rewardPricing?: RewardPricingData | null;
+  rewardPricing?: (RewardPricingData & {
+    settlementState?: "pending_fulfillment" | "released" | "recognized";
+    vnvhFundingObligationVnd?: number | null;
+  }) | null;
 }
 
 export interface AdminRewardNoShowResult {

@@ -14,6 +14,7 @@ $$;
 \set d '61000000-0000-4000-8000-000000000005'
 \set campaign '61100000-0000-4000-8000-000000000001'
 \set price_cap '61200000-0000-4000-8000-000000000001'
+\set price_missing '61200000-0000-4000-8000-000000000004'
 \set expensive '61200000-0000-4000-8000-000000000002'
 \set no_stock '61200000-0000-4000-8000-000000000003'
 
@@ -53,11 +54,12 @@ UPDATE public.stores SET publication_state='ACTIVE'
 INSERT INTO public.rescue_bags(id,store_id,title,original_price,min_value,rescue_price,stock)
 VALUES (:'price_cap','10000000-0000-4000-8000-000000000001','Cap',80000,80000,39000,10),
        (:'expensive','10000000-0000-4000-8000-000000000002','Above cap',80000,80000,39001,10),
-       (:'no_stock','10000000-0000-4000-8000-000000000002','Sold out',80000,80000,39000,0);
+       (:'no_stock','10000000-0000-4000-8000-000000000002','Sold out',80000,80000,39000,0),
+       (:'price_missing','10000000-0000-4000-8000-000000000002','No terms',80000,80000,39000,10);
 INSERT INTO cbt_reservation.bag_schedules
  (bag_id,published_at,published_by,pickup_starts_at,pickup_ends_at,intake_changed_at,intake_changed_by)
-SELECT id,now()-interval '4 hours',:'admin',now()+interval '2 hours',now()+interval '3 hours',now(),:'admin'
-FROM public.rescue_bags WHERE id IN (:'price_cap',:'expensive',:'no_stock');
+SELECT id,now()-interval '4 hours',:'admin',now()+interval '26 hours',now()+interval '27 hours',now(),:'admin'
+FROM public.rescue_bags WHERE id IN (:'price_cap',:'expensive',:'no_stock',:'price_missing');
 INSERT INTO cbt_reservation.reservations
  (id,customer_id,bag_id,store_id,idempotency_key,quantity,unit_price_vnd,bag_title,store_name,
   customer_display_name,pickup_address,pickup_starts_at,pickup_ends_at,created_at)
@@ -101,7 +103,21 @@ SELECT pg_temp.reconcile(10,'pickup','confirmed',NULL) AS r \gset
 SELECT pg_temp.reconcile(10,'payment','reconciled',30000) AS r \gset
 RESET SESSION AUTHORIZATION;
 SELECT pg_temp.check('disabled campaign creates no ledger',NOT EXISTS(SELECT FROM cbt_loyalty.ledger));
-UPDATE cbt_loyalty.campaigns SET enabled=true WHERE id=:'campaign';
+UPDATE cbt_loyalty.campaigns SET enabled=true,redemption_ready=true WHERE id=:'campaign';
+SET SESSION AUTHORIZATION authenticator;
+SET ROLE authenticated;
+SET request.jwt.claims TO :'b_claim';
+SELECT pg_temp.check('missing verified agreement does not advertise active earning',
+ public.get_my_loyalty_v1() @> '{"state":"inactive","earningOpen":false,"reward":null}');
+SELECT public.create_reservation_v1(:'price_cap',1,gen_random_uuid())->'reservation'->>'id' AS ordinary_booking \gset
+SELECT pg_temp.check('ordinary sale and cancellation work without loyalty terms',
+ public.cancel_reservation_v1(:'ordinary_booking')->>'status'='cancelled');
+RESET SESSION AUTHORIZATION;
+INSERT INTO cbt_loyalty.ordinary_settlement_terms
+ (store_id,ordinary_unit_price_vnd,partner_amount_vnd,agreement_ref,settlement_basis,
+  verified_by,verified_at,effective_from)
+VALUES ('10000000-0000-4000-8000-000000000001',39000,27317,'synthetic-agreement-v1',
+ 'Synthetic ordinary-sale price-band amount',:'admin',now()-interval '3 hours',now()-interval '3 hours');
 INSERT INTO cbt_pickup.store_pins(store_id,salt,verifier,pin_fingerprint,issued_by,issued_at,expires_at)
 SELECT id,repeat('A',22),repeat('A',43),repeat(CASE WHEN id::text LIKE '%1' THEN 'B' ELSE 'C' END,43),
  :'admin',clock_timestamp(),clock_timestamp()+interval '1 hour'
@@ -113,7 +129,7 @@ SELECT clock_timestamp()+interval '3 minutes' AS proof_expiry,
 \set store_a '10000000-0000-4000-8000-000000000001'
 \set store_b '10000000-0000-4000-8000-000000000002'
 SET ROLE service_role;
-SELECT public.pickup_verification_v1(:'qr') AS qr_verification \gset
+SELECT public.pickup_verification_v2(:'qr') AS qr_verification \gset
 RESET ROLE;
 SELECT pg_temp.check('QR verification alone cannot create stamps',
  NOT EXISTS(SELECT FROM cbt_loyalty.ledger WHERE reservation_id=pg_temp.ticket(1)));
@@ -193,13 +209,14 @@ SELECT pg_temp.check('three bags in one reservation and no silent reversal',
 );
 SELECT id AS a_card FROM cbt_loyalty.cards WHERE customer_id=:'a' \gset
 SELECT id AS b_card FROM cbt_loyalty.cards WHERE customer_id=:'b' \gset
+UPDATE cbt_loyalty.campaigns SET redemption_ready=false WHERE id=:'campaign';
 SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
 SET request.jwt.claims TO :'a_claim';
 SELECT pg_temp.check('redemption gated independently',
  pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'a_card',:'price_cap'),'REDEMPTION_DISABLED'));
 RESET SESSION AUTHORIZATION;
-UPDATE cbt_loyalty.campaigns SET redemption_ready=true,settlement_basis_ref='synthetic-contract-only' WHERE id=:'campaign';
+UPDATE cbt_loyalty.campaigns SET redemption_ready=true WHERE id=:'campaign';
 SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
 SELECT pg_temp.check('reward ID tampering rejected',
@@ -207,8 +224,13 @@ SELECT pg_temp.check('reward ID tampering rejected',
 SELECT pg_temp.check('bad price and zero stock rejected',
  pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'a_card',:'expensive'),'REWARD_PRICE_INELIGIBLE')
  AND pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'a_card',:'no_stock'),'STOCK_UNAVAILABLE'));
+SELECT pg_temp.check('reward redemption without terms rolls back',
+ pg_temp.denied(format('SELECT public.redeem_my_loyalty_v1(%L,%L,gen_random_uuid())',:'a_card',:'price_missing'),'REWARD_SETTLEMENT_UNAVAILABLE'));
 SELECT gen_random_uuid() AS key \gset
-SELECT public.redeem_my_loyalty_v1(:'a_card',:'price_cap',:'key')->'reservation'->>'id' AS held \gset
+SELECT public.redeem_my_loyalty_v1(:'a_card',:'price_cap',:'key') AS held_receipt \gset
+SELECT (:'held_receipt'::jsonb)->'reservation'->>'id' AS held \gset
+SELECT pg_temp.check('first response already has reward pricing without private contractual amount',
+ (:'held_receipt'::jsonb)#>'{reservation,reward_pricing}' @> '{"grossVnd":39000,"discountVnd":39000,"customerPayableVnd":0,"partnerSettlementVnd":null}');
 SELECT pg_temp.check('39000 accepted and replay returns original',
  public.redeem_my_loyalty_v1(:'a_card',:'price_cap',:'key')->>'replayed'='true');
 SELECT pg_temp.check('hold does not open new card',public.get_my_loyalty_v1() @> '{"cycle":1,"stamps":3,"reward":{"state":"held"}}');
@@ -216,6 +238,9 @@ RESET SESSION AUTHORIZATION;
 SELECT pg_temp.check('one stock decrement and rejected price rolled back',
  (SELECT stock FROM public.rescue_bags WHERE id=:'price_cap')=9
  AND (SELECT stock FROM public.rescue_bags WHERE id=:'expensive')=10
+ AND (SELECT stock FROM public.rescue_bags WHERE id=:'price_missing')=10
+ AND (SELECT (partner_settlement_vnd,agreement_ref,settlement_basis) = (27317,'synthetic-agreement-v1','Synthetic ordinary-sale price-band amount')
+      FROM cbt_loyalty.redemptions WHERE reservation_id=:'held')
  AND (SELECT (listed_price_vnd,reward_discount_vnd,customer_payable_vnd)=(39000,39000,0)
       FROM cbt_loyalty.redemptions WHERE reservation_id=:'held'));
 SET SESSION AUTHORIZATION authenticator;
@@ -225,6 +250,8 @@ SELECT public.cancel_reservation_v1(:'held') AS r \gset
 SELECT pg_temp.check('valid cancellation restores entitlement',public.get_my_loyalty_v1() @> '{"cycle":1,"reward":{"state":"available"}}');
 RESET SESSION AUTHORIZATION;
 SELECT pg_temp.check('cancellation restores stock once',(SELECT stock FROM public.rescue_bags WHERE id=:'price_cap')=10);
+SELECT pg_temp.check('cancelled reward creates no earned settlement',
+ NOT EXISTS(SELECT FROM cbt_loyalty.settlement_obligations WHERE reservation_id=:'held'));
 
 SET SESSION AUTHORIZATION authenticator;
 SET ROLE authenticated;
@@ -245,11 +272,21 @@ SET request.jwt.claims TO :'a_claim';
 SELECT pg_temp.check('pickup alone cannot complete zero-payable redemption',
  public.get_my_loyalty_v1() @> '{"cycle":1,"reward":{"state":"held"}}');
 SET request.jwt.claims TO :'admin_claim';
-SELECT public.admin_reconcile_v1(:'reward_ticket','payment','reconciled',0,'manual','Fixture',0,gen_random_uuid()) AS r \gset
+SELECT gen_random_uuid() AS pay_key \gset
+SELECT public.admin_reconcile_v1(:'reward_ticket','payment','reconciled',0,'manual','Fixture',0,:'pay_key') AS r \gset
+SELECT pg_temp.check('fulfillment replay does not change settlement',
+ public.admin_reconcile_v1(:'reward_ticket','payment','reconciled',0,'manual','Fixture',0,:'pay_key')->>'replayed'='true');
+SELECT pg_temp.check('private Admin can see earned funding and agreement',
+ public.admin_reward_pricing_v1(:'reward_ticket') @> '{"vnvhFundingObligationVnd":27317,"settlementState":"recognized","agreementRef":"synthetic-agreement-v1"}');
 SET request.jwt.claims TO :'a_claim';
 SELECT pg_temp.check('official reward pickup starts a new zero-stamp card',
  public.get_my_loyalty_v1() @> '{"cycle":2,"stamps":0,"reward":null}');
 RESET SESSION AUTHORIZATION;
+SELECT pg_temp.check('one contractual obligation and no customer cash',
+ (SELECT count(*)=1 AND min(vnvh_funding_obligation_vnd)=27317 AND min(partner_settlement_vnd)=27317
+  FROM cbt_loyalty.settlement_obligations WHERE reservation_id=:'reward_ticket')
+ AND (SELECT collected_amount_vnd=0 FROM cbt_admin_lite.reconciliation_history
+      WHERE reservation_id=:'reward_ticket' AND kind='payment'));
 SELECT pg_temp.check('reward never earns and financial entries are append-only',
  NOT EXISTS(SELECT FROM cbt_loyalty.ledger WHERE reservation_id=:'reward_ticket' AND outcome='earned')
  AND NOT has_table_privilege('cbt_loyalty_engine','cbt_loyalty.ledger','UPDATE')
@@ -286,6 +323,7 @@ SELECT pg_temp.check('no show restores the same Golden Ticket',public.get_my_loy
 RESET SESSION AUTHORIZATION;
 SELECT pg_temp.check('no show does not release inventory or erase the reservation',
  (SELECT stock FROM public.rescue_bags WHERE id=:'price_cap')=:'before_no_show'
- AND EXISTS(SELECT FROM cbt_reservation.reservations WHERE id=:'no_show_ticket' AND cancelled_at IS NULL));
+ AND EXISTS(SELECT FROM cbt_reservation.reservations WHERE id=:'no_show_ticket' AND cancelled_at IS NULL)
+ AND NOT EXISTS(SELECT FROM cbt_loyalty.settlement_obligations WHERE reservation_id=:'no_show_ticket'));
 
 COMMIT;

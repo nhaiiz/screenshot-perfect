@@ -15,7 +15,7 @@ async function signInCustomer(page: import("@playwright/test").Page) {
 }
 
 test.describe("VNVH L01.1 — StampCard on My Reservations", () => {
-  test("displays all four preview states alongside active reservations on mobile 390px", async ({
+  test("uses server fixture balances and blocks pending rewards on mobile 390px", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -26,16 +26,26 @@ test.describe("VNVH L01.1 — StampCard on My Reservations", () => {
     await expect(card).toContainText("CỨU 3 TÚI.");
     await expect(card).toContainText("Bắt đầu hành trình cứu bữa ngon.");
 
-    // Tap the next empty slot directly to preview earning animation
-    await page.getByRole("button", { name: /Túi 1: chạm để xem trước đóng dấu/i }).click();
-    await expect(card).toContainText("Còn 2 túi nữa!");
+    await expect(card).toHaveAttribute("data-stamp-count", "0");
+    const changeBalance = async (value: string) => {
+      await page.context().addCookies([{ name: "fixture_loyalty_mode", value, url: new URL(page.url()).origin }]);
+      await page.reload();
+    };
 
-    await page.getByRole("button", { name: "2/3" }).click();
-    await expect(card).toContainText("Còn 1 túi nữa!");
+    await changeBalance("provisional");
+    await expect(card).toHaveAttribute("data-stamp-confirmed", "1");
+    await expect(card).toHaveAttribute("data-stamp-pending", "1");
+    await expect(card).toHaveAttribute("data-stamp-count", "2");
 
-    await page.getByRole("button", { name: "3/3" }).click();
-    await expect(card).toContainText("Một bữa ngon dành riêng cho bạn!");
+    await changeBalance("three_pending");
     await expect(card).toHaveAttribute("data-stamp-count", "3");
+    await expect(card).toContainText("Đang chờ xác nhận.");
+    await expect(card.getByTestId("golden-ticket-redeem-btn")).toHaveCount(0);
+
+    await changeBalance("available");
+    await expect(card).toHaveAttribute("data-stamp-confirmed", "3");
+    await expect(card).toHaveAttribute("data-stamp-pending", "0");
+    await expect(card.getByTestId("golden-ticket-redeem-btn")).toBeEnabled();
 
     // Existing reservation list remains visible and accessible
     await expect(page.getByText(/Sắp đến giờ nhận/i)).toBeVisible();

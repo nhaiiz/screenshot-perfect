@@ -152,12 +152,12 @@ export function MyReservations() {
   const loyaltySeqRef = useRef(0);
   const loyaltyInFlightRef = useRef<Promise<void> | null>(null);
   const lastLoyaltyFetchAtRef = useRef(0);
-  const lastRevocationAtRef = useRef<string | null>(null);
+  const revocationSnapshotRef = useRef<{ cardId: string | null; revocationAt: string | null } | null>(null);
 
   const clearCustomerLoyaltyState = useCallback(() => {
     loyaltySeqRef.current += 1;
     loyaltyInFlightRef.current = null;
-    lastRevocationAtRef.current = null;
+    revocationSnapshotRef.current = null;
     setLoyalty(null);
     setLoyaltyStatus("idle");
     setLoyaltyError("");
@@ -203,14 +203,13 @@ export function MyReservations() {
         }
 
         const nextCard = res.card;
-        const prevRevAt = lastRevocationAtRef.current;
-        const nextRevAt = nextCard.lastProvisionalRevocationAt ?? null;
-        if (prevRevAt !== null && nextRevAt && nextRevAt !== prevRevAt) {
+        const previous = revocationSnapshotRef.current;
+        const revocationAt = nextCard.lastProvisionalRevocationAt ?? null;
+        if (previous && previous.cardId === nextCard.cardId && revocationAt &&
+            previous.revocationAt !== revocationAt) {
           setRevocationNotice("Dấu tạm đã được điều chỉnh sau đối soát");
-        } else if (nextRevAt && prevRevAt === null && nextCard.pendingStamps === 0) {
-          // Do not retroactively alert on initial load unless revocation happened in-session
         }
-        lastRevocationAtRef.current = nextRevAt;
+        revocationSnapshotRef.current = { cardId: nextCard.cardId, revocationAt };
 
         setLoyalty(nextCard);
         setLoyaltyStatus(nextCard.state === "inactive" ? "unavailable" : "ready");

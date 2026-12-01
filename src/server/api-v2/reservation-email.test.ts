@@ -36,13 +36,13 @@ const job = {
 };
 const receipt = "10000000-0000-4000-8000-000000000003";
 
-function fixture(outcomes: (() => Response | Promise<Response>)[]) {
+function fixture(outcomes: (() => Response | Promise<Response>)[], claimedFixture: object = job) {
   let claimed = false;
   const transport = vi.fn<Transport>(async (url, init) => {
     if (url.endsWith("claim_reservation_confirmation_v1")) {
       expect(new Headers(init.headers).get("apikey")).toBe(env.BFF_EMAIL_SUPABASE_SECRET_KEY);
       expect(new Headers(init.headers).has("Authorization")).toBe(false);
-      const claimedJob = claimed ? null : job;
+      const claimedJob = claimed ? null : claimedFixture;
       claimed = true;
       return Response.json(claimedJob);
     }
@@ -132,4 +132,16 @@ describe("reservation confirmation delivery", () => {
     await dispatchReservationConfirmations(env, test.transport);
     expect(test.finish()[0]).toMatchObject({ p_result: result, p_provider_id: null });
   });
+});
+
+it("renders reward gross and discount with zero payable, without contractual metadata", async () => {
+  const test = fixture([() => Response.json({ id: receipt })], {
+    ...job, quantity: 1, totalVnd: 39000, rewardDiscountVnd: 39000, customerPayableVnd: 0,
+  });
+  await dispatchReservationConfirmations(env, test.transport);
+  const payload = JSON.parse(String(test.calls()[0]?.[1].body));
+  expect(payload.text).toMatch(/Phải trả tại cửa hàng: 0\s*₫/);
+  expect(payload.text).toContain("Giảm Golden Ticket:");
+  expect(payload.html).toMatch(/Phải trả tại cửa hàng: <strong>0\s*₫/);
+  expect(payload.text).not.toMatch(/agreement|settlement|pickup_code/i);
 });

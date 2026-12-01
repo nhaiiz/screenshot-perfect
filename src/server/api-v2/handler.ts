@@ -233,9 +233,6 @@ export async function handleApiRequest(
       const key = reservationId.safeParse(request.headers.get("idempotency-key"));
       if (!key.success) throw new ApiError(400, "BAD_REQUEST");
       const { reportProof, fulfilledQuantity } = await requestJson(request, pickupReport);
-      if (fulfilledQuantity !== undefined && deps.environment["BFF_LOYALTY_ENABLED"] !== "true") {
-        throw new ApiError(404, "NOT_FOUND");
-      }
       return await submitPickupReport(pickup, reportProof, key.data, fulfilledQuantity);
     }
     const auth = createAuthAdapter(config, deps.transport, now, request.signal);
@@ -482,7 +479,6 @@ export async function handleApiRequest(
           deps.transport,
           session.accessToken,
           requestJson,
-          deps.environment["BFF_LOYALTY_ENABLED"] === "true",
         );
       }
       if (!pinStore?.success) throw new ApiError(404, "NOT_FOUND");

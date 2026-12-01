@@ -14,9 +14,13 @@ const jobSchema = z.object({
   pickupAddress: z.string(),
   quantity: z.number().int().min(1).max(3),
   totalVnd: z.number().int().nonnegative(),
+  rewardDiscountVnd: z.number().int().min(1).max(39_000).optional(),
+  customerPayableVnd: z.literal(0).optional(),
   pickupStartsAt: date,
   pickupEndsAt: date,
-}).strict();
+}).strict().refine((job) => job.rewardDiscountVnd === undefined
+  ? job.customerPayableVnd === undefined
+  : job.customerPayableVnd === 0 && job.quantity === 1 && job.rewardDiscountVnd === job.totalVnd);
 const claimSchema = z.union([jobSchema, z.object({ skipped: z.literal(true) }).strict(), z.null()]);
 const providerReceipt = z.object({ id: uuid });
 const providerError = z.object({ name: z.string() });
@@ -42,6 +46,9 @@ function message(job: Job, origin: string, from: string) {
   link.hash = new URLSearchParams({ reservation: job.reservationId }).toString();
   const schedule = `${vietnamTime.format(new Date(job.pickupStartsAt))} – ${vietnamTime.format(new Date(job.pickupEndsAt))}`;
   const price = currency.format(job.totalVnd);
+  const reward = job.rewardDiscountVnd !== undefined;
+  const discount = currency.format(job.rewardDiscountVnd ?? 0);
+  const payable = currency.format(job.customerPayableVnd ?? job.totalVnd);
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body style="margin:0;background:#f7f1e5;color:#173f35">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f1e5"><tr><td align="center" style="padding:24px 16px">
@@ -51,7 +58,9 @@ function message(job: Job, origin: string, from: string) {
         <h1 style="margin:0 0 16px;font:28px Georgia,serif">Bạn đã giữ túi thành công</h1>
         <p><strong>${escapeHtml(job.bagTitle)} × ${job.quantity}</strong><br>${escapeHtml(job.storeName)}<br>${escapeHtml(job.pickupAddress)}</p>
         <p>Giờ nhận (giờ Việt Nam)<br><strong>${escapeHtml(schedule)}</strong></p>
-        <p>Giá đã chốt <strong>${escapeHtml(price)}</strong><br>Thanh toán tại cửa hàng.</p>
+        <p>Giá đã chốt <strong>${escapeHtml(price)}</strong><br>${reward
+          ? 'Giảm Golden Ticket: ' + escapeHtml(discount) + '<br>Phải trả tại cửa hàng: <strong>' + escapeHtml(payable) + '</strong>'
+          : "Thanh toán tại cửa hàng."}</p>
         <p><a href="${escapeHtml(link.href)}" style="display:inline-block;background:#173f35;color:#fffaf0;padding:12px 18px;text-decoration:none">Mở Dinner Ticket</a></p>
         <p style="font-size:14px">Đăng nhập bằng email dùng để giữ túi.</p>
       </td></tr>
@@ -70,7 +79,8 @@ function message(job: Job, origin: string, from: string) {
       `Địa chỉ: ${job.pickupAddress}`,
       `Giờ nhận (giờ Việt Nam): ${schedule}`,
       `Giá đã chốt: ${price}`,
-      "Thanh toán tại cửa hàng.",
+      ...(reward ? ["Giảm Golden Ticket: " + discount, "Phải trả tại cửa hàng: " + payable]
+        : ["Thanh toán tại cửa hàng."]),
       `Đăng nhập để mở Dinner Ticket: ${link.href}`,
     ].join("\n"),
   };

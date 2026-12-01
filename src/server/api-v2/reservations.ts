@@ -61,6 +61,7 @@ const rpcError = z.object({ code: z.string(), message: z.string() });
 const businessErrors: ReadonlyMap<string, readonly [number, ErrorCode]> = new Map([
   ["REWARD_UNAVAILABLE", [409, "REWARD_UNAVAILABLE"]],
   ["REWARD_PRICE_INELIGIBLE", [409, "REWARD_PRICE_INELIGIBLE"]],
+  ["REWARD_SETTLEMENT_UNAVAILABLE", [409, "REWARD_SETTLEMENT_UNAVAILABLE"]],
   ["REDEMPTION_DISABLED", [409, "REDEMPTION_DISABLED"]],
   ["PROFILE_REQUIRED", [409, "PROFILE_REQUIRED"]],
   ["RESERVATION_NOT_FOUND", [404, "RESERVATION_NOT_FOUND"]],
