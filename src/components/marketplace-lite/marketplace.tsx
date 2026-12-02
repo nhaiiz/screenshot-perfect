@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { BrandLogo } from "./brand-logo";
 
 import bakeryImage from "@/assets/bakery.jpg";
 import cafeImage from "@/assets/cafe.jpg";
@@ -817,9 +818,7 @@ export function Marketplace({
             className="marketplace-brand"
             aria-label="Vừa Ngon Vừa Hời Trang chủ"
           >
-            <span className="marketplace-mark">
-              <Leaf size={18} aria-hidden="true" />
-            </span>
+            <BrandLogo variant="header" />
             <span className="marketplace-brand-text">Vừa Ngon Vừa Hời</span>
           </Link>
 
@@ -1302,7 +1301,7 @@ export function Marketplace({
         <div className="marketplace-wrap marketplace-footer-inner">
           <div className="marketplace-footer-left">
             <span className="marketplace-footer-brand">
-              <Leaf size={16} aria-hidden="true" />
+              <BrandLogo variant="footer" />
               <span>Vừa Ngon Vừa Hời</span>
             </span>
             <span className="marketplace-footer-note">
