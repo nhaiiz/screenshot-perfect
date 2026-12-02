@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, Leaf, RefreshCw, UtensilsCrossed } from "lucide-react";
+import { BrandLogo } from "../brand-logo";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { loadPublicCatalogSnapshot, type PublicPartnerStore } from "@/lib/marketplace/checkout";
 import {
@@ -296,6 +297,7 @@ function DinnerEditionContent({
               className="v6-brand-logo"
               aria-label="Về trang chủ Vừa Ngon Vừa Hời"
             >
+              <BrandLogo variant="header" />
               <span>Vừa Ngon Vừa Hời</span>
             </Link>
 

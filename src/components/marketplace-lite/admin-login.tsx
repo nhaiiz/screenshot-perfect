@@ -4,12 +4,12 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
-  Leaf,
   Lock,
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminAuthError, hasAdminAccess, loginAdmin } from "@/lib/marketplace/admin-auth";
+import { BrandLogo } from "./brand-logo";
 
 export function AdminLogin() {
   const navigate = useNavigate();
@@ -60,9 +60,7 @@ export function AdminLogin() {
       {/* Brand Header */}
       <div className="text-center mb-8">
         <Link to="/" className="inline-flex items-center gap-2.5 font-display font-bold text-2xl tracking-[-0.02em]">
-          <span className="w-10 h-10 rounded-xl bg-[#E55A2B] text-white flex items-center justify-center shadow-sm">
-            <Leaf size={20} />
-          </span>
+          <BrandLogo variant="header" />
           <span className="text-[#182420]">Vừa Ngon Vừa Hời</span>
         </Link>
         <div className="inline-block mt-3 px-3 py-1 rounded-full bg-[#FFF0E6] border border-[#FFD9C2] text-xs font-bold uppercase tracking-wider text-[#C3441B]">

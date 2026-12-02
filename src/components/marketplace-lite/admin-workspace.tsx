@@ -1,5 +1,6 @@
 import { AdminInventory } from "./admin-inventory";
 import { AdminAnalytics } from "./admin-analytics";
+import { BrandLogo } from "./brand-logo";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -11,7 +12,6 @@ import {
   Clock3,
   Copy,
   Key,
-  Leaf,
   LogOut,
   MapPin,
   Menu,
@@ -296,9 +296,7 @@ export function AdminWorkspace() {
           </button>
 
           <Link to="/admin" className="flex items-center gap-2 font-display font-bold text-base sm:text-lg tracking-[-0.02em] text-[#182420] truncate">
-            <span className="w-8 h-8 rounded-lg bg-[#E55A2B] text-white flex items-center justify-center shrink-0">
-              <Leaf size={16} />
-            </span>
+            <BrandLogo variant="admin-header" />
             <span className="truncate">Vừa Ngon Vừa Hời · Admin</span>
           </Link>
 

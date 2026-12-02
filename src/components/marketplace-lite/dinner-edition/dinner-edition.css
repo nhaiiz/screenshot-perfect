@@ -132,8 +132,8 @@
   text-decoration: none;
   letter-spacing: -0.02em;
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.35rem;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .v6-nav-actions {
