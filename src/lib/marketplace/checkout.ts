@@ -208,6 +208,72 @@ export function isBagReservable(
   return resolveBagEffectiveAvailability(bag, nowMs) === "open" && bag.stock > 0;
 }
 
+export function isListingVisibleInShoppingDiscovery(
+  listing: Listing,
+  nowMs: number = Date.now(),
+): boolean {
+  if (listing.stock <= 0) return false;
+  const schedule = listing.schedule;
+  const availability = schedule?.availability;
+  if (!schedule || !availability) return false;
+
+  const opensAt = toEpochMs(schedule.reservationOpensAt);
+  const closesAt = toEpochMs(schedule.reservationClosesAt);
+  const pickupStartsAt = toEpochMs(schedule.pickupStartsAt);
+  const pickupEndsAt = toEpochMs(schedule.pickupEndsAt);
+  if (
+    opensAt === undefined ||
+    closesAt === undefined ||
+    pickupStartsAt === undefined ||
+    pickupEndsAt === undefined ||
+    closesAt <= opensAt ||
+    pickupEndsAt <= pickupStartsAt
+  ) {
+    return false;
+  }
+
+  const effectiveAvailability = resolveEffectiveAvailability({
+    availability,
+    stock: listing.stock,
+    nowMs,
+    reservationOpensTimestamp: opensAt,
+    reservationClosesTimestamp: closesAt,
+    openingTimestamp: pickupStartsAt,
+    closingTimestamp: pickupEndsAt,
+  });
+
+  return effectiveAvailability === "open" || effectiveAvailability === "opens_later";
+}
+
+export function findNextConfirmedOpening(
+  listings: readonly Listing[],
+  nowMs: number = Date.now(),
+): { openAtIso: string; listing: Listing } | null {
+  let best: { openAtIso: string; openMs: number; listing: Listing } | null = null;
+  for (const listing of listings) {
+    if (listing.stock <= 0) continue;
+    const openAtIso = listing.schedule?.reservationOpensAt;
+    const availability = listing.schedule?.availability;
+    if (!openAtIso || !availability) continue;
+    const effective = resolveEffectiveAvailability({
+      availability,
+      stock: listing.stock,
+      nowMs,
+      reservationOpensTimestamp: toEpochMs(openAtIso),
+      reservationClosesTimestamp: toEpochMs(listing.schedule?.reservationClosesAt),
+      openingTimestamp: toEpochMs(listing.schedule?.pickupStartsAt),
+      closingTimestamp: toEpochMs(listing.schedule?.pickupEndsAt),
+    });
+    if (effective !== "opens_later") continue;
+    const openMs = toEpochMs(openAtIso);
+    if (openMs === undefined || openMs <= nowMs) continue;
+    if (!best || openMs < best.openMs) {
+      best = { openAtIso, openMs, listing };
+    }
+  }
+  return best ? { openAtIso: best.openAtIso, listing: best.listing } : null;
+}
+
 export function availabilityMessage(
   bag: Pick<CheckoutBag, "availability" | "opensAt" | "closesAt"> &
     Partial<Pick<CheckoutBag, "stock" | "pickupStartsAt" | "pickupEndsAt">>,

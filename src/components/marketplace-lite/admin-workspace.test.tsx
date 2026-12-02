@@ -117,6 +117,7 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
         );
       }
       if (s.includes("/api/v2/admin/bags")) {
+        const activeServiceDate = new Date(Date.now() + 31 * 60 * 60 * 1000).toISOString().slice(0, 10);
         return new Response(
           JSON.stringify({
             items: [
@@ -128,12 +129,12 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
                 min_value: 60000,
                 rescue_price: 30000,
                 stock: 4,
-                active_date: "2026-11-25",
+                active_date: activeServiceDate,
                 availability: "open",
-                reservationOpensAt: "2026-11-25T10:00:00Z",
-                reservationClosesAt: "2026-11-25T17:45:00Z",
-                pickupStartsAt: "2026-11-25T18:00:00Z",
-                pickupEndsAt: "2026-11-25T20:00:00Z",
+                reservationOpensAt: `${activeServiceDate}T00:00:00+07:00`,
+                reservationClosesAt: `${activeServiceDate}T17:45:00+07:00`,
+                pickupStartsAt: `${activeServiceDate}T18:00:00+07:00`,
+                pickupEndsAt: `${activeServiceDate}T20:00:00+07:00`,
               },
             ],
             pagination: { limit: 50, offset: 0, returned: 1 },
@@ -492,5 +493,88 @@ describe("AdminWorkspace Component (PR05.4 Canonical)", () => {
     const midnightBlocked = validateBagScheduleDraft("2026-11-27T23:40", "2026-11-27T23:55", "2026-11-27", nearMidnightMs);
     expect(midnightBlocked.ok).toBe(false);
     expect(midnightBlocked.fieldErrors.start).toMatch(/45 phút/);
+  });
+
+  it("hides genuinely expired bags from default actionable filter while preserving them under Completed and All", async () => {
+    const fixedNowMs = Date.parse("2026-12-02T12:00:00+07:00");
+    const dateNowSpy = vi.spyOn(Date, "now").mockReturnValue(fixedNowMs);
+    try {
+      vi.mocked(globalThis.fetch).mockImplementation(async (url) => {
+        const s = typeof url === "string" ? url : url.toString();
+        if (s.includes("/api/v2/admin/stores")) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: "10000000-0000-4000-8000-000000000001",
+                  publicationState: "ACTIVE",
+                  name: "Bếp thử",
+                  address: "Quận 1",
+                  category: "rice",
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (s.includes("/api/v2/admin/bags")) {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: "20000000-0000-4000-8000-000000000001",
+                  store_id: "10000000-0000-4000-8000-000000000001",
+                  publicationState: "ACTIVE",
+                  title: "Túi đang mở",
+                  min_value: 60000,
+                  rescue_price: 30000,
+                  stock: 4,
+                  active_date: "2026-12-02",
+                  availability: "open",
+                  reservationOpensAt: "2026-12-02T09:00:00+07:00",
+                  reservationClosesAt: "2026-12-02T17:45:00+07:00",
+                  pickupStartsAt: "2026-12-02T18:00:00+07:00",
+                  pickupEndsAt: "2026-12-02T20:00:00+07:00",
+                },
+                {
+                  id: "20000000-0000-4000-8000-000000000002",
+                  store_id: "10000000-0000-4000-8000-000000000001",
+                  publicationState: "ACTIVE",
+                  title: "Túi đã hết hạn",
+                  min_value: 60000,
+                  rescue_price: 30000,
+                  stock: 2,
+                  active_date: "2026-11-25",
+                  availability: "open",
+                  reservationOpensAt: "2026-11-25T09:00:00+07:00",
+                  reservationClosesAt: "2026-11-25T17:45:00+07:00",
+                  pickupStartsAt: "2026-11-25T18:00:00+07:00",
+                  pickupEndsAt: "2026-11-25T20:00:00+07:00",
+                },
+              ],
+              pagination: { limit: 50, offset: 0, returned: 2 },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      });
+
+      render(<AdminWorkspace />);
+      fireEvent.click(screen.getAllByRole("button", { name: /Túi hôm nay/i })[0]!);
+
+      await waitFor(() => expect(screen.getByText("Túi đang mở")).toBeInTheDocument());
+      expect(screen.queryByText("Túi đã hết hạn")).toBeNull();
+
+      fireEvent.click(screen.getByRole("tab", { name: /Đã đóng \/ Hết \(Completed\)/i }));
+      expect(screen.getByText("Túi đã hết hạn")).toBeInTheDocument();
+      expect(screen.queryByText("Túi đang mở")).toBeNull();
+
+      fireEvent.click(screen.getByRole("tab", { name: /Tất cả \(All\)/i }));
+      expect(screen.getByText("Túi đang mở")).toBeInTheDocument();
+      expect(screen.getByText("Túi đã hết hạn")).toBeInTheDocument();
+    } finally {
+      dateNowSpy.mockRestore();
+    }
   });
 });

@@ -35,6 +35,8 @@ import { revokeImagePreviewUrl, type PreparedImageResult } from "@/lib/marketpla
 import { checkMediaEnabled, uploadAdminBagImage } from "@/lib/marketplace/bag-image-api";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import { formatVietnamDate, vietnamDateTime } from "@/lib/marketplace/checkout";
+import { resolveEffectiveAvailability } from "@/lib/marketplace/pickup-window";
+import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 import { clearPublicCatalogCache } from "@/lib/marketplace/public-catalog-cache";
 
 const storeCategory = z.enum(["rice", "bakery", "fresh"]);
@@ -173,7 +175,98 @@ export function validateBagScheduleDraft(
   };
 }
 
-export function bagCatalogVisibilityStatus(bag: Pick<Bag, "availability" | "publicationState">): {
+export type AdminBagLifecycle = "active" | "upcoming" | "recoverable" | "draft" | "completed";
+export type AdminBagLifecycleFilter = "actionable" | "active" | "upcoming" | "draft" | "completed" | "all";
+
+function parseTimestampMs(iso: string | null | undefined): number | undefined {
+  if (!iso) return undefined;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function resolveAdminBagEffectiveAvailability(
+  bag: Pick<
+    Bag,
+    "availability" | "stock" | "reservationOpensAt" | "reservationClosesAt" | "pickupStartsAt" | "pickupEndsAt"
+  >,
+  nowMs: number = Date.now(),
+) {
+  return resolveEffectiveAvailability({
+    availability: bag.availability ?? "not_scheduled",
+    stock: bag.stock,
+    nowMs,
+    reservationOpensTimestamp: parseTimestampMs(bag.reservationOpensAt),
+    reservationClosesTimestamp: parseTimestampMs(bag.reservationClosesAt),
+    openingTimestamp: parseTimestampMs(bag.pickupStartsAt),
+    closingTimestamp: parseTimestampMs(bag.pickupEndsAt),
+  });
+}
+
+export function classifyAdminBagLifecycle(
+  bag: Pick<
+    Bag,
+    | "availability"
+    | "publicationState"
+    | "stock"
+    | "reservationOpensAt"
+    | "reservationClosesAt"
+    | "pickupStartsAt"
+    | "pickupEndsAt"
+  >,
+  nowMs: number = Date.now(),
+): AdminBagLifecycle {
+  if (bag.publicationState !== "ACTIVE") return "draft";
+  const effective = resolveAdminBagEffectiveAvailability(bag, nowMs);
+  if (effective === "not_scheduled") return "draft";
+  const reachedCutoff =
+    resolveEffectiveAvailability({
+      availability: "open",
+      stock: 1,
+      nowMs,
+      reservationOpensTimestamp: parseTimestampMs(bag.reservationOpensAt),
+      reservationClosesTimestamp: parseTimestampMs(bag.reservationClosesAt),
+      openingTimestamp: parseTimestampMs(bag.pickupStartsAt),
+      closingTimestamp: parseTimestampMs(bag.pickupEndsAt),
+    }) === "closed";
+  if (effective === "closed" || reachedCutoff) return "completed";
+  if (effective === "paused" || effective === "sold_out" || bag.stock <= 0) return "recoverable";
+  if (effective === "opens_later") return "upcoming";
+  return "active";
+}
+
+export function matchesAdminBagLifecycleFilter(
+  bag: Pick<
+    Bag,
+    | "availability"
+    | "publicationState"
+    | "stock"
+    | "reservationOpensAt"
+    | "reservationClosesAt"
+    | "pickupStartsAt"
+    | "pickupEndsAt"
+  >,
+  filter: AdminBagLifecycleFilter,
+  nowMs: number = Date.now(),
+): boolean {
+  if (filter === "all") return true;
+  const lifecycle = classifyAdminBagLifecycle(bag, nowMs);
+  if (filter === "actionable") return lifecycle !== "completed";
+  return lifecycle === filter;
+}
+
+export function bagCatalogVisibilityStatus(
+  bag: Pick<
+    Bag,
+    | "availability"
+    | "publicationState"
+    | "stock"
+    | "reservationOpensAt"
+    | "reservationClosesAt"
+    | "pickupStartsAt"
+    | "pickupEndsAt"
+  >,
+  nowMs: number = Date.now(),
+): {
   visibleToCustomers: boolean;
   label: string;
   className: string;
@@ -185,17 +278,46 @@ export function bagCatalogVisibilityStatus(bag: Pick<Bag, "availability" | "publ
       className: "border-amber-300 bg-amber-50 text-amber-900",
     };
   }
-  if (!bag.availability || bag.availability === "not_scheduled") {
+  const effective = resolveAdminBagEffectiveAvailability(bag, nowMs);
+  if (effective === "not_scheduled") {
     return {
       visibleToCustomers: false,
       label: "Ẩn trên Catalog khách (chưa công bố lịch nhận)",
       className: "border-stone-300 bg-stone-100 text-stone-700",
     };
   }
+  if (effective === "paused") {
+    return {
+      visibleToCustomers: false,
+      label: "Ẩn trên Catalog khách (đang tạm dừng)",
+      className: "border-amber-300 bg-amber-50 text-amber-900",
+    };
+  }
+  if (effective === "closed") {
+    return {
+      visibleToCustomers: false,
+      label: "Ẩn trên Catalog khách (đã đóng / hết hạn)",
+      className: "border-stone-300 bg-stone-100 text-stone-700",
+    };
+  }
+  if (effective === "sold_out" || bag.stock <= 0) {
+    return {
+      visibleToCustomers: false,
+      label: "Ẩn trên Catalog khách (hết tồn kho)",
+      className: "border-orange-200 bg-orange-50 text-orange-800",
+    };
+  }
+  if (effective === "opens_later") {
+    return {
+      visibleToCustomers: true,
+      label: "Hiển thị trên Catalog khách (sắp mở giữ)",
+      className: "border-[#FFD9C2] bg-[#FFF0E6] text-[#C3441B]",
+    };
+  }
   return {
     visibleToCustomers: true,
-    label: "Đã lên lịch · Đủ điều kiện Catalog",
-    className: "border-[#FFD9C2] bg-[#FFF0E6] text-[#C3441B]",
+    label: "Hiển thị trên Catalog khách (đang mở giữ)",
+    className: "border-emerald-200 bg-emerald-50 text-emerald-800",
   };
 }
 
@@ -296,6 +418,8 @@ export function AdminInventory({
   const [isErrorMessage, setIsErrorMessage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [storeStateFilter, setStoreStateFilter] = useState<"ALL" | PartnerPublicationState>("ALL");
+  const [bagLifecycleFilter, setBagLifecycleFilter] = useState<AdminBagLifecycleFilter>("actionable");
+  const nowMs = useLiveClock();
   const [pending, setPending] = useState<Record<string, StockIntent>>({});
   const [stockDraft, setStockDraft] = useState<StockDraftState | null>(null);
   const [publicationDraft, setPublicationDraft] = useState<PublicationDraftState | null>(null);
@@ -1284,19 +1408,82 @@ export function AdminInventory({
             </form>
           </details>
 
-          {bags.length === 0 ? (
-            <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
-              Chưa có túi phần ăn nào trong danh mục.
-            </div>
-          ) : (
-            <div className="space-y-3.5">
-              {bags.map((bag) => {
-                const storeName =
-                  stores.find((store) => store.id === bag.store_id)?.name ??
-                  "Cửa hàng không còn trong danh mục";
-                const badge = bagAvailabilityBadge(bag.availability, bag.stock);
-                const partnerBadge = publicationBadge(bag.publicationState);
-                const catalogVis = bagCatalogVisibilityStatus(bag);
+          {(() => {
+            const lifecycleCounts = {
+              actionable: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "actionable", nowMs)).length,
+              active: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "active", nowMs)).length,
+              upcoming: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "upcoming", nowMs)).length,
+              draft: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "draft", nowMs)).length,
+              completed: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "completed", nowMs)).length,
+              all: bags.length,
+            };
+            const filteredBags = bags.filter((bag) =>
+              matchesAdminBagLifecycleFilter(bag, bagLifecycleFilter, nowMs),
+            );
+            const filterOptions: Array<{ id: AdminBagLifecycleFilter; label: string; count: number }> = [
+              { id: "actionable", label: "Cần xử lý", count: lifecycleCounts.actionable },
+              { id: "active", label: "Đang mở (Active)", count: lifecycleCounts.active },
+              { id: "upcoming", label: "Sắp mở (Upcoming)", count: lifecycleCounts.upcoming },
+              { id: "draft", label: "Nháp (Draft)", count: lifecycleCounts.draft },
+              { id: "completed", label: "Đã đóng / Hết (Completed)", count: lifecycleCounts.completed },
+              { id: "all", label: "Tất cả (All)", count: lifecycleCounts.all },
+            ];
+            return (
+              <>
+                <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Lọc vòng đời túi">
+                  {filterOptions.map((opt) => {
+                    const selected = bagLifecycleFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setBagLifecycleFilter(opt.id)}
+                        className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                          selected
+                            ? "border-[#C3441B] bg-[#C3441B] text-white"
+                            : "border-[#D4D8D6] bg-white text-[#182420] hover:border-[#FF884D] hover:bg-[#FFF0E6]"
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums ${
+                            selected ? "bg-white/20 text-white" : "bg-[#F7F8F7] text-[#54625E]"
+                          }`}
+                        >
+                          {opt.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {bags.length === 0 ? (
+                  <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
+                    Chưa có túi phần ăn nào trong danh mục.
+                  </div>
+                ) : filteredBags.length === 0 ? (
+                  <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600 space-y-3">
+                    <p>Không có túi nào trong nhóm lọc hiện tại.</p>
+                    <button
+                      type="button"
+                      onClick={() => setBagLifecycleFilter("all")}
+                      className={secondaryBtnClass}
+                    >
+                      Xem tất cả {bags.length} túi (bao gồm lịch sử)
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3.5">
+                    {filteredBags.map((bag) => {
+                      const storeName =
+                        stores.find((store) => store.id === bag.store_id)?.name ??
+                        "Cửa hàng không còn trong danh mục";
+                      const effectiveAvailability = resolveAdminBagEffectiveAvailability(bag, nowMs);
+                      const badge = bagAvailabilityBadge(effectiveAvailability, bag.stock);
+                      const partnerBadge = publicationBadge(bag.publicationState);
+                      const catalogVis = bagCatalogVisibilityStatus(bag, nowMs);
                 const pendingRetry = pending[bag.id];
                 const isAdjustingThisBag = stockDraft?.bagId === bag.id;
                 const projectedStock = isAdjustingThisBag
@@ -1738,6 +1925,9 @@ export function AdminInventory({
               })}
             </div>
           )}
+              </>
+            );
+          })()}
         </div>
       )}
     </section>

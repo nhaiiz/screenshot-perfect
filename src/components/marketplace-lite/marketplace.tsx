@@ -1,11 +1,15 @@
 import {
   evaluateListingStatus,
+  findNextConfirmedOpening,
   formatVietnamDate,
+  formatVietnamTime,
   formatVietnamTimeRange,
+  isListingVisibleInShoppingDiscovery,
   loadPublicCatalogSnapshot,
   type PublicPartnerStore,
 } from "@/lib/marketplace/checkout";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
+import { useCatalogRevalidation } from "@/lib/marketplace/use-catalog-revalidation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -527,6 +531,10 @@ export function Marketplace({
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const nowMs = useLiveClock();
   const hasPreloadedBagRouteRef = useRef(false);
+  const isCatalogInFlightRef = useRef(false);
+  const hasValidCatalogRef = useRef(
+    Boolean(getCachedPublicListings(undefined, activeStoreFilter) && getCachedPublicStores()),
+  );
 
   useEffect(() => {
     if (
@@ -558,7 +566,7 @@ export function Marketplace({
     const warmListings = getCachedPublicListings(undefined, activeStoreFilter);
     const warmStores = getCachedPublicStores();
     const hasWarmCache = Boolean(warmListings && warmStores);
-    if (!hasWarmCache) {
+    if (!hasWarmCache && catalogAttempt === 0) {
       setLiveCatalog([]);
       setCatalogStatus("loading");
     } else if (warmListings && warmStores) {
@@ -566,6 +574,7 @@ export function Marketplace({
       setLiveCatalog(warmListings);
     }
 
+    isCatalogInFlightRef.current = true;
     void loadPublicCatalogCached(
       (signal) => loadPublicCatalogSnapshot(signal, { storeId: activeStoreFilter }),
       controller.signal,
@@ -573,6 +582,7 @@ export function Marketplace({
     )
       .then((snapshot) => {
         if (!controller.signal.aborted) {
+          hasValidCatalogRef.current = true;
           setLiveStores(snapshot.stores);
           setLiveCatalog(snapshot.listings);
           setCatalogStatus("ready");
@@ -581,10 +591,14 @@ export function Marketplace({
       .catch(() => {
         if (
           !controller.signal.aborted &&
+          !hasValidCatalogRef.current &&
           !(getCachedPublicListings(undefined, activeStoreFilter) && getCachedPublicStores())
         ) {
           setCatalogStatus("error");
         }
+      })
+      .finally(() => {
+        isCatalogInFlightRef.current = false;
       });
     return () => controller.abort();
   }, [catalogAttempt, activeStoreFilter]);
@@ -595,14 +609,29 @@ export function Marketplace({
   const isStoreFilterUnavailable = Boolean(
     activeStoreFilter && catalogStatus === "ready" && !matchedActiveStore
   );
+  const visibleCatalog = liveCatalog.filter((item) => isListingVisibleInShoppingDiscovery(item, nowMs));
   const storeScopedCatalog = activeStoreFilter
-    ? liveCatalog.filter((item) => item.storeId.toLowerCase() === activeStoreFilter.toLowerCase())
-    : liveCatalog;
+    ? visibleCatalog.filter((item) => item.storeId.toLowerCase() === activeStoreFilter.toLowerCase())
+    : visibleCatalog;
   const listings = filterCatalog(query, category, sort, storeScopedCatalog);
   const reservableListings = listings.filter((item) => evaluateListingStatus(item, nowMs).isReservable);
   const totalOpenPortions = reservableListings.reduce((sum, item) => sum + item.stock, 0);
+  const nextConfirmedOpening = findNextConfirmedOpening(storeScopedCatalog, nowMs);
   const hasActiveFilters =
     Boolean(query.trim()) || category !== "all" || sort !== "featured" || Boolean(activeStoreFilter);
+
+  useEffect(() => {
+    if (spotlightDishId && !visibleCatalog.some((item) => item.id === spotlightDishId)) {
+      setSpotlightDishId(null);
+    }
+    if (roulettePick && !visibleCatalog.some((item) => item.id === roulettePick.id)) {
+      setRoulettePick(null);
+    }
+  }, [visibleCatalog, spotlightDishId, roulettePick]);
+
+  useCatalogRevalidation(() => setCatalogAttempt((n) => n + 1), {
+    isInFlight: () => isCatalogInFlightRef.current,
+  });
 
   const tableStageRef = useRef<HTMLElement>(null);
   const tableSurfaceRef = useRef<HTMLDivElement>(null);
@@ -864,7 +893,9 @@ export function Marketplace({
             embedded
             originRoute="/"
             stores={liveStores}
-            listings={liveCatalog}
+            listings={visibleCatalog}
+            operationalListings={liveCatalog}
+            nowMs={nowMs}
             catalogStatus={catalogStatus}
             onRetry={() => setCatalogAttempt((n) => n + 1)}
           />
@@ -900,8 +931,10 @@ export function Marketplace({
                       ? "Đang đồng bộ danh mục…"
                       : reservableListings.length > 0
                         ? `${reservableListings.length} túi đang mở giữ · ${totalOpenPortions} phần còn lại`
-                        : liveCatalog.length > 0
-                          ? "Xem lịch mở nhận của từng quán"
+                        : visibleCatalog.length > 0
+                          ? nextConfirmedOpening
+                            ? `Mở giữ tiếp theo lúc ${formatVietnamTime(nextConfirmedOpening.openAtIso)}`
+                            : "Xem lịch mở nhận của từng quán"
                           : "Chưa có lịch công bố"}
                   </span>
 
