@@ -1,8 +1,28 @@
 import http from "node:http";
 
 const TARGET_HOST = "127.0.0.1";
-const TARGET_PORT = 4173;
-const LISTEN_PORT = 4174;
+const TARGET_PORT = Number(process.env.FIXTURE_TARGET_PORT || 4173);
+const LISTEN_PORT = Number(process.env.FIXTURE_LISTEN_PORT || 4174);
+
+const EXPECTED_DISCONNECT_CODES = new Set([
+  "ECONNRESET",
+  "EPIPE",
+  "ECONNABORTED",
+  "ERR_STREAM_PREMATURE_CLOSE",
+  "ERR_STREAM_DESTROYED",
+]);
+
+function isExpectedDisconnectError(err) {
+  return Boolean(err && typeof err === "object" && EXPECTED_DISCONNECT_CODES.has(err.code));
+}
+
+function logUnexpectedProxyError(context, err) {
+  if (!isExpectedDisconnectError(err)) {
+    const code = err && typeof err === "object" && "code" in err && err.code ? `${err.code}: ` : "";
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[fixture-proxy] ${context}: ${code}${message}`);
+  }
+}
 
 const STORES = [
   {
@@ -711,24 +731,65 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Proxy everything else to Vite dev server
-  const proxyReq = http.request(
-    {
-      hostname: TARGET_HOST,
-      port: TARGET_PORT,
-      path: req.url,
-      method: req.method,
-      headers: { ...req.headers, host: `${TARGET_HOST}:${TARGET_PORT}` },
-    },
-    (proxyRes) => {
-      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-      proxyRes.pipe(res);
-    }
-  );
-  proxyReq.on("error", () => {
-    res.writeHead(502);
-    res.end("Vite upstream unavailable");
+  const proxyReq = http.request({
+    hostname: TARGET_HOST,
+    port: TARGET_PORT,
+    path: req.url,
+    method: req.method,
+    headers: { ...req.headers, host: `${TARGET_HOST}:${TARGET_PORT}` },
   });
+
+  const cleanupHttp = () => {
+    if (!proxyReq.destroyed) proxyReq.destroy();
+  };
+
+  req.on("aborted", cleanupHttp);
+  req.on("error", (err) => {
+    logUnexpectedProxyError("http req", err);
+    cleanupHttp();
+    if (!res.destroyed && !res.writableEnded) res.destroy();
+  });
+  res.on("close", () => {
+    if (!res.writableEnded) cleanupHttp();
+  });
+  res.on("error", (err) => {
+    logUnexpectedProxyError("http res", err);
+    cleanupHttp();
+  });
+
+  proxyReq.on("response", (proxyRes) => {
+    if (res.destroyed || res.writableEnded || res.headersSent) {
+      proxyRes.destroy();
+      return;
+    }
+    proxyRes.on("error", (err) => {
+      logUnexpectedProxyError("http proxyRes", err);
+      if (!res.destroyed && !res.writableEnded) res.destroy();
+    });
+    res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+    proxyRes.pipe(res);
+  });
+
+  proxyReq.on("error", (err) => {
+    logUnexpectedProxyError("http proxyReq", err);
+    if (!res.headersSent && !res.writableEnded && !res.destroyed) {
+      res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+      res.end("Vite upstream unavailable");
+    } else if (!res.destroyed && !res.writableEnded) {
+      res.destroy();
+    }
+  });
+
   req.pipe(proxyReq);
+});
+
+server.on("clientError", (err, socket) => {
+  logUnexpectedProxyError("clientError", err);
+  if (!isExpectedDisconnectError(err) && socket.writable && !socket.destroyed) {
+    socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
+  } else if (!socket.destroyed) {
+    socket.destroy();
+  }
 });
 
 server.on("upgrade", (req, socket, head) => {
@@ -739,17 +800,70 @@ server.on("upgrade", (req, socket, head) => {
     method: req.method,
     headers: { ...req.headers, host: `${TARGET_HOST}:${TARGET_PORT}` },
   });
+
+  let proxySocketRef = null;
+  let cleaned = false;
+  const cleanupUpgrade = () => {
+    if (cleaned) return;
+    cleaned = true;
+    if (!proxyReq.destroyed) proxyReq.destroy();
+    if (proxySocketRef && !proxySocketRef.destroyed) proxySocketRef.destroy();
+    if (!socket.destroyed) socket.destroy();
+  };
+
+  req.on("error", (err) => {
+    logUnexpectedProxyError("ws req", err);
+    cleanupUpgrade();
+  });
+  socket.on("error", (err) => {
+    logUnexpectedProxyError("ws client socket", err);
+    cleanupUpgrade();
+  });
+  socket.on("close", cleanupUpgrade);
+
   proxyReq.on("upgrade", (proxyRes, proxySocket, proxyHead) => {
+    proxySocketRef = proxySocket;
+    proxySocket.on("error", (err) => {
+      logUnexpectedProxyError("ws upstream socket", err);
+      cleanupUpgrade();
+    });
+    proxySocket.on("close", cleanupUpgrade);
+    proxySocket.on("end", () => {
+      if (!socket.destroyed) socket.end();
+    });
+    socket.on("end", () => {
+      if (!proxySocket.destroyed) proxySocket.end();
+    });
+
+    if (socket.destroyed || !socket.writable) {
+      cleanupUpgrade();
+      return;
+    }
+
     socket.write("HTTP/1.1 101 Switching Protocols\r\n");
     for (const [k, v] of Object.entries(proxyRes.headers)) {
-      socket.write(`${k}: ${v}\r\n`);
+      if (Array.isArray(v)) {
+        for (const item of v) socket.write(`${k}: ${item}\r\n`);
+      } else if (v !== undefined) {
+        socket.write(`${k}: ${v}\r\n`);
+      }
     }
     socket.write("\r\n");
     if (proxyHead.length) socket.write(proxyHead);
     proxySocket.pipe(socket);
     socket.pipe(proxySocket);
   });
-  proxyReq.on("error", () => socket.destroy());
+
+  proxyReq.on("response", (proxyRes) => {
+    proxyRes.destroy();
+    cleanupUpgrade();
+  });
+
+  proxyReq.on("error", (err) => {
+    logUnexpectedProxyError("ws proxyReq", err);
+    cleanupUpgrade();
+  });
+
   proxyReq.end(head);
 });
 
