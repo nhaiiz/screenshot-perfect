@@ -6,6 +6,10 @@ import { describe, expect, it } from "vitest";
 import { classifyFiles } from "../../scripts/ci/classify-changes.mjs";
 import { validateTarArchiveListings } from "../../scripts/ci/validate-bundle-archive.mjs";
 import { verifyStagingExposure } from "../../scripts/ci/verify-staging-exposure.mjs";
+import {
+  selectActiveDeploymentVersion,
+  verifyBaselineVersion,
+} from "../../scripts/ci/verify-public-beta-baseline.mjs";
 
 describe("CI release track classifier", () => {
   it("classifies customer UI and stylesheet changes as Frontend Fast Track", () => {
@@ -582,5 +586,134 @@ describe("Public Beta exposure verification", () => {
         ...options, phase: "before", request: publicResponses({ [key]: response }),
       })).rejects.toThrow(expected);
     }
+  });
+});
+
+describe("Public Beta active deployment baseline verification", () => {
+  const mkDeployment = (id: string, createdOn: string, versionId: string, percentage = 100) => ({
+    id,
+    created_on: createdOn,
+    versions: [{ version_id: versionId, percentage }],
+  });
+  const oldVer = "11111111-1111-4111-8111-111111111111";
+  const midVer = "22222222-2222-4222-8222-222222222222";
+  const newVer = "9098a5db-97a5-4c78-9b74-7df5c6fc9d1c";
+  const sha = "7ac2b42e4a0cf4077a503fe7f0f2aa7b8c9cea9f";
+
+  it("selects the latest deployment across ascending, descending, unordered lists and status objects", () => {
+    const oldest = mkDeployment("dep-old", "2026-12-01T00:00:00Z", oldVer);
+    const middle = mkDeployment("dep-mid", "2026-12-01T12:00:00Z", midVer);
+    const newest = mkDeployment("dep-new", "2026-12-02T03:00:00Z", newVer);
+
+    expect(selectActiveDeploymentVersion([oldest, middle, newest])).toMatchObject({
+      deploymentId: "dep-new",
+      versionId: newVer,
+    });
+    expect(selectActiveDeploymentVersion([newest, middle, oldest])).toMatchObject({
+      deploymentId: "dep-new",
+      versionId: newVer,
+    });
+    expect(selectActiveDeploymentVersion([middle, newest, oldest])).toMatchObject({
+      deploymentId: "dep-new",
+      versionId: newVer,
+    });
+    expect(selectActiveDeploymentVersion(newest)).toMatchObject({
+      deploymentId: "dep-new",
+      versionId: newVer,
+    });
+  });
+
+  it("fails closed on empty, invalid-timestamp, ambiguous-latest, and split-traffic deployments", () => {
+    expect(() => selectActiveDeploymentVersion([])).toThrow(/at least one/);
+    expect(() =>
+      selectActiveDeploymentVersion([mkDeployment("dep-bad", "not-a-timestamp", newVer)]),
+    ).toThrow(/created_on/);
+    expect(() =>
+      selectActiveDeploymentVersion([
+        mkDeployment("dep-a", "2026-12-02T03:00:00Z", oldVer),
+        mkDeployment("dep-b", "2026-12-02T03:00:00Z", newVer),
+      ]),
+    ).toThrow(/Ambiguous/);
+    expect(() =>
+      selectActiveDeploymentVersion({
+        id: "dep-split",
+        created_on: "2026-12-02T03:00:00Z",
+        versions: [
+          { version_id: oldVer, percentage: 50 },
+          { version_id: newVer, percentage: 50 },
+        ],
+      }),
+    ).toThrow(/single active/);
+    expect(() =>
+      selectActiveDeploymentVersion(mkDeployment("dep-partial", "2026-12-02T03:00:00Z", newVer, 90)),
+    ).toThrow(/100% traffic/);
+  });
+
+  it("enforces all baseline predicates and logs sanitized failed predicate names without secrets", () => {
+    const validVersion = {
+      annotations: { "workers/tag": sha },
+      resources: {
+        bindings: [
+          { type: "plain_text", name: "BFF_APP_ENV", text: "staging" },
+          { type: "plain_text", name: "BFF_APP_ORIGIN", text: "https://staging.vuangonvuahoi.id.vn" },
+          { type: "plain_text", name: "BFF_SUPABASE_PROJECT_REF", text: "hcwojuuunylyevedibsw" },
+          { type: "plain_text", name: "BFF_SUPABASE_URL", text: "https://hcwojuuunylyevedibsw.supabase.co" },
+          { type: "plain_text", name: "BFF_RESERVATIONS_ENABLED", text: "false" },
+          { type: "plain_text", name: "BFF_RESERVATION_EMAIL_ENABLED", text: "false" },
+          { type: "plain_text", name: "BFF_LOYALTY_ENABLED", text: "false" },
+          { type: "plain_text", name: "BFF_BAG_IMAGES_ENABLED", text: "true" },
+          { type: "secret_text", name: "BFF_BAG_IMAGE_SUPABASE_SECRET_KEY", text: "SUPER_SECRET_DO_NOT_LOG" },
+        ],
+      },
+    };
+
+    expect(
+      verifyBaselineVersion({
+        version: validVersion,
+        baselineSha: sha,
+        expectedBagImagesEnabled: "true",
+        deploymentId: "dep-new",
+        versionId: newVer,
+      }),
+    ).toEqual({
+      deploymentId: "dep-new",
+      versionId: newVer,
+      workersTag: sha,
+      failedPredicates: [],
+    });
+
+    const badVersion = {
+      annotations: { "workers/tag": "0".repeat(40) },
+      resources: {
+        bindings: [
+          { type: "plain_text", name: "BFF_APP_ENV", text: "staging" },
+          { type: "plain_text", name: "BFF_APP_ORIGIN", text: "https://staging.vuangonvuahoi.id.vn" },
+          { type: "plain_text", name: "BFF_SUPABASE_PROJECT_REF", text: "hcwojuuunylyevedibsw" },
+          { type: "plain_text", name: "BFF_SUPABASE_URL", text: "https://hcwojuuunylyevedibsw.supabase.co" },
+          { type: "plain_text", name: "BFF_RESERVATIONS_ENABLED", text: "false" },
+          { type: "plain_text", name: "BFF_RESERVATION_EMAIL_ENABLED", text: "false" },
+          { type: "plain_text", name: "BFF_LOYALTY_ENABLED", text: "true" },
+          { type: "plain_text", name: "BFF_BAG_IMAGES_ENABLED", text: "true" },
+          { type: "secret_text", name: "OTHER_SECRET", text: "TOP_SECRET_VALUE_999" },
+        ],
+      },
+    };
+
+    let caught = "";
+    try {
+      verifyBaselineVersion({
+        version: badVersion,
+        baselineSha: sha,
+        expectedBagImagesEnabled: "true",
+        deploymentId: "dep-new",
+        versionId: newVer,
+      });
+    } catch (error) {
+      caught = error instanceof Error ? error.message : String(error);
+    }
+    expect(caught).toContain("deploymentId=dep-new");
+    expect(caught).toContain(`versionId=${newVer}`);
+    expect(caught).toContain('failedPredicates=["workers/tag","BFF_LOYALTY_ENABLED","BFF_BAG_IMAGE_SUPABASE_SECRET_KEY"]');
+    expect(caught).not.toContain("TOP_SECRET_VALUE_999");
   });
 });
