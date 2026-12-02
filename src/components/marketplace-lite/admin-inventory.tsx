@@ -175,8 +175,8 @@ export function validateBagScheduleDraft(
   };
 }
 
-export type AdminBagLifecycle = "active" | "upcoming" | "draft" | "completed";
-export type AdminBagLifecycleFilter = "actionable" | AdminBagLifecycle | "all";
+export type AdminBagLifecycle = "active" | "upcoming" | "recoverable" | "draft" | "completed";
+export type AdminBagLifecycleFilter = "actionable" | "active" | "upcoming" | "draft" | "completed" | "all";
 
 function parseTimestampMs(iso: string | null | undefined): number | undefined {
   if (!iso) return undefined;
@@ -218,9 +218,20 @@ export function classifyAdminBagLifecycle(
   if (bag.publicationState !== "ACTIVE") return "draft";
   const effective = resolveAdminBagEffectiveAvailability(bag, nowMs);
   if (effective === "not_scheduled") return "draft";
-  if (effective === "open" && bag.stock > 0) return "active";
-  if (effective === "opens_later" && bag.stock > 0) return "upcoming";
-  return "completed";
+  const reachedCutoff =
+    resolveEffectiveAvailability({
+      availability: "open",
+      stock: 1,
+      nowMs,
+      reservationOpensTimestamp: parseTimestampMs(bag.reservationOpensAt),
+      reservationClosesTimestamp: parseTimestampMs(bag.reservationClosesAt),
+      openingTimestamp: parseTimestampMs(bag.pickupStartsAt),
+      closingTimestamp: parseTimestampMs(bag.pickupEndsAt),
+    }) === "closed";
+  if (effective === "closed" || reachedCutoff) return "completed";
+  if (effective === "paused" || effective === "sold_out" || bag.stock <= 0) return "recoverable";
+  if (effective === "opens_later") return "upcoming";
+  return "active";
 }
 
 export function matchesAdminBagLifecycleFilter(

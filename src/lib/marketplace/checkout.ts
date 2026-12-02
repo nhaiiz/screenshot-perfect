@@ -213,17 +213,33 @@ export function isListingVisibleInShoppingDiscovery(
   nowMs: number = Date.now(),
 ): boolean {
   if (listing.stock <= 0) return false;
-  const availability = listing.schedule?.availability;
-  if (!availability) return true;
+  const schedule = listing.schedule;
+  const availability = schedule?.availability;
+  if (!schedule || !availability) return false;
+
+  const opensAt = toEpochMs(schedule.reservationOpensAt);
+  const closesAt = toEpochMs(schedule.reservationClosesAt);
+  const pickupStartsAt = toEpochMs(schedule.pickupStartsAt);
+  const pickupEndsAt = toEpochMs(schedule.pickupEndsAt);
+  if (
+    opensAt === undefined ||
+    closesAt === undefined ||
+    pickupStartsAt === undefined ||
+    pickupEndsAt === undefined ||
+    closesAt <= opensAt ||
+    pickupEndsAt <= pickupStartsAt
+  ) {
+    return false;
+  }
 
   const effectiveAvailability = resolveEffectiveAvailability({
     availability,
     stock: listing.stock,
     nowMs,
-    reservationOpensTimestamp: toEpochMs(listing.schedule?.reservationOpensAt),
-    reservationClosesTimestamp: toEpochMs(listing.schedule?.reservationClosesAt),
-    openingTimestamp: toEpochMs(listing.schedule?.pickupStartsAt),
-    closingTimestamp: toEpochMs(listing.schedule?.pickupEndsAt),
+    reservationOpensTimestamp: opensAt,
+    reservationClosesTimestamp: closesAt,
+    openingTimestamp: pickupStartsAt,
+    closingTimestamp: pickupEndsAt,
   });
 
   return effectiveAvailability === "open" || effectiveAvailability === "opens_later";

@@ -87,6 +87,35 @@ describe("M02 — Automatic catalog shopping visibility", () => {
     expect(isListingVisibleInShoppingDiscovery(restocked, nowMs)).toBe(true);
   });
 
+  it("rejects missing or invalid schedules in public shopping discovery", () => {
+    const nowMs = Date.parse("2026-12-02T15:00:00+07:00");
+    const { schedule: _omitted, ...noSchedule } = makeListing();
+    const badDates = makeListing({
+      schedule: {
+        availability: "open",
+        serviceDate: "2026-12-02",
+        reservationOpensAt: "invalid-date",
+        reservationClosesAt: "2026-12-02T17:45:00+07:00",
+        pickupStartsAt: "2026-12-02T18:00:00+07:00",
+        pickupEndsAt: "2026-12-02T19:30:00+07:00",
+      },
+    });
+    const invertedWindow = makeListing({
+      schedule: {
+        availability: "open",
+        serviceDate: "2026-12-02",
+        reservationOpensAt: "2026-12-02T18:00:00+07:00",
+        reservationClosesAt: "2026-12-02T17:00:00+07:00",
+        pickupStartsAt: "2026-12-02T18:00:00+07:00",
+        pickupEndsAt: "2026-12-02T19:30:00+07:00",
+      },
+    });
+
+    expect(isListingVisibleInShoppingDiscovery(noSchedule, nowMs)).toBe(false);
+    expect(isListingVisibleInShoppingDiscovery(badDates, nowMs)).toBe(false);
+    expect(isListingVisibleInShoppingDiscovery(invertedWindow, nowMs)).toBe(false);
+  });
+
   it("handles mixed catalogs and returns next confirmed opening only when an upcoming bag exists", () => {
     const nowMs = Date.parse("2026-12-02T13:00:00+07:00");
     const openBag = makeListing({ id: "open-1" });
@@ -141,7 +170,20 @@ describe("M02 — Admin bag lifecycle filters & visibility labels", () => {
     reservationClosesAt: "2026-12-02T14:45:00+07:00",
   };
 
-  it("classifies active, upcoming, draft and completed bags and defaults actionable filter to non-completed", () => {
+  it("keeps paused and sold-out bags before cutoff in actionable and moves past-cutoff bags to completed", () => {
+    const pausedBeforeCutoff = { ...activeBag, availability: "paused" as const };
+    const soldOutBeforeCutoff = { ...activeBag, availability: "sold_out" as const, stock: 0 };
+    const pausedAfterCutoff = { ...completedBag, availability: "paused" as const };
+
+    expect(classifyAdminBagLifecycle(pausedBeforeCutoff, nowMs)).toBe("recoverable");
+    expect(classifyAdminBagLifecycle(soldOutBeforeCutoff, nowMs)).toBe("recoverable");
+    expect(classifyAdminBagLifecycle(pausedAfterCutoff, nowMs)).toBe("completed");
+
+    expect(matchesAdminBagLifecycleFilter(pausedBeforeCutoff, "actionable", nowMs)).toBe(true);
+    expect(matchesAdminBagLifecycleFilter(soldOutBeforeCutoff, "actionable", nowMs)).toBe(true);
+    expect(matchesAdminBagLifecycleFilter(pausedBeforeCutoff, "completed", nowMs)).toBe(false);
+    expect(matchesAdminBagLifecycleFilter(pausedAfterCutoff, "completed", nowMs)).toBe(true);
+
     expect(classifyAdminBagLifecycle(activeBag, nowMs)).toBe("active");
     expect(classifyAdminBagLifecycle(upcomingBag, nowMs)).toBe("upcoming");
     expect(classifyAdminBagLifecycle(draftBag, nowMs)).toBe("draft");

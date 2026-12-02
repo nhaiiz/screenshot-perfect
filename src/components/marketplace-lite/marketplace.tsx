@@ -9,6 +9,7 @@ import {
   type PublicPartnerStore,
 } from "@/lib/marketplace/checkout";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
+import { useCatalogRevalidation } from "@/lib/marketplace/use-catalog-revalidation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -561,7 +562,7 @@ export function Marketplace({
     const warmListings = getCachedPublicListings(undefined, activeStoreFilter);
     const warmStores = getCachedPublicStores();
     const hasWarmCache = Boolean(warmListings && warmStores);
-    if (!hasWarmCache) {
+    if (!hasWarmCache && catalogAttempt === 0) {
       setLiveCatalog([]);
       setCatalogStatus("loading");
     } else if (warmListings && warmStores) {
@@ -584,6 +585,7 @@ export function Marketplace({
       .catch(() => {
         if (
           !controller.signal.aborted &&
+          catalogAttempt === 0 &&
           !(getCachedPublicListings(undefined, activeStoreFilter) && getCachedPublicStores())
         ) {
           setCatalogStatus("error");
@@ -618,20 +620,7 @@ export function Marketplace({
     }
   }, [visibleCatalog, spotlightDishId, roulettePick]);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
-    const refresh = () => {
-      if (document.visibilityState === "visible") {
-        setCatalogAttempt((n) => n + 1);
-      }
-    };
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, []);
+  useCatalogRevalidation(() => setCatalogAttempt((n) => n + 1));
 
   const tableStageRef = useRef<HTMLElement>(null);
   const tableSurfaceRef = useRef<HTMLDivElement>(null);

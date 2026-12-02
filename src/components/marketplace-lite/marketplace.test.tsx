@@ -33,7 +33,20 @@ import { clearPublicCatalogCache } from "@/lib/marketplace/public-catalog-cache"
 import { Marketplace } from "./marketplace";
 import { BehindTheDinner } from "./dinner-edition/behind-the-dinner";
 
-const sampleStores: checkout.PublicPartnerStore[] = catalog.map((item, idx) => ({
+const futureServiceDate = new Date(Date.now() + 31 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const scheduledCatalog = catalog.map((item) => ({
+  ...item,
+  schedule: {
+    availability: "open" as const,
+    serviceDate: futureServiceDate,
+    reservationOpensAt: `${futureServiceDate}T00:00:00+07:00`,
+    reservationClosesAt: `${futureServiceDate}T17:45:00+07:00`,
+    pickupStartsAt: `${futureServiceDate}T18:00:00+07:00`,
+    pickupEndsAt: `${futureServiceDate}T19:30:00+07:00`,
+  },
+}));
+
+const sampleStores: checkout.PublicPartnerStore[] = scheduledCatalog.map((item, idx) => ({
   id: item.storeId,
   slug: `store-${idx + 1}`,
   name: item.store,
@@ -52,8 +65,8 @@ describe("Marketplace Lite", () => {
       return {
         stores: sampleStores,
         listings: storeFilter
-          ? catalog.filter((item) => item.storeId.toLowerCase() === storeFilter)
-          : [...catalog],
+          ? scheduledCatalog.filter((item) => item.storeId.toLowerCase() === storeFilter)
+          : [...scheduledCatalog],
       };
     });
   });
@@ -126,8 +139,8 @@ describe("Marketplace Lite", () => {
       return {
         stores: allStores,
         listings: storeFilter
-          ? catalog.filter((item) => item.storeId.toLowerCase() === storeFilter)
-          : [...catalog],
+          ? scheduledCatalog.filter((item) => item.storeId.toLowerCase() === storeFilter)
+          : [...scheduledCatalog],
       };
     });
 

@@ -9,6 +9,7 @@ import {
   type PublicPartnerStore,
 } from "@/lib/marketplace/checkout";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
+import { useCatalogRevalidation } from "@/lib/marketplace/use-catalog-revalidation";
 import {
   getCachedPublicListings,
   getCachedPublicStores,
@@ -63,11 +64,13 @@ function StandaloneDinnerEdition(props: DinnerEditionProps) {
   );
   const [attempt, retry] = useState(0);
 
+  useCatalogRevalidation(() => retry((n) => n + 1));
+
   useEffect(() => {
     const controller = new AbortController();
     const hasWarmCache = Boolean(getCachedPublicListings() && getCachedPublicStores());
-    if (!hasWarmCache || attempt > 0) {
-      if (!hasWarmCache) setStatus("loading");
+    if (!hasWarmCache && attempt === 0) {
+      setStatus("loading");
     }
     void loadPublicCatalogCached(loadPublicCatalogSnapshot, controller.signal, {
       force: attempt > 0,
@@ -79,7 +82,11 @@ function StandaloneDinnerEdition(props: DinnerEditionProps) {
         setStatus("ready");
       })
       .catch(() => {
-        if (!controller.signal.aborted && !(getCachedPublicListings() && getCachedPublicStores())) {
+        if (
+          !controller.signal.aborted &&
+          attempt === 0 &&
+          !(getCachedPublicListings() && getCachedPublicStores())
+        ) {
           setStatus("error");
         }
       });
