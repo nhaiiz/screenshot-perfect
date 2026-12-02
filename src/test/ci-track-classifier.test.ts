@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -265,6 +265,135 @@ describe("CI release track classifier", () => {
       expect(() => execFileSync(process.execPath, [script], {
         cwd: temp, env: { ...env, BFF_BAG_IMAGES_ENABLED: "unexpected" }, stdio: "pipe",
       })).toThrow(/must be true or false/);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it("validates the controlled Staging reservations input and requires approval even for the same SHA", () => {
+    const workflow = readFileSync(resolve(__dirname, "../../.github/workflows/deploy-staging.yml"), "utf8")
+      .replaceAll("\r\n", "\n");
+    expect(workflow).toMatch(/enable_staging_reservations:\n[^\n]+\n\s+type: boolean\n\s+required: false\n\s+default: false/);
+    expect(workflow).toContain("INPUT_RESERVATIONS_ENABLED: ${{ inputs.enable_staging_reservations }}");
+    expect(workflow).toContain("reservations_enabled: ${{ steps.validate_sha.outputs.reservations_enabled }}");
+    expect(workflow).toContain("BFF_RESERVATIONS_ENABLED: ${{ steps.validate_sha.outputs.reservations_enabled }}");
+    expect(workflow).toContain("EXPECTED_RESERVATIONS_ENABLED: ${{ needs.validate-and-build.outputs.reservations_enabled }}");
+
+    const runBlock = (id: string) => {
+      const source = workflow.split("        id: " + id + "\n")[1]?.split("\n      - name: ")[0];
+      const program = source?.split("        run: |\n")[1];
+      if (!program) throw new Error("Missing workflow run block: " + id);
+      return program;
+    };
+    const gitBash = resolve(process.env["ProgramFiles"] ?? "C:/Program Files", "Git/bin/bash.exe");
+    const bash = process.platform === "win32" && existsSync(gitBash) ? gitBash : "bash";
+    const temp = mkdtempSync(join(tmpdir(), "vnvh-reservations-workflow-"));
+    const sha = "a".repeat(40);
+    try {
+      const output = join(temp, "workflow-output.txt");
+      const run = (program: string, values: Record<string, string>) => {
+        writeFileSync(output, "");
+        const result = spawnSync(bash, ["-c", 'export PATH="/usr/bin:$PATH"\n' + program], {
+          cwd: temp,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            GITHUB_OUTPUT: "workflow-output.txt",
+            WORKFLOW_REF: "refs/heads/main",
+            INPUT_COMMIT_SHA: sha,
+            INPUT_CONFIRM_TARGET: "vnvh-staging",
+            INPUT_BASELINE_SHA: "",
+            INPUT_ROLLBACK_VERSION_ID: "",
+            INPUT_BAG_IMAGES_ENABLED: "false",
+            ...values,
+          },
+        });
+        if (result.error) throw result.error;
+        return { ...result, outputs: readFileSync(output, "utf8") };
+      };
+
+      const validate = runBlock("validate_sha");
+      for (const value of ["false", "true"]) {
+        const result = run(validate, { INPUT_RESERVATIONS_ENABLED: value });
+        expect(result.status).toBe(0);
+        expect(result.outputs).toContain("reservations_enabled=" + value);
+      }
+      for (const value of ["", "True", "yes"]) {
+        const result = run(validate, { INPUT_RESERVATIONS_ENABLED: value });
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain("enable_staging_reservations must be true or false");
+        expect(result.outputs).not.toContain("reservations_enabled=");
+      }
+      expect(run(validate, { INPUT_RESERVATIONS_ENABLED: "true", INPUT_CONFIRM_TARGET: "production" }).status).toBe(1);
+      expect(run(validate, {
+        INPUT_RESERVATIONS_ENABLED: "true",
+        INPUT_ROLLBACK_VERSION_ID: "00000000-0000-4000-8000-000000000001",
+      }).stdout).toContain("Leave enable_staging_reservations=false");
+
+      // Simulate an already trusted same-SHA baseline. An ordinary diff grants no activation approval.
+      const classify = "git() { return 0; }\n" +
+        'node() { echo "track=frontend_fast" >> "$GITHUB_OUTPUT"; }\n' + runBlock("classify");
+      const sameSha = { TARGET_SHA: sha, EXPLICIT_BASELINE: sha, BAG_IMAGES_ENABLED: "false", ROLLBACK_ID: "" };
+      const inactive = run(classify, { ...sameSha, RESERVATIONS_ENABLED: "false", ALLOW_PROTECTED: "false" });
+      expect(inactive.status).toBe(0);
+      expect(inactive.outputs).toContain("track=frontend_fast");
+      const denied = run(classify, { ...sameSha, RESERVATIONS_ENABLED: "true", ALLOW_PROTECTED: "false" });
+      expect(denied.status).toBe(1);
+      expect(denied.stdout).toContain("allow_protected_deploy=true");
+      const approved = run(classify, { ...sameSha, RESERVATIONS_ENABLED: "true", ALLOW_PROTECTED: "true" });
+      expect(approved.status).toBe(0);
+      expect(approved.outputs).toContain("track=protected");
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  });
+
+  it("validates the reservations flag independently against the generated Staging artifact", () => {
+    const root = resolve(__dirname, "../..");
+    const workflow = readFileSync(resolve(root, ".github/workflows/deploy-staging.yml"), "utf8")
+      .replaceAll("\r\n", "\n");
+    const verifier = [...workflow.matchAll(/node -e '([\s\S]*?)\n {10}'/g)]
+      .map((match) => match[1])
+      .find((script) => script?.includes("const cfg = JSON.parse("));
+    if (!verifier) throw new Error("Missing independent Staging artifact verifier");
+    const temp = mkdtempSync(join(tmpdir(), "vnvh-reservations-artifact-"));
+    const env: NodeJS.ProcessEnv = { ...process.env, BFF_BAG_IMAGES_ENABLED: "true" };
+    delete env["BFF_RESERVATIONS_ENABLED"];
+    try {
+      const generator = resolve(root, "scripts/ci/generate-staging-wrangler.mjs");
+      const file = join(temp, ".output/server/wrangler.staging.ci.json");
+      const generate = (value?: string) => execFileSync(process.execPath, [generator], {
+        cwd: temp,
+        stdio: "pipe",
+        env: value === undefined ? env : { ...env, BFF_RESERVATIONS_ENABLED: value },
+      });
+      const verify = (expected: string) => spawnSync(process.execPath, ["-e", verifier], {
+        cwd: temp,
+        encoding: "utf8",
+        env: { ...env, EXPECTED_RESERVATIONS_ENABLED: expected, EXPECTED_BAG_IMAGES_ENABLED: "true" },
+      });
+
+      generate();
+      expect(JSON.parse(readFileSync(file, "utf8")).vars.BFF_RESERVATIONS_ENABLED).toBe("false");
+      expect(verify("false").status).toBe(0);
+      expect(verify("true").status).toBe(1);
+      generate("true");
+      const enabled = JSON.parse(readFileSync(file, "utf8"));
+      expect(enabled.vars).toMatchObject({
+        BFF_RESERVATIONS_ENABLED: "true", BFF_BAG_IMAGES_ENABLED: "true",
+        BFF_LOYALTY_ENABLED: "false", BFF_RESERVATION_EMAIL_ENABLED: "false",
+      });
+      expect(enabled.triggers).toBeUndefined();
+      expect(verify("true").status).toBe(0);
+      expect(verify("false").status).toBe(1);
+      expect(() => generate("yes")).toThrow(/BFF_RESERVATIONS_ENABLED must be true or false/);
+      enabled.vars.BFF_RESERVATIONS_ENABLED = "yes";
+      writeFileSync(file, JSON.stringify(enabled));
+      expect(verify("yes").status).toBe(1);
+      enabled.vars.BFF_RESERVATIONS_ENABLED = "true";
+      enabled.vars.BFF_APP_ENV = "production";
+      writeFileSync(file, JSON.stringify(enabled));
+      expect(verify("true").status).toBe(1);
     } finally {
       rmSync(temp, { recursive: true, force: true });
     }

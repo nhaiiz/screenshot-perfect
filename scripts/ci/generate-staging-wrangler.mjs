@@ -9,6 +9,11 @@ if (bagImagesEnabled !== "true" && bagImagesEnabled !== "false") {
   throw new Error("BFF_BAG_IMAGES_ENABLED must be true or false");
 }
 
+const reservationsEnabled = process.env.BFF_RESERVATIONS_ENABLED ?? "false";
+if (reservationsEnabled !== "true" && reservationsEnabled !== "false") {
+  throw new Error("BFF_RESERVATIONS_ENABLED must be true or false");
+}
+
 const config = {
   compatibility_date: "2026-11-24",
   main: "index.mjs",
@@ -38,7 +43,7 @@ const config = {
     BFF_ADMIN_LITE_ENABLED: "true",
     BFF_PICKUP_ENABLED: "true",
     BFF_BAG_IMAGES_ENABLED: bagImagesEnabled,
-    BFF_RESERVATIONS_ENABLED: "false",
+    BFF_RESERVATIONS_ENABLED: reservationsEnabled,
     BFF_RESERVATION_EMAIL_ENABLED: "false",
     BFF_LOYALTY_ENABLED: "false",
     BFF_TARGET_POLICY: JSON.stringify({

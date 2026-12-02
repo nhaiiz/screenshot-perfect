@@ -14,7 +14,12 @@ on:
         required: false
         default: ""
       allow_protected_deploy:
-        description: "Required ONLY when release classifier marks the commit as Protected Track"
+        description: "Required for Protected Track, staged media, or enabling Staging reservations"
+        type: boolean
+        required: false
+        default: false
+      enable_staging_reservations:
+        description: "Enable paid reservations only on vnvh-staging, after Protected Track approval"
         type: boolean
         required: false
         default: false
@@ -41,6 +46,7 @@ jobs:
     outputs:
       commit_sha: ${{ steps.validate_sha.outputs.commit_sha }}
       bag_images_enabled: ${{ steps.validate_sha.outputs.bag_images_enabled }}
+      reservations_enabled: ${{ steps.validate_sha.outputs.reservations_enabled }}
       track: ${{ steps.classify.outputs.track }}
       rollback_version_id: ${{ steps.validate_rollback.outputs.rollback_version_id }}
       bundle_archive: ${{ steps.package_bundle.outputs.bundle_archive }}
@@ -54,6 +60,7 @@ jobs:
           INPUT_CONFIRM_TARGET: ${{ inputs.confirm_target }}
           INPUT_BASELINE_SHA: ${{ inputs.baseline_sha }}
           INPUT_BAG_IMAGES_ENABLED: ${{ vars.BFF_BAG_IMAGES_ENABLED || 'false' }}
+          INPUT_RESERVATIONS_ENABLED: ${{ inputs.enable_staging_reservations }}
           INPUT_ROLLBACK_VERSION_ID: ${{ inputs.rollback_version_id }}
         run: |
           if [ "$WORKFLOW_REF" != "refs/heads/main" ]; then
@@ -80,6 +87,15 @@ jobs:
             echo "::error::BFF_BAG_IMAGES_ENABLED must be true or false."
             exit 1
           fi
+          if [ "$INPUT_RESERVATIONS_ENABLED" != "true" ] && [ "$INPUT_RESERVATIONS_ENABLED" != "false" ]; then
+            echo "::error::enable_staging_reservations must be true or false."
+            exit 1
+          fi
+          if [ "$INPUT_RESERVATIONS_ENABLED" = "true" ] && [ -n "$INPUT_ROLLBACK_VERSION_ID" ]; then
+            echo "::error::A rollback restores an existing Worker version. Leave enable_staging_reservations=false."
+            exit 1
+          fi
+          echo "reservations_enabled=$INPUT_RESERVATIONS_ENABLED" >> "$GITHUB_OUTPUT"
           echo "bag_images_enabled=$INPUT_BAG_IMAGES_ENABLED" >> "$GITHUB_OUTPUT"
           echo "commit_sha=$INPUT_COMMIT_SHA" >> "$GITHUB_OUTPUT"
           echo "baseline_sha=$INPUT_BASELINE_SHA" >> "$GITHUB_OUTPUT"
@@ -187,6 +203,7 @@ jobs:
           EXPLICIT_BASELINE: ${{ steps.validate_sha.outputs.baseline_sha }}
           ALLOW_PROTECTED: ${{ inputs.allow_protected_deploy }}
           BAG_IMAGES_ENABLED: ${{ steps.validate_sha.outputs.bag_images_enabled }}
+          RESERVATIONS_ENABLED: ${{ steps.validate_sha.outputs.reservations_enabled }}
           ROLLBACK_ID: ${{ steps.validate_rollback.outputs.rollback_version_id }}
         run: |
           BASE_SHA=""
@@ -201,7 +218,11 @@ jobs:
             fi
           fi
 
-          if [ -z "$BASE_SHA" ]; then
+          if [ "$RESERVATIONS_ENABLED" = "true" ]; then
+            echo "Enabling Staging reservations requires Protected Track, including same-SHA activation."
+            TRACK="protected"
+            echo "track=protected" >> "$GITHUB_OUTPUT"
+          elif [ -z "$BASE_SHA" ]; then
             echo "Baseline cannot be reliably established; failing closed to Protected Track."
             TRACK="protected"
             echo "track=protected" >> "$GITHUB_OUTPUT"
@@ -211,7 +232,7 @@ jobs:
           fi
 
           if [ -z "$ROLLBACK_ID" ] && [ "$ALLOW_PROTECTED" != "true" ] && { [ "$TRACK" = "protected" ] || [ "$BAG_IMAGES_ENABLED" = "true" ]; }; then
-            echo "::error::Protected Track, an unresolved baseline, or image activation requires allow_protected_deploy=true after manual security/DB review. Database migrations are never auto-deployed."
+            echo "::error::Protected Track, an unresolved baseline, image activation, or Staging reservation activation requires allow_protected_deploy=true after manual security/DB review. Database migrations are never auto-deployed."
             exit 1
           fi
 
@@ -240,6 +261,7 @@ jobs:
         env:
           NITRO_PRESET: cloudflare_module
           BFF_BAG_IMAGES_ENABLED: ${{ steps.validate_sha.outputs.bag_images_enabled }}
+          BFF_RESERVATIONS_ENABLED: ${{ steps.validate_sha.outputs.reservations_enabled }}
           VITE_ANALYTICS_ENV: staging
           VITE_POSTHOG_HOST: https://us.i.posthog.com
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
@@ -322,6 +344,7 @@ jobs:
           ARCHIVE_NAME: ${{ needs.validate-and-build.outputs.bundle_archive }}
           CHECKSUM_NAME: ${{ needs.validate-and-build.outputs.bundle_checksum }}
           EXPECTED_BAG_IMAGES_ENABLED: ${{ needs.validate-and-build.outputs.bag_images_enabled }}
+          EXPECTED_RESERVATIONS_ENABLED: ${{ needs.validate-and-build.outputs.reservations_enabled }}
         run: |
           (cd dist-artifact && sha256sum -c "$CHECKSUM_NAME")
           tar -tzf "dist-artifact/${ARCHIVE_NAME}" > archive-contents.txt
@@ -386,7 +409,8 @@ jobs:
               cfg.vars.BFF_PICKUP_ENABLED === "true",
               ["false", "true"].includes(process.env.EXPECTED_BAG_IMAGES_ENABLED),
               cfg.vars.BFF_BAG_IMAGES_ENABLED === process.env.EXPECTED_BAG_IMAGES_ENABLED,
-              cfg.vars.BFF_RESERVATIONS_ENABLED === "false",
+              ["false", "true"].includes(process.env.EXPECTED_RESERVATIONS_ENABLED),
+              cfg.vars.BFF_RESERVATIONS_ENABLED === process.env.EXPECTED_RESERVATIONS_ENABLED,
               cfg.vars.BFF_RESERVATION_EMAIL_ENABLED === "false",
               cfg.vars.BFF_LOYALTY_ENABLED === "false",
               !cfg.triggers,
@@ -412,6 +436,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TARGET_SHA: ${{ needs.validate-and-build.outputs.commit_sha }}
           TRACK: ${{ needs.validate-and-build.outputs.track }}
+          RESERVATIONS_ENABLED: ${{ needs.validate-and-build.outputs.reservations_enabled }}
         run: |
           UPLOAD_LOG=$(mktemp)
           npx --yes wrangler@4.168.0 versions upload \
@@ -434,6 +459,7 @@ jobs:
           PREVIEW_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+-vnvh-staging\.namhair14\.workers\.dev' "$UPLOAD_LOG" | head -n 1 || true)
           echo "uploaded_version_id=${UPLOADED_VERSION_ID}" >> "$GITHUB_OUTPUT"
           echo "### Post-deploy Worker state (commit $TARGET_SHA)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Staging reservations: $RESERVATIONS_ENABLED" >> "$GITHUB_STEP_SUMMARY"
           echo "- Promoted Version ID (100%): \`${UPLOADED_VERSION_ID}\`" >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$PREVIEW_URL" ]; then
             PREVIEW_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$PREVIEW_URL" || echo "ERR")
