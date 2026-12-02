@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Listing } from "@/lib/marketplace/catalog";
 import * as checkout from "@/lib/marketplace/checkout";
 import { clearPublicCatalogCache } from "@/lib/marketplace/public-catalog-cache";
+import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 import { DinnerTicketCard } from "@/components/marketplace-lite/dinner-ticket-card";
 
 const mockNavigate = vi.fn().mockResolvedValue(undefined);
@@ -82,6 +83,10 @@ describe("M02.1 — Focused UI regression coverage", () => {
     vi.restoreAllMocks();
     mockNavigate.mockClear();
     mockSearch = {};
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("hides paused and sold-out bags, restores them on resume/restock, and renders editorial empty state when all unavailable", async () => {
@@ -218,5 +223,133 @@ describe("M02.1 — Focused UI regression coverage", () => {
     expect(screen.getByText(/Túi cơm nhà chiều muộn/)).toBeInTheDocument();
     expect(screen.getByText("VNVH-1234")).toBeInTheDocument();
     expect(screen.getByText("Đã giữ túi")).toBeInTheDocument();
+  });
+
+  it("prevents overlapping revalidation requests even when an in-flight request exceeds 2 seconds", async () => {
+    vi.useFakeTimers();
+    let resolveSlow!: (value: checkout.PublicCatalogSnapshot) => void;
+    const loadSpy = vi.spyOn(checkout, "loadPublicCatalogSnapshot").mockImplementation(
+      () =>
+        new Promise<checkout.PublicCatalogSnapshot>((resolve) => {
+          resolveSlow = resolve;
+        }),
+    );
+
+    render(<Marketplace initialView="catalog" />);
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+
+    // Advance well past the 2-second throttle and trigger focus + 60s interval while still in flight
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+      window.dispatchEvent(new Event("focus"));
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+
+    // Complete initial load, advance > 2s, and verify focus triggers a clean new refresh
+    await act(async () => {
+      resolveSlow({ stores: sampleStores, listings: [makeUiListing("bag-1", "Túi chậm")] });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(3_000);
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserves deep-link URL and transition bridge during loading/error, updating only on ready snapshot", async () => {
+    mockSearch = { bag: "bag-deep" };
+    const cleanupSpy = vi.spyOn(transitionBridge, "cleanup");
+    const readyBag = makeUiListing("bag-ready", "Túi sẵn sàng");
+
+    const { rerender } = render(
+      <DinnerEdition
+        embedded
+        originRoute="/"
+        stores={sampleStores}
+        listings={[]}
+        operationalListings={[]}
+        catalogStatus="loading"
+      />,
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(cleanupSpy).not.toHaveBeenCalled();
+
+    rerender(
+      <DinnerEdition
+        embedded
+        originRoute="/"
+        stores={sampleStores}
+        listings={[]}
+        operationalListings={[]}
+        catalogStatus="error"
+      />,
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(cleanupSpy).not.toHaveBeenCalled();
+
+    rerender(
+      <DinnerEdition
+        embedded
+        originRoute="/"
+        stores={sampleStores}
+        listings={[readyBag]}
+        operationalListings={[readyBag]}
+        catalogStatus="ready"
+      />,
+    );
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: "/",
+          search: { bag: "bag-ready" },
+          replace: true,
+        }),
+      );
+    });
+  });
+
+  it("preserves the last valid catalog on failed refresh and recovers on a subsequent refresh", async () => {
+    vi.useFakeTimers();
+    let callCount = 0;
+    vi.spyOn(checkout, "loadPublicCatalogSnapshot").mockImplementation(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return { stores: sampleStores, listings: [makeUiListing("bag-1", "Túi ban đầu")] };
+      }
+      if (callCount === 2) {
+        throw new Error("TRANSIENT_NETWORK_ERROR");
+      }
+      return { stores: sampleStores, listings: [makeUiListing("bag-2", "Túi phục hồi")] };
+    });
+
+    render(<Marketplace initialView="catalog" />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Túi ban đầu")).toBeInTheDocument();
+
+    // Failed refresh keeps last valid catalog visible
+    await act(async () => {
+      vi.advanceTimersByTime(3_000);
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(callCount).toBe(2);
+    expect(screen.getByText("Túi ban đầu")).toBeInTheDocument();
+    expect(screen.queryByText("Chưa thể tải danh mục phần ăn")).toBeNull();
+
+    // Subsequent refresh recovers cleanly
+    await act(async () => {
+      vi.advanceTimersByTime(3_000);
+      window.dispatchEvent(new Event("focus"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(callCount).toBe(3);
+    expect(screen.getByText("Túi phục hồi")).toBeInTheDocument();
   });
 });

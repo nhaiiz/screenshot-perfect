@@ -63,8 +63,12 @@ function StandaloneDinnerEdition(props: DinnerEditionProps) {
     getCachedPublicListings() && getCachedPublicStores() ? "ready" : "loading"
   );
   const [attempt, retry] = useState(0);
+  const isCatalogInFlightRef = useRef(false);
+  const hasValidCatalogRef = useRef(Boolean(getCachedPublicListings() && getCachedPublicStores()));
 
-  useCatalogRevalidation(() => retry((n) => n + 1));
+  useCatalogRevalidation(() => retry((n) => n + 1), {
+    isInFlight: () => isCatalogInFlightRef.current,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,11 +76,13 @@ function StandaloneDinnerEdition(props: DinnerEditionProps) {
     if (!hasWarmCache && attempt === 0) {
       setStatus("loading");
     }
+    isCatalogInFlightRef.current = true;
     void loadPublicCatalogCached(loadPublicCatalogSnapshot, controller.signal, {
       force: attempt > 0,
     })
       .then((snapshot) => {
         if (controller.signal.aborted) return;
+        hasValidCatalogRef.current = true;
         setStores(snapshot.stores);
         setListings(snapshot.listings);
         setStatus("ready");
@@ -84,11 +90,14 @@ function StandaloneDinnerEdition(props: DinnerEditionProps) {
       .catch(() => {
         if (
           !controller.signal.aborted &&
-          attempt === 0 &&
+          !hasValidCatalogRef.current &&
           !(getCachedPublicListings() && getCachedPublicStores())
         ) {
           setStatus("error");
         }
+      })
+      .finally(() => {
+        isCatalogInFlightRef.current = false;
       });
     return () => controller.abort();
   }, [attempt]);
@@ -172,6 +181,7 @@ function DinnerEditionContent({
   }, [visibleListings, selectedIndex, router, effectiveOrigin]);
 
   useEffect(() => {
+    if (catalogStatus !== "ready") return;
     if (visibleListings.length === 0) {
       if (selectedIndex !== 0) setSelectedIndex(0);
       if (searchBag) {

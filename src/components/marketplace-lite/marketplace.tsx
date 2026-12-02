@@ -531,6 +531,10 @@ export function Marketplace({
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const nowMs = useLiveClock();
   const hasPreloadedBagRouteRef = useRef(false);
+  const isCatalogInFlightRef = useRef(false);
+  const hasValidCatalogRef = useRef(
+    Boolean(getCachedPublicListings(undefined, activeStoreFilter) && getCachedPublicStores()),
+  );
 
   useEffect(() => {
     if (
@@ -570,6 +574,7 @@ export function Marketplace({
       setLiveCatalog(warmListings);
     }
 
+    isCatalogInFlightRef.current = true;
     void loadPublicCatalogCached(
       (signal) => loadPublicCatalogSnapshot(signal, { storeId: activeStoreFilter }),
       controller.signal,
@@ -577,6 +582,7 @@ export function Marketplace({
     )
       .then((snapshot) => {
         if (!controller.signal.aborted) {
+          hasValidCatalogRef.current = true;
           setLiveStores(snapshot.stores);
           setLiveCatalog(snapshot.listings);
           setCatalogStatus("ready");
@@ -585,11 +591,14 @@ export function Marketplace({
       .catch(() => {
         if (
           !controller.signal.aborted &&
-          catalogAttempt === 0 &&
+          !hasValidCatalogRef.current &&
           !(getCachedPublicListings(undefined, activeStoreFilter) && getCachedPublicStores())
         ) {
           setCatalogStatus("error");
         }
+      })
+      .finally(() => {
+        isCatalogInFlightRef.current = false;
       });
     return () => controller.abort();
   }, [catalogAttempt, activeStoreFilter]);
@@ -620,7 +629,9 @@ export function Marketplace({
     }
   }, [visibleCatalog, spotlightDishId, roulettePick]);
 
-  useCatalogRevalidation(() => setCatalogAttempt((n) => n + 1));
+  useCatalogRevalidation(() => setCatalogAttempt((n) => n + 1), {
+    isInFlight: () => isCatalogInFlightRef.current,
+  });
 
   const tableStageRef = useRef<HTMLElement>(null);
   const tableSurfaceRef = useRef<HTMLDivElement>(null);
