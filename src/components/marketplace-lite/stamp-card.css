@@ -1,0 +1,236 @@
+/* ============================================================================
+   THE RESCUE CLUB — V3 COLLECTIBLE RESCUE CARD (Track L01.1.2)
+   Full-color Tangerine membership ticket with recessed stamp holes,
+   die-cut stickers, Golden Ticket reward stub, and perforated cutouts.
+   Scoped strictly to .vnvh-stamp-v3 (no global CSS selectors).
+   ============================================================================ */
+
+.vnvh-stamp-v3 {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background: linear-gradient(145deg, #e55a2b 0%, #c3441b 100%);
+  color: #ffffff;
+  padding: 16px 16px 0;
+  box-shadow: 0 16px 28px -16px rgba(195, 68, 27, 0.58), 0 4px 0 #a63612;
+}
+
+@media (min-width: 640px) {
+  .vnvh-stamp-v3 {
+    padding: 18px 20px 0;
+  }
+}
+
+.vnvh-stamp-v3--completed {
+  box-shadow: 0 18px 32px -14px rgba(195, 68, 27, 0.65), 0 4px 0 #942e0e;
+}
+
+/* Decorative concentric graphic rings in top-right */
+.vnvh-stamp-v3::before,
+.vnvh-stamp-v3::after {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+}
+
+.vnvh-stamp-v3::before {
+  width: 220px;
+  height: 220px;
+  right: -85px;
+  top: -105px;
+}
+
+.vnvh-stamp-v3::after {
+  width: 136px;
+  height: 136px;
+  right: -46px;
+  top: -66px;
+}
+
+.vnvh-stamp-v3 > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 4-column slot grid: 3 circular stamp holes + 1 wider rectangular Golden Ticket stub */
+.vnvh-stamp-v3__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.24fr;
+  gap: 8px;
+  align-items: start;
+}
+
+@media (min-width: 640px) {
+  .vnvh-stamp-v3__grid {
+    gap: 12px;
+  }
+}
+
+.vnvh-stamp-v3__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.vnvh-stamp-v3__slot {
+  position: relative;
+  width: 100%;
+  max-width: 84px;
+  aspect-ratio: 1 / 1;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vnvh-stamp-v3__slot--reward {
+  max-width: 106px;
+  aspect-ratio: 1.24 / 1;
+}
+
+/* Recessed physical hole awaiting a collectible sticker */
+.vnvh-stamp-v3__hole {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(120, 30, 0, 0.3);
+  box-shadow: inset 0 3px 6px rgba(90, 20, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.28);
+  display: grid;
+  place-items: center;
+}
+
+.vnvh-stamp-v3__hole--next::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+
+/* Die-cut collectible sticker */
+.vnvh-stamp-v3__sticker {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: #fff6e3;
+  color: #c3441b;
+  box-shadow: 0 3.5px 0 rgba(120, 30, 0, 0.38);
+  overflow: hidden;
+}
+
+.vnvh-stamp-v3__sticker--pending {
+  background-color: rgba(255, 246, 227, 0.9);
+  outline: 2px dashed rgba(255, 255, 255, 0.95);
+  outline-offset: 2px;
+}
+
+.vnvh-stamp-v3__pending-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: #182420;
+  color: #fff6e3;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+.vnvh-stamp-v3__stub--clickable {
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.vnvh-stamp-v3__stub--clickable:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 rgba(120, 30, 0, 0.42);
+}
+
+.vnvh-stamp-v3__stub--clickable:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+/* One-shot GSAP impact ring */
+.vnvh-stamp-v3__impact-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 2.5px solid #ffffff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Wider rectangular reward stub ("The Golden Ticket") */
+.vnvh-stamp-v3__stub {
+  position: absolute;
+  inset: 0;
+  border-radius: 13px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.vnvh-stamp-v3__stub--unlocked {
+  border: 2px solid #f2a93b;
+  background: linear-gradient(145deg, #fff6e3 0%, #ffe6b3 100%);
+  color: #182420;
+  box-shadow: 0 3.5px 0 rgba(120, 30, 0, 0.38);
+}
+
+/* Ticket perforation & side cutouts */
+.vnvh-stamp-v3__perf {
+  position: relative;
+  margin: 14px -16px 0;
+  border-top: 1.5px dashed rgba(255, 255, 255, 0.45);
+}
+
+@media (min-width: 640px) {
+  .vnvh-stamp-v3__perf {
+    margin: 16px -20px 0;
+  }
+}
+
+.vnvh-stamp-v3__perf::before,
+.vnvh-stamp-v3__perf::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+}
+
+.vnvh-stamp-v3__perf::before {
+  left: -8px;
+}
+
+.vnvh-stamp-v3__perf::after {
+  right: -8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vnvh-stamp-v3 *,
+  .vnvh-stamp-v3 *::before,
+  .vnvh-stamp-v3 *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

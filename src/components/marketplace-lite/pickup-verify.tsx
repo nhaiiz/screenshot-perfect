@@ -73,6 +73,7 @@ export function PickupVerifyComponent() {
 
   // In-memory verification details (never persisted to storage)
   const [verificationData, setVerificationData] = useState<PickupVerificationResponse | null>(null);
+  const [fulfilledQuantity, setFulfilledQuantity] = useState<number>(1);
   const [reportResult, setReportResult] = useState<PickupReportResponse | null>(null);
 
   // Extract hash fragment once on initial mount (StrictMode-safe) and immediately sanitize URL
@@ -250,6 +251,7 @@ export function PickupVerifyComponent() {
 
       const nextReportStep = data.status === "supplemental" ? "SUPPLEMENTAL" : "ELIGIBLE";
       activeReportStepRef.current = nextReportStep;
+      setFulfilledQuantity(data.quantity);
       setStep(nextReportStep);
     } finally {
       requestInFlight.current = false;
@@ -278,7 +280,11 @@ export function PickupVerifyComponent() {
     setErrorMessage(null);
 
     try {
-      const result = await submitPickupReport({ reportProof, idempotencyKey: reportKey.current });
+      const result = await submitPickupReport({
+        reportProof,
+        fulfilledQuantity,
+        idempotencyKey: reportKey.current,
+      });
       if (result.ok) {
         setReportResult(result.data);
         setVerificationData(null);
@@ -578,6 +584,72 @@ export function PickupVerifyComponent() {
                       {formatVnTime(reportableData.reportingDeadline)}
                     </span>
                   </div>
+                </div>
+
+                {/* Fulfilled Quantity Confirmation */}
+                <div
+                  data-testid="pickup-quantity-selector"
+                  className="space-y-2.5 rounded-xl border border-[#E8E8E8] bg-[#F7F8F7] p-4 text-[13px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#182420]">Đã giao bao nhiêu túi?</span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        fulfilledQuantity === reportableData.quantity
+                          ? "bg-[#E8F3EC] text-[#287A4D]"
+                          : "bg-amber-100 text-amber-900"
+                      }`}
+                    >
+                      {fulfilledQuantity === reportableData.quantity
+                        ? `Giao đủ (${fulfilledQuantity}/${reportableData.quantity} túi)`
+                        : `Giao một phần (${fulfilledQuantity}/${reportableData.quantity} túi)`}
+                    </span>
+                  </div>
+
+                  {reportableData.quantity === 1 ? (
+                    <p className="text-[12.5px] leading-relaxed text-[#54625E]">
+                      Xác nhận khách đã nhận đủ <strong className="text-[#182420]">1 / 1 túi</strong>.
+                      Báo cáo này chưa phải xác nhận thanh toán chính thức.
+                    </p>
+                  ) : (
+                    <>
+                      <div
+                        className="grid gap-2"
+                        style={{
+                          gridTemplateColumns: `repeat(${reportableData.quantity}, minmax(0, 1fr))`,
+                        }}
+                        role="group"
+                        aria-label="Chọn số lượng túi thực giao"
+                      >
+                        {Array.from({ length: reportableData.quantity }, (_, idx) => idx + 1).map(
+                          (qty) => {
+                            const selected = fulfilledQuantity === qty;
+                            return (
+                              <button
+                                key={qty}
+                                type="button"
+                                aria-pressed={selected}
+                                disabled={step === "REPORTING"}
+                                onClick={() => setFulfilledQuantity(qty)}
+                                className={`min-h-[44px] cursor-pointer rounded-xl border font-bold tabular-nums transition-colors ${
+                                  selected
+                                    ? "border-[#C3441B] bg-[#C3441B] text-white"
+                                    : "border-[#D4D8D6] bg-white text-[#182420] hover:border-[#E55A2B]"
+                                }`}
+                              >
+                                {qty} túi
+                              </button>
+                            );
+                          }
+                        )}
+                      </div>
+                      <p className="text-[12px] leading-relaxed text-[#54625E]">
+                        {fulfilledQuantity === reportableData.quantity
+                          ? "Khách nhận đủ số lượng đã đặt."
+                          : "Giao một phần chỉ lưu bằng chứng đối soát, không tạo dấu tích tem."}
+                      </p>
+                    </>
+                  )}
                 </div>
 
                 {errorMessage && (

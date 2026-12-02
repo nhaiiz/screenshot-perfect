@@ -18,6 +18,7 @@ const env = {
     approvedTargets: [{ environment: "staging", origin: supabase, projectRef: project }],
   }),
   BFF_RESERVATION_EMAIL_ENABLED: "true",
+  BFF_RESERVATION_EMAIL_NOT_BEFORE: "2026-11-25T09:00:00Z",
   BFF_EMAIL_SUPABASE_SECRET_KEY: "sb_secret_synthetic_email",
   BFF_RESEND_API_KEY: "re_synthetic_fixture",
   BFF_RESERVATION_EMAIL_FROM: "reservations@mail.vuangonvuahoi.id.vn",
@@ -36,13 +37,14 @@ const job = {
 };
 const receipt = "10000000-0000-4000-8000-000000000003";
 
-function fixture(outcomes: (() => Response | Promise<Response>)[]) {
+function fixture(outcomes: (() => Response | Promise<Response>)[], claimedFixture: object = job) {
   let claimed = false;
   const transport = vi.fn<Transport>(async (url, init) => {
-    if (url.endsWith("claim_reservation_confirmation_v1")) {
+    if (url.endsWith("claim_reservation_confirmation_v2")) {
+      expect(JSON.parse(String(init.body)).p_not_before).toBe(env.BFF_RESERVATION_EMAIL_NOT_BEFORE);
       expect(new Headers(init.headers).get("apikey")).toBe(env.BFF_EMAIL_SUPABASE_SECRET_KEY);
       expect(new Headers(init.headers).has("Authorization")).toBe(false);
-      const claimedJob = claimed ? null : job;
+      const claimedJob = claimed ? null : claimedFixture;
       claimed = true;
       return Response.json(claimedJob);
     }
@@ -64,6 +66,27 @@ function fixture(outcomes: (() => Response | Promise<Response>)[]) {
 }
 
 describe("reservation confirmation delivery", () => {
+  it("does not call the database without an explicit valid cutover", async () => {
+    const transport = vi.fn<Transport>();
+    await expect(dispatchReservationConfirmations({ ...env, BFF_RESERVATION_EMAIL_NOT_BEFORE: undefined }, transport))
+      .rejects.toThrow();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it("restricts a smoke send to exactly the approved job and recipient", async () => {
+    const mismatch = fixture([]);
+    await expect(dispatchReservationConfirmations(env, mismatch.transport, {
+      reservationId: job.reservationId, recipient: "wrong@example.test",
+    })).rejects.toThrow("EMAIL_TEST_SCOPE_MISMATCH");
+    expect(mismatch.calls()).toHaveLength(0);
+
+    const ok = fixture([() => Response.json({ id: receipt })]);
+    await dispatchReservationConfirmations(env, ok.transport, {
+      reservationId: job.reservationId, recipient: job.to,
+    });
+    expect(JSON.parse(String(ok.transport.mock.calls[0]?.[1].body)).p_only_reservation).toBe(job.reservationId);
+    expect(ok.calls()).toHaveLength(1);
+  });
   it("queues no traffic while disabled and retains the Production denylist", async () => {
     const transport = vi.fn<Transport>();
     await dispatchReservationConfirmations({ ...env, BFF_RESERVATION_EMAIL_ENABLED: "false" }, transport);
@@ -132,4 +155,16 @@ describe("reservation confirmation delivery", () => {
     await dispatchReservationConfirmations(env, test.transport);
     expect(test.finish()[0]).toMatchObject({ p_result: result, p_provider_id: null });
   });
+});
+
+it("renders reward gross and discount with zero payable, without contractual metadata", async () => {
+  const test = fixture([() => Response.json({ id: receipt })], {
+    ...job, quantity: 1, totalVnd: 39000, rewardDiscountVnd: 39000, customerPayableVnd: 0,
+  });
+  await dispatchReservationConfirmations(env, test.transport);
+  const payload = JSON.parse(String(test.calls()[0]?.[1].body));
+  expect(payload.text).toMatch(/Phải trả tại cửa hàng: 0\s*₫/);
+  expect(payload.text).toContain("Giảm Golden Ticket:");
+  expect(payload.html).toMatch(/Phải trả tại cửa hàng: <strong>0\s*₫/);
+  expect(payload.text).not.toMatch(/agreement|settlement|pickup_code/i);
 });

@@ -19,6 +19,7 @@ import {
   submitPickupReport,
   verifyPickup,
 } from "./pickup";
+import { ownEligibleBags, ownLoyalty, rewardRedemption } from "./loyalty";
 import { reservationId, reservationRequest, runReservation } from "./reservations";
 import {
   clearSession,
@@ -49,6 +50,9 @@ const endpoints = new Map([
   ["/api/v2/catalog/bags", "GET"],
   ["/api/v2/interests", "POST"],
   ["/api/v2/me/profile", "GET, PUT"],
+  ["/api/v2/me/loyalty", "GET"],
+  ["/api/v2/me/loyalty/eligible-bags", "GET"],
+  ["/api/v2/me/loyalty/redeem", "POST"],
   ["/api/v2/reservations", "POST"],
   ["/api/v2/me/reservations", "GET"],
   ["/api/v2/pickup/verify", "POST"],
@@ -198,7 +202,7 @@ export async function handleApiRequest(
         ),
       );
     }
-    if (url.search && !analyticsRoute && !adminImagePreview && adminRoute?.method !== "GET") {
+    if (url.search && url.pathname !== "/api/v2/me/loyalty/eligible-bags" && !analyticsRoute && !adminImagePreview && adminRoute?.method !== "GET") {
       throw new ApiError(400, "BAD_REQUEST");
     }
     const jar = cookies(request);
@@ -228,8 +232,8 @@ export async function handleApiRequest(
       }
       const key = reservationId.safeParse(request.headers.get("idempotency-key"));
       if (!key.success) throw new ApiError(400, "BAD_REQUEST");
-      const { reportProof } = await requestJson(request, pickupReport);
-      return await submitPickupReport(pickup, reportProof, key.data);
+      const { reportProof, fulfilledQuantity } = await requestJson(request, pickupReport);
+      return await submitPickupReport(pickup, reportProof, key.data, fulfilledQuantity);
     }
     const auth = createAuthAdapter(config, deps.transport, now, request.signal);
     // validateConfig only permits approved development and staging targets.
@@ -321,6 +325,38 @@ export async function handleApiRequest(
       if (jar.has(SESSION_COOKIE)) clearSession(response);
       csrfCookie(response, csrfToken);
       return response;
+    }
+    if (url.pathname === "/api/v2/me/loyalty" || url.pathname.startsWith("/api/v2/me/loyalty/")) {
+      if (!customerEnabled || deps.environment["BFF_LOYALTY_ENABLED"] !== "true") {
+        throw new ApiError(404, "NOT_FOUND");
+      }
+      const verified = await verifiedCustomer();
+      if (!verified) throw new ApiError(401, "UNAUTHENTICATED");
+      const customer = { id: verified.identity.id, token: verified.session.accessToken };
+      if (url.pathname.endsWith("/eligible-bags")) {
+        const cursor = url.searchParams.getAll("cursor");
+        if ([...url.searchParams.keys()].some((key) => key !== "cursor") || cursor.length > 1 ||
+            (cursor.length && !reservationId.safeParse(cursor[0]).success)) {
+          throw new ApiError(400, "BAD_REQUEST");
+        }
+        if (!reservationsEnabled) throw new ApiError(404, "NOT_FOUND");
+        return jsonResponse(await ownEligibleBags(config, deps.transport, customer.token, cursor[0] ?? null, request.signal));
+      }
+      if (url.pathname.endsWith("/redeem")) {
+        if (!reservationsEnabled) throw new ApiError(404, "NOT_FOUND");
+        const key = reservationId.safeParse(request.headers.get("idempotency-key"));
+        if (!key.success) throw new ApiError(400, "BAD_REQUEST");
+        const body = await requestJson(request, rewardRedemption);
+        const result = await runReservation(config, deps.transport, customer,
+          { action: "redeem", ...body, key: key.data, quantity: 1 }, request.signal);
+        return jsonResponse(result.body, result.status);
+      }
+      return jsonResponse(await ownLoyalty(
+        config,
+        deps.transport,
+        { id: verified.identity.id, token: verified.session.accessToken },
+        request.signal,
+      ));
     }
     if (url.pathname === "/api/v2/me/profile") {
       const verified = await verifiedCustomer();

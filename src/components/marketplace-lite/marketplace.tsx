@@ -55,6 +55,7 @@ import { trackEvent } from "@/lib/marketplace/events";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import { CinematicStage } from "./cinematic-stage";
 import { DinnerEdition } from "./dinner-edition/dinner-edition";
+import { ExploreFilterSheet, type FilterSheetOption } from "./explore-filter-sheet";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 
 import "./marketplace.css";
@@ -257,8 +258,9 @@ function TableDishPlatter({
               width={1024}
               height={768}
               alt={listing.title}
-              loading={index < 4 ? "eager" : "lazy"}
-              decoding={index < 4 ? "sync" : "async"}
+              loading={index < 2 ? "eager" : "lazy"}
+              decoding="async"
+              fetchPriority={index === 0 ? "high" : undefined}
               className="dish-platter-img"
               onError={(e) => {
                 markImageUrlFailed(listing.image);
@@ -495,6 +497,15 @@ export function Marketplace({
   const [viewMode, setViewMode] = useState<"table" | "index">("table");
   const [spotlightDishId, setSpotlightDishId] = useState<string | null>(null);
   const [roulettePick, setRoulettePick] = useState<Listing | null>(null);
+  const [activeSheet, setActiveSheet] = useState<"store" | "sort" | null>(null);
+  const [mobileFiltersReady, setMobileFiltersReady] = useState(false);
+  const storeChipRef = useRef<HTMLButtonElement>(null);
+  const sortChipRef = useRef<HTMLButtonElement>(null);
+
+  // SSR renders the chips before React attaches their dialog handlers.
+  useEffect(() => {
+    setMobileFiltersReady(true);
+  }, []);
 
   useEffect(() => {
     setSelectedStoreId(normalizedInitialStoreId);
@@ -823,8 +834,8 @@ export function Marketplace({
               className="marketplace-tickets-link"
               aria-label="Xem danh sách Vé của tôi"
             >
-              <Ticket size={14} aria-hidden="true" />
-              <span>Vé của tôi</span>
+              <Ticket size={15} aria-hidden="true" />
+              <span className="marketplace-tickets-label">Vé của tôi</span>
             </Link>
 
             <Link
@@ -834,7 +845,9 @@ export function Marketplace({
               onClick={() =>
                 trackAnalyticsEvent("explore_cta_click", { entry_point: "header" })
               }
-              className="marketplace-shortcut-btn"
+              className={`marketplace-shortcut-btn ${
+                inCatalog ? "marketplace-shortcut-btn--catalog" : ""
+              }`}
               aria-label="Khám phá tất cả túi phần ăn hôm nay"
             >
               <UtensilsCrossed size={14} aria-hidden="true" />
@@ -869,33 +882,29 @@ export function Marketplace({
               <div className="dinner-table-header">
                 <div className="dinner-table-header-intro">
                   <div className="dinner-table-eyebrow">
-                    <span>THỰC ĐƠN CUỐI NGÀY · TP. HỒ CHÍ MINH</span>
+                    <span>THE DINNER EDITION</span>
+                    <span className="dinner-table-eyebrow-loc">SAIGON, VN</span>
                   </div>
                   <h1 id="catalog-heading" className="dinner-table-headline">
-                    Túi ngon mở giữ tối nay.
+                    <span className="block text-[#182420]">Ngon đúng gu.</span>
+                    <span className="block text-[#C3441B]">Hời đúng lúc.</span>
                   </h1>
                   <p className="dinner-table-lead">
-                    Mỗi phần ăn là các món tươi ngon chuẩn bị trong ngày tại bếp đối tác. Đặt giữ
-                    trực tuyến miễn phí và thanh toán trực tiếp tại quán khi nhận túi.
+                    Một bữa ngon, một lựa chọn tử tế.
                   </p>
                 </div>
 
                 {/* Authoritative Live Summary & Roulette Trigger */}
                 <div className="dinner-table-meta-group">
-                  <div className="table-live-indicator">
-                    <span className="table-live-count" role="status">
-                      {listings.length} túi đồ ăn
-                    </span>
-                    <span className="table-live-refresh">
-                      {catalogStatus === "loading"
-                        ? "Đang đồng bộ danh mục…"
-                        : reservableListings.length > 0
-                          ? `${reservableListings.length} túi đang mở giữ · ${totalOpenPortions} phần còn lại`
-                          : liveCatalog.length > 0
-                            ? "Xem lịch mở nhận của từng quán"
-                            : "Chưa có lịch công bố"}
-                    </span>
-                  </div>
+                  <span className="table-live-refresh">
+                    {catalogStatus === "loading"
+                      ? "Đang đồng bộ danh mục…"
+                      : reservableListings.length > 0
+                        ? `${reservableListings.length} túi đang mở giữ · ${totalOpenPortions} phần còn lại`
+                        : liveCatalog.length > 0
+                          ? "Xem lịch mở nhận của từng quán"
+                          : "Chưa có lịch công bố"}
+                  </span>
 
                   {reservableListings.length > 0 && (
                     <button
@@ -947,77 +956,109 @@ export function Marketplace({
                 </aside>
               )}
 
-              {/* Table Control Horizon (Image Category Chips, Search, Sort & View Mode) */}
-              <div className="table-control-horizon">
-                {/* Category Filter Horizon with 24x24 Circular Food Thumbnails */}
-                <div className="table-category-group" role="group" aria-label="Lọc theo loại món">
+              {/* Premium Editorial Minimalist Filter Area */}
+              <div className="explore-filter-area">
+                {/* 1. Independent Full-Width Search Bar */}
+                <div className="explore-search-bar">
+                  <label htmlFor="marketplace-search" className="sr-only">
+                    Tìm món hoặc tên quán
+                  </label>
+                  <Search size={16} aria-hidden="true" className="explore-search-icon" />
+                  <input
+                    id="marketplace-search"
+                    type="search"
+                    aria-label="Tìm món hoặc tên quán"
+                    value={query}
+                    maxLength={120}
+                    placeholder="Tìm món, quán hoặc khu vực…"
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => setQuery("")}
+                      className="explore-search-clear"
+                      aria-label="Xóa từ khóa tìm kiếm"
+                    >
+                      <X size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+
+                {/* 2. Text-Only Horizontal Category Navigation */}
+                <div className="explore-category-strip" role="group" aria-label="Lọc theo loại món">
                   <button
                     type="button"
-                    className={`table-filter-chip ${category === "all" ? "is-active" : ""}`}
+                    className={`explore-cat-pill ${category === "all" ? "is-active" : ""}`}
                     aria-pressed={category === "all"}
                     onClick={() => handleCategoryChange("all")}
                   >
-                    <img
-                      src={categoryChipImages.all}
-                      width={24}
-                      height={24}
-                      alt=""
-                      aria-hidden="true"
-                      className="table-filter-chip-avatar"
-                    />
-                    <span>Tất cả</span>
+                    Tất cả
                   </button>
                   {categoryOptions.map((option) => (
                     <button
                       key={option}
                       type="button"
-                      className={`table-filter-chip ${category === option ? "is-active" : ""}`}
+                      className={`explore-cat-pill ${category === option ? "is-active" : ""}`}
                       aria-pressed={category === option}
                       onClick={() => handleCategoryChange(option)}
                     >
-                      <img
-                        src={categoryChipImages[option]}
-                        width={24}
-                        height={24}
-                        alt=""
-                        aria-hidden="true"
-                        className="table-filter-chip-avatar"
-                      />
-                      <span>{categoryLabels[option]}</span>
+                      {categoryLabels[option]}
                     </button>
                   ))}
                 </div>
 
-                {/* Utility Tools: Search, Sort, Reset & Dual-View Switch */}
-                <div className="table-utilities-group">
-                  <div className="marketplace-search table-search-box">
-                    <label htmlFor="marketplace-search">Tìm món hoặc tên quán</label>
-                    <Search size={15} aria-hidden="true" className="table-search-icon" />
-                    <input
-                      id="marketplace-search"
-                      type="search"
-                      aria-label="Tìm món hoặc tên quán"
-                      value={query}
-                      maxLength={120}
-                      placeholder="Tìm món, quán hoặc khu vực…"
-                      onChange={(event) => setQuery(event.target.value)}
-                    />
-                    {query && (
-                      <button
-                        type="button"
-                        onClick={() => setQuery("")}
-                        className="table-search-clear"
-                        aria-label="Xóa từ khóa tìm kiếm"
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
+                {/* 3. Compact Filter Toolbar: Mobile Sheet Chips + Desktop Selects + View Switch */}
+                <div className="explore-toolbar">
+                  {/* Mobile Bottom-Sheet Trigger Chips */}
+                  <div className="explore-mobile-chips">
+                    <button
+                      ref={storeChipRef}
+                      type="button"
+                      disabled={!mobileFiltersReady}
+                      onClick={() => setActiveSheet("store")}
+                      aria-haspopup="dialog"
+                      aria-expanded={activeSheet === "store"}
+                      className={`explore-filter-chip ${
+                        matchedActiveStore || activeStoreFilter ? "is-active" : ""
+                      }`}
+                    >
+                      <span className="truncate">
+                        {matchedActiveStore
+                          ? matchedActiveStore.name
+                          : activeStoreFilter
+                            ? "Cửa hàng khác"
+                            : "Cửa hàng"}
+                      </span>
+                      <ChevronDown size={14} className="shrink-0" aria-hidden="true" />
+                    </button>
+
+                    <button
+                      ref={sortChipRef}
+                      type="button"
+                      disabled={!mobileFiltersReady}
+                      onClick={() => setActiveSheet("sort")}
+                      aria-haspopup="dialog"
+                      aria-expanded={activeSheet === "sort"}
+                      className={`explore-filter-chip ${sort !== "featured" ? "is-active" : ""}`}
+                    >
+                      <span className="truncate">
+                        {sort === "price-asc"
+                          ? "Giá thấp trước"
+                          : sort === "price-desc"
+                            ? "Giá cao trước"
+                            : "Sắp xếp"}
+                      </span>
+                      <ChevronDown size={14} className="shrink-0" aria-hidden="true" />
+                    </button>
                   </div>
 
-                  <div className="table-utilities-secondary-row">
-                    {/* Partner Store Filter */}
+                  {/* Desktop Inline Selects (preserved for desktop UX & combobox accessibility) */}
+                  <div className="explore-desktop-selects">
                     <div className="marketplace-sort table-sort-box">
-                      <label htmlFor="marketplace-store-filter">Cửa hàng</label>
+                      <label htmlFor="marketplace-store-filter" className="sr-only">
+                        Cửa hàng
+                      </label>
                       <div className="table-sort-select-wrap">
                         <select
                           id="marketplace-store-filter"
@@ -1030,7 +1071,7 @@ export function Marketplace({
                                 : ""
                           }
                           onChange={(event) => handleStoreChange(event.target.value)}
-                          className="sm:max-w-[210px] truncate"
+                          className="max-w-[200px] truncate"
                         >
                           <option value="">Tất cả cửa hàng</option>
                           {liveStores.map((store) => (
@@ -1048,9 +1089,10 @@ export function Marketplace({
                       </div>
                     </div>
 
-                    {/* Sort Selector with Clean Single Chevron */}
                     <div className="marketplace-sort table-sort-box">
-                      <label htmlFor="marketplace-sort">Sắp xếp</label>
+                      <label htmlFor="marketplace-sort" className="sr-only">
+                        Sắp xếp
+                      </label>
                       <div className="table-sort-select-wrap">
                         <select
                           id="marketplace-sort"
@@ -1065,52 +1107,95 @@ export function Marketplace({
                         <ChevronDown size={14} aria-hidden="true" />
                       </div>
                     </div>
+                  </div>
 
-                    {hasActiveFilters && listings.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={resetFilters}
-                        className="table-toolbar-reset-btn"
-                      >
-                        <RotateCcw size={13} aria-hidden="true" />
-                        <span>Xóa bộ lọc</span>
-                      </button>
-                    )}
-
-                    {/* View Mode Switcher */}
-                    <div
-                      className="table-view-toggle"
-                      role="radiogroup"
-                      aria-label="Chế độ hiển thị bàn ăn"
+                  {/* Compact Two-Icon View Switch (Bàn ăn / Mục lục) */}
+                  <div
+                    className="explore-view-switch"
+                    role="radiogroup"
+                    aria-label="Chế độ hiển thị bàn ăn"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={viewMode === "table"}
+                      className={`explore-view-icon-btn ${viewMode === "table" ? "is-active" : ""}`}
+                      onClick={() => setViewMode("table")}
+                      aria-label="Chế độ Bàn ăn"
+                      title="Bàn ăn"
                     >
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={viewMode === "table"}
-                        className={`table-view-btn ${viewMode === "table" ? "is-active" : ""}`}
-                        onClick={() => setViewMode("table")}
-                        aria-label="Chế độ Bàn ăn"
-                        title="Bàn ăn"
-                      >
-                        <UtensilsCrossed size={15} aria-hidden="true" />
-                        <span>Bàn ăn</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={viewMode === "index"}
-                        className={`table-view-btn ${viewMode === "index" ? "is-active" : ""}`}
-                        onClick={() => setViewMode("index")}
-                        aria-label="Chế độ Mục lục"
-                        title="Mục lục"
-                      >
-                        <List size={15} aria-hidden="true" />
-                        <span>Mục lục</span>
-                      </button>
-                    </div>
+                      <UtensilsCrossed size={16} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={viewMode === "index"}
+                      className={`explore-view-icon-btn ${viewMode === "index" ? "is-active" : ""}`}
+                      onClick={() => setViewMode("index")}
+                      aria-label="Chế độ Mục lục"
+                      title="Mục lục"
+                    >
+                      <List size={16} aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
+
+                {/* 4. Single Result Count + Conditional Clear Action */}
+                <div className="explore-result-bar">
+                  <span className="explore-result-count" role="status">
+                    {listings.length} túi đồ ăn
+                  </span>
+                  {hasActiveFilters && listings.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="explore-result-clear"
+                    >
+                      <RotateCcw size={13} aria-hidden="true" />
+                      <span>Xóa bộ lọc</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* Mobile Filter Bottom Sheets */}
+              <ExploreFilterSheet
+                open={activeSheet === "store"}
+                title="Cửa hàng"
+                triggerRef={storeChipRef}
+                selectedValue={
+                  matchedActiveStore
+                    ? matchedActiveStore.id
+                    : activeStoreFilter
+                      ? "__unavailable__"
+                      : ""
+                }
+                options={
+                  [
+                    { value: "", label: "Tất cả cửa hàng" },
+                    ...liveStores.map((s) => ({ value: s.id, label: s.name })),
+                    ...(activeStoreFilter && !matchedActiveStore
+                      ? [{ value: "__unavailable__", label: "Cửa hàng không khả dụng", disabled: true }]
+                      : []),
+                  ] satisfies FilterSheetOption[]
+                }
+                onSelect={(value) => handleStoreChange(value)}
+                onClose={() => setActiveSheet(null)}
+              />
+
+              <ExploreFilterSheet
+                open={activeSheet === "sort"}
+                title="Sắp xếp"
+                triggerRef={sortChipRef}
+                selectedValue={sort}
+                options={[
+                  { value: "featured", label: "Nổi bật" },
+                  { value: "price-asc", label: "Giá thấp trước" },
+                  { value: "price-desc", label: "Giá cao trước" },
+                ]}
+                onSelect={(value) => handleSortChange(value as CatalogSort)}
+                onClose={() => setActiveSheet(null)}
+              />
 
               {/* THE DINNER TABLE CANVAS SURFACE */}
               {catalogStatus === "loading" ? (

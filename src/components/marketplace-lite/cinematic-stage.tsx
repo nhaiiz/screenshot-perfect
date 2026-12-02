@@ -123,18 +123,27 @@ export function CinematicStage() {
                 </Link>
               </div>
 
-              <div className="cinematic-proof-strip">
+              <div className="cinematic-proof-strip" aria-label="Quy trình 3 bước giữ túi">
                 <div className="cinematic-proof-item">
-                  <strong>01 · Chọn bếp gần</strong>
-                  <span>Ảnh món & số túi còn thật theo từng tối.</span>
+                  <span className="cinematic-proof-num">01</span>
+                  <div className="cinematic-proof-text">
+                    <strong>Chọn bếp gần</strong>
+                    <span>Ảnh món &amp; số túi còn thật theo từng tối.</span>
+                  </div>
                 </div>
                 <div className="cinematic-proof-item">
-                  <strong>02 · Giữ túi 1 chạm</strong>
-                  <span>Nhận vé CBT & mã QR, không cần trả trước.</span>
+                  <span className="cinematic-proof-num">02</span>
+                  <div className="cinematic-proof-text">
+                    <strong>Giữ túi 1 chạm</strong>
+                    <span>Nhận vé CBT &amp; mã QR, không cần trả trước.</span>
+                  </div>
                 </div>
                 <div className="cinematic-proof-item">
-                  <strong>03 · Ghé quầy đúng giờ</strong>
-                  <span>Thanh toán trực tiếp tại quán khi nhận túi.</span>
+                  <span className="cinematic-proof-num">03</span>
+                  <div className="cinematic-proof-text">
+                    <strong>Ghé quầy đúng giờ</strong>
+                    <span>Thanh toán trực tiếp tại quán khi nhận túi.</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -146,6 +155,8 @@ export function CinematicStage() {
                   alt="Túi phần ăn cuối ngày tươi ngon tại Sài Gòn"
                   className="cinematic-photo-img"
                   loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
                 />
                 <div className="cinematic-photo-badge-top">
                   <span className="cinematic-discount-tag">-50% cuối ngày</span>

@@ -38,6 +38,7 @@ import {
   getAdminReservationDetail,
   reconcileAdminPickup,
   reconcileAdminPayment,
+  confirmAdminRewardNoShow,
   createAdminStore,
   editAdminStore,
   type AdminReservationItem,
@@ -56,7 +57,7 @@ interface ReservationDetailModalProps {
   reservationId: string | null;
   isOpen: boolean;
   onClose: () => void;
-  onTriggerReconcile: (kind: "pickup" | "payment", res: AdminReservationItem) => void;
+  onTriggerReconcile: (kind: "pickup" | "payment", res: AdminReservationItem, customerPayableVnd?: number) => void;
 }
 
 export function AdminReservationDetailModal({
@@ -68,6 +69,10 @@ export function AdminReservationDetailModal({
   const [detailData, setDetailData] = useState<AdminReservationDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [noShowReason, setNoShowReason] = useState("");
+  const [noShowOpen, setNoShowOpen] = useState(false);
+  const [noShowSubmitting, setNoShowSubmitting] = useState(false);
+  const [noShowMessage, setNoShowMessage] = useState<string | null>(null);
 
   const fetchDetail = async (id: string) => {
     setIsLoading(true);
@@ -98,7 +103,35 @@ export function AdminReservationDetailModal({
   if (!isOpen || !reservationId) return null;
 
   const res = detailData?.reservation;
+  const rewardPricing = detailData?.rewardPricing ?? null;
   const history = detailData?.history ?? [];
+
+  const handleRewardNoShow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!res || noShowSubmitting || !noShowReason.trim()) return;
+    setNoShowSubmitting(true);
+    setNoShowMessage(null);
+    try {
+      const outcome = await confirmAdminRewardNoShow(res.id, {
+        expectedRevision: res.pickup.revision,
+        reason: noShowReason.trim(),
+      });
+      if (outcome.ok) {
+        toast.success(
+          outcome.data.replayed
+            ? "No-show bữa tặng đã được ghi nhận trước đó."
+            : "Đã xác nhận No-show và giải phóng quyền bữa tặng."
+        );
+        setNoShowOpen(false);
+        setNoShowReason("");
+        void fetchDetail(res.id);
+      } else {
+        setNoShowMessage(outcome.message);
+      }
+    } finally {
+      setNoShowSubmitting(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -209,6 +242,96 @@ export function AdminReservationDetailModal({
                   </div>
                 </div>
 
+                {/* Reward Pricing & Funding Compatibility (L01.3 / L01.4) */}
+                {rewardPricing && (
+                  <div
+                    data-testid="admin-reward-pricing-card"
+                    className="sm:col-span-2 p-3.5 bg-[#FFF6E3] rounded-2xl border border-[#F2A93B] space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#9A5B00]">
+                        Bữa tặng Golden Ticket · Nguồn tài trợ: {rewardPricing.fundingSource}
+                      </span>
+                      {res.status === "confirmed" && res.pickup.state === "pending" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNoShowOpen((prev) => !prev);
+                            setNoShowMessage(null);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-white border border-[#F2A93B] text-[11px] font-bold text-[#9A5B00] hover:bg-[#FFF0E6] cursor-pointer"
+                        >
+                          Xác nhận No-show Bữa tặng
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11.5px] text-[#182420] tabular-nums">
+                      <div>
+                        <span className="text-[#54625E] block">Giá gốc (Gross)</span>
+                        <strong>{formatPrice(rewardPricing.grossVnd)}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[#54625E] block">Ưu đãi (Discount)</span>
+                        <strong className="text-[#C3441B]">−{formatPrice(rewardPricing.discountVnd)}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[#54625E] block">Khách cần trả</span>
+                        <strong className="text-[#287A4D]">{formatPrice(rewardPricing.customerPayableVnd)}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[#54625E] block">Mức đối tác theo thỏa thuận</span>
+                        <strong>
+                          {rewardPricing.partnerSettlementVnd !== null
+                            ? formatPrice(rewardPricing.partnerSettlementVnd)
+                            : "Chưa xác minh"}
+                        </strong>
+                        <span className="text-[#54625E] block">
+                          {rewardPricing.settlementState === "recognized"
+                            ? "Đã ghi nhận nghĩa vụ của VNVH"
+                            : rewardPricing.settlementState === "released"
+                              ? "Không phát sinh nghĩa vụ"
+                              : "Chờ xác nhận bàn giao"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {noShowOpen && (
+                      <form onSubmit={(e) => void handleRewardNoShow(e)} className="pt-2 border-t border-[#F3D8A0] space-y-2">
+                        {noShowMessage && (
+                          <div role="alert" className="p-2 rounded-lg bg-red-50 border border-red-200 text-red-800 text-[11px]">
+                            {noShowMessage}
+                          </div>
+                        )}
+                        <input
+                          type="text"
+                          required
+                          maxLength={240}
+                          value={noShowReason}
+                          onChange={(e) => setNoShowReason(e.target.value)}
+                          placeholder="Lý do xác nhận No-show sau giờ nhận..."
+                          className="w-full p-2 rounded-lg border border-[#D4D8D6] bg-white text-[11.5px]"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setNoShowOpen(false)}
+                            className="px-3 py-1 rounded-lg border border-[#D4D8D6] bg-white text-[11px] font-semibold"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={noShowSubmitting || !noShowReason.trim()}
+                            className="px-3 py-1 rounded-lg bg-[#C3441B] text-white text-[11px] font-bold disabled:opacity-50"
+                          >
+                            {noShowSubmitting ? "Đang xử lý..." : "Ghi nhận No-show"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
+
                 {/* 2. Store Pickup Report Proof */}
                 <div className="p-3.5 bg-[#F7F8F7] rounded-2xl border border-[#E8E8E8] space-y-1.5">
                   <div className="flex items-center gap-1.5 font-bold text-[#182420]">
@@ -300,7 +423,7 @@ export function AdminReservationDetailModal({
                     type="button"
                     onClick={() => {
                       onClose();
-                      onTriggerReconcile("payment", res);
+                      onTriggerReconcile("payment", res, rewardPricing?.customerPayableVnd);
                     }}
                     className="w-full py-1.5 px-2.5 rounded-xl bg-white border border-[#D4D8D6] hover:border-[#FF884D] hover:bg-[#FFF0E6] hover:text-[#C3441B] font-semibold text-[#182420] text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
                   >
@@ -398,6 +521,7 @@ export function AdminReservationDetailModal({
 
 interface ReconciliationActionModalProps {
   kind: "pickup" | "payment" | null;
+  customerPayableVnd?: number | undefined;
   reservation: AdminReservationItem | null;
   isOpen: boolean;
   onClose: () => void;
@@ -406,6 +530,7 @@ interface ReconciliationActionModalProps {
 
 export function AdminReconciliationActionModal({
   kind,
+  customerPayableVnd,
   reservation,
   isOpen,
   onClose,
@@ -415,6 +540,7 @@ export function AdminReconciliationActionModal({
   const [evidence, setEvidence] = useState<"report" | "manual">("report");
   const [reason, setReason] = useState<string>("");
   const [amountInput, setAmountInput] = useState<string>("");
+  const [fulfilledQtyInput, setFulfilledQtyInput] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -424,6 +550,7 @@ export function AdminReconciliationActionModal({
       if (kind === "pickup") {
         setStateInput(reservation.pickup.state === "confirmed" ? "confirmed" : "confirmed");
         setEvidence(reservation.reportedAt ? "report" : "manual");
+        setFulfilledQtyInput(reservation.quantity);
         setReason(
           reservation.reportedAt
             ? "Đối chiếu khớp với báo cáo quầy"
@@ -432,12 +559,12 @@ export function AdminReconciliationActionModal({
       } else {
         setStateInput("reconciled");
         setEvidence(reservation.reportedAt ? "report" : "manual");
-        setAmountInput(String(reservation.payment.collectedAmountVnd ?? reservation.committedAmountVnd));
+        setAmountInput(String(reservation.payment.collectedAmountVnd ?? customerPayableVnd ?? reservation.committedAmountVnd));
         setReason("Xác nhận đối soát tiền mặt tại quầy");
       }
       setErrorBanner(null);
     }
-  }, [reservation, kind]);
+  }, [reservation, kind, customerPayableVnd]);
 
   if (!isOpen || !reservation || !kind) return null;
 
@@ -461,6 +588,7 @@ export function AdminReconciliationActionModal({
           expectedRevision: currentRevision,
           evidence,
           reason: reason.trim(),
+          ...(stateInput === "confirmed" ? { fulfilledQuantity: fulfilledQtyInput } : {}),
         });
 
         if (res.ok) {
@@ -587,6 +715,32 @@ export function AdminReconciliationActionModal({
             </select>
           </div>
 
+          {/* Fulfilled Quantity if pickup confirmed */}
+          {kind === "pickup" && stateInput === "confirmed" && (
+            <div>
+              <label className="block font-semibold text-stone-700 mb-1">
+                Số lượng giao chính thức (0–{reservation.quantity} túi) *
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={reservation.quantity}
+                step={1}
+                required
+                value={fulfilledQtyInput}
+                onChange={(e) =>
+                  setFulfilledQtyInput(
+                    Math.max(0, Math.min(reservation.quantity, Math.floor(Number(e.target.value) || 0)))
+                  )
+                }
+                className="w-full p-2.5 rounded-xl border border-stone-300 font-mono font-bold text-sm"
+              />
+              <span className="text-[10px] text-stone-400 block mt-0.5">
+                Đơn đặt {reservation.quantity} túi. Giao đủ mới xác nhận nguồn tích tem Rescue Club.
+              </span>
+            </div>
+          )}
+
           {/* Amount if payment */}
           {kind === "payment" && stateInput === "reconciled" && (
             <div>
@@ -600,6 +754,7 @@ export function AdminReconciliationActionModal({
                 step={1000}
                 required
                 value={amountInput}
+                readOnly={customerPayableVnd === 0}
                 onChange={(e) => setAmountInput(e.target.value)}
                 placeholder="Ví dụ: 60000"
                 className="w-full p-2.5 rounded-xl border border-stone-300 font-mono font-bold text-sm"

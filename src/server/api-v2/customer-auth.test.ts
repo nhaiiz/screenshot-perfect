@@ -62,6 +62,7 @@ function runtime(
     wrongRefreshSubject?: boolean;
     rejectRefresh?: boolean;
     profileMissing?: boolean;
+    loyalty?: (init: RequestInit) => Response;
     appEnvironment?: string;
     flag?: unknown;
     missingHook?: boolean;
@@ -128,6 +129,9 @@ function runtime(
         { status: options.authzFailure ? 503 : 200 },
       );
     }
+    if (path === "/rest/v1/rpc/get_my_loyalty_v1" && options.loyalty) {
+      return options.loyalty(init);
+    }
     if (path === "/rest/v1/rpc/get_my_customer_profile_v1") {
       expect(JSON.parse(String(init.body))).toEqual({});
       return Response.json(
@@ -177,6 +181,7 @@ function runtime(
           ...env,
           BFF_CUSTOMER_AUTH_ENABLED: enabled ? (options.flag ?? "true") : undefined,
           BFF_RESERVATIONS_ENABLED: options.reservations ? "true" : undefined,
+          BFF_LOYALTY_ENABLED: options.loyalty ? "true" : undefined,
           ...(options.appEnvironment !== undefined
             ? {
                 BFF_APP_ENV: options.appEnvironment,
@@ -565,5 +570,67 @@ describe("customer authentication and profile", () => {
     expect(await (await missing(profilePath, "GET", undefined, jar)).json()).toEqual({
       profile: null,
     });
+  });
+});
+
+describe("customer loyalty BFF", () => {
+  const path = "/api/v2/me/loyalty";
+  const card = {
+    campaignId: other, cardId: null, cycle: 1, stamps: 0,
+    stampsRequired: 3, state: "earning", reward: null, updatedAt: null,
+  };
+
+  it("defaults to disabled and requires a verified session when enabled", async () => {
+    expect((await runtime().run(path, "GET")).status).toBe(404);
+    const loyalty = vi.fn(() => Response.json({ customerId: id, ...card }));
+    const { run } = runtime({ loyalty });
+    expect((await run(path, "GET")).status).toBe(401);
+    expect(loyalty).not.toHaveBeenCalled();
+  });
+
+  it("uses only the verified session on a non-cacheable read, with Reservations off", async () => {
+    const loyalty = vi.fn((init: RequestInit) => {
+      expect(init.body).toBe("{}");
+      expect(new Headers(init.headers).get("Authorization")).toMatch(/^Bearer /);
+      return Response.json({ customerId: id, ...card });
+    });
+    const { run } = runtime({ loyalty });
+    const jar = await login(run);
+    const response = await run(path, "GET", undefined, jar);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual(card);
+    expect((await run(path + "?customerId=" + other, "GET", undefined, jar)).status).toBe(400);
+    expect((await run(path, "POST", {}, jar)).status).toBe(405);
+    expect(loyalty).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns provisional 3/3 separately without an entitlement", async () => {
+    const provisional = {
+      ...card, cardId: other, confirmedStamps: 0, pendingStamps: 3, displayedStamps: 3,
+      cardRevision: 3, pendingSources: [{ sourceId: other, slots: 3 }],
+      lastProvisionalRevocationAt: null, earningOpen: true, confirmationPending: true,
+      updatedAt: "2026-11-30T08:00:00Z",
+    };
+    const { run } = runtime({ loyalty: () => Response.json({ customerId: id, ...provisional }) });
+    const jar = await login(run);
+    const response = await run(path, "GET", undefined, jar);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(provisional);
+    expect((await run(path + "/redeem", "POST", { rewardId: other, bagId: other }, jar)).status).toBe(404);
+  });
+
+  it("rejects an inconsistent provisional projection from the RPC", async () => {
+    const { run } = runtime({
+      loyalty: () => Response.json({ customerId: id, ...card, pendingStamps: 3, displayedStamps: 4 }),
+    });
+    expect((await run(path, "GET", undefined, await login(run))).status).toBe(502);
+  });
+
+  it("rejects an RPC response for a different customer", async () => {
+    const { run } = runtime({ loyalty: () => Response.json({ customerId: other, ...card }) });
+    const response = await run(path, "GET", undefined, await login(run));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: { code: "LOYALTY_UNAVAILABLE" } });
   });
 });
