@@ -65,10 +65,10 @@ describe("M03 — Minimal Editorial Product Detail & 4-Milestone Timeline", () =
     mockSearch = {};
   });
 
-  it("renders all 4 schedule milestones in Vietnam timezone and advances progress strictly by time and state", () => {
+  it("renders all 4 schedule milestones in Vietnam timezone, validates chronology, and advances continuous progress", () => {
     const props = {
       reservationOpensAt: "2026-12-02T09:00:00+07:00",
-      reservationClosesAt: "2026-12-02T17:45:00+07:00",
+      reservationClosesAt: "2026-12-02T17:00:00+07:00",
       pickupStartsAt: "2026-12-02T18:00:00+07:00",
       pickupEndsAt: "2026-12-02T20:00:00+07:00",
     };
@@ -81,38 +81,60 @@ describe("M03 — Minimal Editorial Product Detail & 4-Milestone Timeline", () =
       }),
     ).toMatchObject({ completedCount: 0, currentIndex: 0, fillPercent: 0 });
 
+    // Midpoint of reservation window (13:00 is halfway between 09:00 and 17:00 -> 16.67%)
     expect(
       resolveTimelineStage({
         ...props,
         effectiveAvailability: "open",
-        nowMs: Date.parse("2026-12-02T12:00:00+07:00"),
+        nowMs: Date.parse("2026-12-02T13:00:00+07:00"),
       }),
-    ).toMatchObject({ completedCount: 1, currentIndex: 1, fillPercent: 33.33, isOperationalHold: false });
+    ).toMatchObject({ completedCount: 1, currentIndex: 1, fillPercent: 16.67, isOperationalHold: false });
 
+    // Early closure or paused sets operational hold without misleading active pulse
     expect(
       resolveTimelineStage({
         ...props,
         effectiveAvailability: "closed",
-        nowMs: Date.parse("2026-12-02T18:30:00+07:00"),
+        nowMs: Date.parse("2026-12-02T13:00:00+07:00"),
       }),
-    ).toMatchObject({ completedCount: 3, currentIndex: 3, fillPercent: 85 });
+    ).toMatchObject({ isOperationalHold: true });
 
-    render(
+    // Midpoint of pickup window (19:00 is halfway between 18:00 and 20:00 -> 83.33%)
+    expect(
+      resolveTimelineStage({
+        ...props,
+        effectiveAvailability: "closed",
+        nowMs: Date.parse("2026-12-02T19:00:00+07:00"),
+      }),
+    ).toMatchObject({ completedCount: 3, currentIndex: 3, fillPercent: 83.33, isOperationalHold: false });
+
+    // Non-chronological timestamps fail gracefully
+    expect(
+      resolveTimelineStage({
+        ...props,
+        reservationClosesAt: "2026-12-02T08:00:00+07:00",
+        effectiveAvailability: "open",
+        nowMs: Date.parse("2026-12-02T13:00:00+07:00"),
+      }),
+    ).toMatchObject({ completedCount: 0, currentIndex: null, fillPercent: 0, isOperationalHold: true });
+
+    const { container } = render(
       <BagScheduleTimeline
         {...props}
         effectiveAvailability="open"
-        nowMs={Date.parse("2026-12-02T12:00:00+07:00")}
+        nowMs={Date.parse("2026-12-02T13:00:00+07:00")}
       />,
     );
 
     expect(screen.getByText("Mở giữ")).toBeInTheDocument();
     expect(screen.getByText("09:00")).toBeInTheDocument();
     expect(screen.getByText("Đóng giữ")).toBeInTheDocument();
-    expect(screen.getByText("17:45")).toBeInTheDocument();
+    expect(screen.getByText("17:00")).toBeInTheDocument();
     expect(screen.getByText("Nhận từ")).toBeInTheDocument();
     expect(screen.getByText("18:00")).toBeInTheDocument();
     expect(screen.getByText("Kết thúc")).toBeInTheDocument();
     expect(screen.getByText("20:00")).toBeInTheDocument();
+    expect(container.querySelector(".motion-reduce\\:transition-none")).not.toBeNull();
   });
 
   it("renders minimal editorial price, plain orange savings text, and sticky bar without duplicated original price", async () => {
@@ -132,8 +154,12 @@ describe("M03 — Minimal Editorial Product Detail & 4-Milestone Timeline", () =
     const stickyBar = container.querySelector('[data-sticky-cta-bar="true"]');
     expect(stickyBar).not.toBeNull();
     expect(stickyBar?.querySelector("del")).toBeNull();
+    expect(stickyBar?.textContent).toContain("Trả tại quán");
     expect(stickyBar?.textContent).toMatch(/45\.000\s*₫/);
     expect(stickyBar?.textContent).toContain("Giữ túi ngay");
+    const main = container.querySelector("main");
+    expect(main?.className).toContain("lg:pb-24");
+    expect(main?.getAttribute("style")).toContain("--m03-sticky-clearance");
   });
 
   it.each([

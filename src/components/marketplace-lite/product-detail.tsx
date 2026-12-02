@@ -594,10 +594,10 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
           ? `Còn ${bag.stock} phần`
           : availabilityMessage(displayDetails, nowMs);
 
-  const mobileMainBottomPadding =
+  const mobileStickyClearance =
     stickyBarHeight > 0
-      ? `calc(${stickyBarHeight + 28}px + env(safe-area-inset-bottom, 0px))`
-      : "calc(132px + env(safe-area-inset-bottom, 0px))";
+      ? `${stickyBarHeight + 20}px`
+      : "calc(112px + env(safe-area-inset-bottom, 0px))";
 
   return (
     <div
@@ -676,8 +676,8 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
 
       {/* 2. THREE-ZONE DESKTOP COMPOSITION / MINIMAL EDITORIAL STAGE */}
       <main
-        className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-12 lg:pt-12 lg:pb-24"
-        style={{ paddingBottom: mobileMainBottomPadding }}
+        className="mx-auto max-w-7xl px-4 pt-6 pb-[var(--m03-sticky-clearance)] sm:px-6 lg:px-12 lg:pt-12 lg:pb-24"
+        style={{ "--m03-sticky-clearance": mobileStickyClearance } as React.CSSProperties}
       >
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
           {/* ZONE 1 (LEFT ~25%): PRODUCT NARRATIVE & CONTEXT */}
@@ -795,11 +795,9 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                     className={`min-w-0 text-right font-semibold ${
                       isAuthoritativeError
                         ? "text-[#7C4A05]"
-                        : isSoldOut || effectiveAvailability === "closed"
-                          ? "text-[#54625E]"
-                          : canReserve
-                            ? "text-[#287A4D]"
-                            : "text-[#C3441B]"
+                        : canReserve
+                          ? "text-[#182420]"
+                          : "text-[#54625E]"
                     }`}
                   >
                     {statusText}
@@ -1017,7 +1015,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
       >
         <div className="mx-auto flex max-w-[440px] items-center gap-3 px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom,0px))]">
           <div className="shrink-0 leading-tight">
-            <div className="text-[11.5px] font-medium text-[#54625E]">Thanh toán tại quán</div>
+            <div className="text-[11.5px] font-medium text-[#54625E]">Trả tại quán</div>
             <div className="font-display text-[22px] font-extrabold tracking-[-0.02em] text-[#182420] tabular-nums">
               {formatPrice(bag.rescuePrice)}
             </div>

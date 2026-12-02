@@ -16,6 +16,14 @@ function parseMs(iso: string | null | undefined): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
+function segmentProgress(nowMs: number, startMs: number, endMs: number, segIndex: number): number {
+  const segWidth = 100 / 3;
+  const base = segIndex * segWidth;
+  if (endMs <= startMs) return base + segWidth;
+  const ratio = Math.min(1, Math.max(0, (nowMs - startMs) / (endMs - startMs)));
+  return Math.round((base + ratio * segWidth) * 100) / 100;
+}
+
 export function resolveTimelineStage(
   input: Omit<BagScheduleTimelineProps, "nowMs"> & { nowMs: number },
 ): {
@@ -29,7 +37,15 @@ export function resolveTimelineStage(
   const pickupStartMs = parseMs(input.pickupStartsAt);
   const pickupEndMs = parseMs(input.pickupEndsAt);
 
-  if (opensMs === null || closesMs === null || pickupStartMs === null || pickupEndMs === null) {
+  if (
+    opensMs === null ||
+    closesMs === null ||
+    pickupStartMs === null ||
+    pickupEndMs === null ||
+    opensMs > closesMs ||
+    closesMs > pickupStartMs ||
+    pickupStartMs > pickupEndMs
+  ) {
     return {
       completedCount: 0,
       currentIndex: null,
@@ -38,23 +54,48 @@ export function resolveTimelineStage(
     };
   }
 
-  const isOperationalHold =
+  const isPausedOrSoldOut =
     input.effectiveAvailability === "paused" ||
     input.effectiveAvailability === "sold_out" ||
     input.effectiveAvailability === "not_scheduled";
+  const isEarlyClosed = input.effectiveAvailability === "closed" && input.nowMs < closesMs;
 
   if (input.nowMs < opensMs || input.effectiveAvailability === "opens_later") {
-    return { completedCount: 0, currentIndex: 0, fillPercent: 0, isOperationalHold };
+    return {
+      completedCount: 0,
+      currentIndex: 0,
+      fillPercent: 0,
+      isOperationalHold: isPausedOrSoldOut || isEarlyClosed,
+    };
   }
-  if (input.nowMs < closesMs && input.effectiveAvailability !== "closed") {
-    return { completedCount: 1, currentIndex: 1, fillPercent: 33.33, isOperationalHold };
+
+  if (input.nowMs < closesMs) {
+    return {
+      completedCount: 1,
+      currentIndex: 1,
+      fillPercent: segmentProgress(input.nowMs, opensMs, closesMs, 0),
+      isOperationalHold: isPausedOrSoldOut || isEarlyClosed,
+    };
   }
+
   if (input.nowMs < pickupStartMs) {
-    return { completedCount: 2, currentIndex: 2, fillPercent: 66.67, isOperationalHold: false };
+    return {
+      completedCount: 2,
+      currentIndex: 2,
+      fillPercent: segmentProgress(input.nowMs, closesMs, pickupStartMs, 1),
+      isOperationalHold: false,
+    };
   }
+
   if (input.nowMs < pickupEndMs) {
-    return { completedCount: 3, currentIndex: 3, fillPercent: 85, isOperationalHold: false };
+    return {
+      completedCount: 3,
+      currentIndex: 3,
+      fillPercent: segmentProgress(input.nowMs, pickupStartMs, pickupEndMs, 2),
+      isOperationalHold: false,
+    };
   }
+
   return { completedCount: 4, currentIndex: null, fillPercent: 100, isOperationalHold: false };
 }
 
@@ -89,18 +130,16 @@ export function BagScheduleTimeline({
       aria-label="Tiến độ khung giờ giữ và nhận túi"
       data-testid="bag-schedule-timeline"
     >
-      {/* Background rail */}
       <div
         className="pointer-events-none absolute right-[12.5%] left-[12.5%] top-[10px] h-[2px] bg-[#E8E8E8]"
         aria-hidden="true"
       />
-      {/* Active progress rail */}
       <div
         className="pointer-events-none absolute right-[12.5%] left-[12.5%] top-[10px] h-[2px]"
         aria-hidden="true"
       >
         <div
-          className={`h-full transition-[width] duration-500 ease-out ${
+          className={`h-full transition-[width] duration-500 ease-out motion-reduce:transition-none ${
             stage.isOperationalHold ? "bg-[#54625E]" : "bg-[#E55A2B]"
           }`}
           style={{ width: `${stage.fillPercent}%` }}
@@ -120,7 +159,7 @@ export function BagScheduleTimeline({
               data-timeline-state={isCompleted ? "completed" : isCurrent ? "current" : "upcoming"}
             >
               <span
-                className={`mb-2 inline-block h-3.5 w-3.5 rounded-full border-2 transition-colors ${
+                className={`mb-2 inline-block h-3.5 w-3.5 rounded-full border-2 transition-colors motion-reduce:transition-none ${
                   isCompleted
                     ? stage.isOperationalHold
                       ? "border-[#54625E] bg-[#54625E]"
