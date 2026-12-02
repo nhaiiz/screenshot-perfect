@@ -417,31 +417,15 @@ jobs:
           BASELINE_SHA: ${{ needs.validate-and-build.outputs.baseline_sha }}
           EXPECTED_BAG_IMAGES_ENABLED: ${{ needs.validate-and-build.outputs.bag_images_enabled }}
         run: |
-          ACTIVE_VERSION=$(npx --yes wrangler@4.168.0 deployments list --name vnvh-staging --json | node -e '
-            const deployments = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            const active = deployments[0]?.versions;
-            if (!Array.isArray(active) || active.length !== 1 || active[0].percentage !== 100 ||
-                !/^[0-9a-f-]{36}$/.test(active[0].version_id)) throw new Error("Expected one active Worker version");
-            process.stdout.write(active[0].version_id);
-          ')
-          npx --yes wrangler@4.168.0 versions view "$ACTIVE_VERSION" --name vnvh-staging --json | node -e '
-            const version = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            const bindings = version.resources.bindings;
-            const vars = Object.fromEntries(bindings.filter((binding) => binding.type === "plain_text")
-              .map((binding) => [binding.name, binding.text]));
-            if (version.annotations?.["workers/tag"] !== process.env.BASELINE_SHA ||
-                vars.BFF_APP_ENV !== "staging" ||
-                vars.BFF_APP_ORIGIN !== "https://staging.vuangonvuahoi.id.vn" ||
-                vars.BFF_SUPABASE_PROJECT_REF !== "hcwojuuunylyevedibsw" ||
-                vars.BFF_SUPABASE_URL !== "https://hcwojuuunylyevedibsw.supabase.co" ||
-                !["false", "true"].includes(vars.BFF_RESERVATIONS_ENABLED) || !["false", "true"].includes(vars.BFF_RESERVATION_EMAIL_ENABLED) ||
-                ![undefined, "false"].includes(vars.BFF_LOYALTY_ENABLED) ||
-                (vars.BFF_BAG_IMAGES_ENABLED ?? "false") !== process.env.EXPECTED_BAG_IMAGES_ENABLED ||
-                (vars.BFF_BAG_IMAGES_ENABLED === "true" && !bindings.some(
-                  (binding) => binding.type === "secret_text" && binding.name === "BFF_BAG_IMAGE_SUPABASE_SECRET_KEY"))) {
-              throw new Error("Live Staging baseline, safety flags or B01 configuration do not match");
-            }
-          '
+          if STATUS_JSON=$(npx --yes wrangler@4.168.0 deployments status --name vnvh-staging --json 2>/dev/null); then
+            SELECTION=$(printf '%s' "$STATUS_JSON" | node scripts/ci/verify-public-beta-baseline.mjs select)
+          else
+            LIST_JSON=$(npx --yes wrangler@4.168.0 deployments list --name vnvh-staging --json)
+            SELECTION=$(printf '%s' "$LIST_JSON" | node scripts/ci/verify-public-beta-baseline.mjs select)
+          fi
+          read -r SELECTED_DEPLOYMENT ACTIVE_VERSION <<< "$SELECTION"
+          npx --yes wrangler@4.168.0 versions view "$ACTIVE_VERSION" --name vnvh-staging --json | \
+            node scripts/ci/verify-public-beta-baseline.mjs verify "$SELECTED_DEPLOYMENT" "$ACTIVE_VERSION"
 
       - name: Validate and execute non-interactive rollback
         if: ${{ needs.validate-and-build.outputs.rollback_version_id != '' }}
