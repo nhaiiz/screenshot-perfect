@@ -251,7 +251,7 @@ export function mapReservationErrorMessage(code: string, fallback = "Đặt gi�
       return "Hệ thống máy chủ tạm thời gián đoạn. Bạn có thể bấm Thử lại an toàn với cùng yêu cầu này.";
     case "PR05_2_BACKEND_PENDING":
     case "NOT_FOUND":
-      return "Hệ thống giữ túi đang kết nối máy chủ (PR05.2 Backend pending). Vui lòng thử lại sau ít phút.";
+      return "Tính năng đặt giữ túi hiện chưa mở trên hệ thống. Vui lòng quay lại sau.";
     case "BAD_REQUEST":
       return "Thông tin gửi lên không đúng định dạng quy định.";
     case "RATE_LIMITED":
@@ -806,7 +806,7 @@ export async function submitReservation(
           status: 404,
           code: "PR05_2_BACKEND_PENDING",
           message:
-            "Hệ thống giữ túi đang kết nối máy chủ (PR05.2 Backend pending). Phiên đăng nhập và thông tin của bạn đã được ghi nhận an toàn. Chúng tôi không thu tiền trước và không tạo mã giả khi chưa có xác nhận từ máy chủ.",
+            "Tính năng đặt giữ túi hiện chưa mở trên hệ thống. Phiên đăng nhập và thông tin của bạn đã được ghi nhận an toàn; chúng tôi không thu tiền trước và không tạo mã giả.",
           isBackendPending: true,
         };
       }
@@ -818,7 +818,7 @@ export async function submitReservation(
         status: response.status,
         code: "PR05_2_BACKEND_PENDING",
         message:
-          "Hệ thống giữ túi đang kết nối máy chủ (PR05.2 Backend pending). Vui lòng thử lại sau.",
+          "Hệ thống giữ túi đang tạm thời gián đoạn. Vui lòng thử lại sau ít phút.",
         isBackendPending: true,
       };
     }

@@ -383,4 +383,30 @@ describe("Track L01.1 — StampCard & My Reservations Integration", () => {
     );
     expect(timelineSpy).not.toHaveBeenCalled();
   });
+
+  it("hides StampCard and Rescue Club promotion completely when Loyalty is disabled (404)", async () => {
+    vi.spyOn(api, "getCustomerSession").mockResolvedValue({
+      ok: true,
+      status: 200,
+      session: authenticatedSession,
+    });
+    vi.spyOn(api, "getMyReservations").mockResolvedValue({
+      ok: true,
+      status: 200,
+      reservations: [sampleReservation],
+    });
+    vi.spyOn(loyaltyApi, "getMyLoyalty").mockResolvedValue({
+      ok: false,
+      status: 404,
+      code: "UNAVAILABLE",
+      message: "Chương trình tích tem hiện chưa mở.",
+    });
+
+    render(<MyReservations />);
+
+    expect(await screen.findByText("Túi cơm tối ấm bụng")).toBeInTheDocument();
+    expect(screen.queryByTestId("vnvh-stamp-card")).not.toBeInTheDocument();
+    expect(screen.queryByText(/CỨU 3 TÚI/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Golden Ticket/i)).not.toBeInTheDocument();
+  });
 });

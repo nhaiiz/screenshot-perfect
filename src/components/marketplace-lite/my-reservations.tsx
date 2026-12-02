@@ -836,19 +836,11 @@ export function MyReservations() {
               </div>
             </div>
 
-            {loyaltyStatus !== "idle" && (
+            {loyaltyStatus === "ready" && (
               <div className="mt-6">
                 <StampCard
                   loyalty={loyalty}
-                  mode={
-                    loyaltyStatus === "loading"
-                      ? "loading"
-                      : loyaltyStatus === "error"
-                        ? "error"
-                        : loyaltyStatus === "unavailable"
-                          ? "unavailable"
-                          : "active"
-                  }
+                  mode="active"
                   errorMessage={loyaltyError}
                   revocationNotice={revocationNotice}
                   onRedeemClick={handleOpenRedeemSheet}
@@ -910,61 +902,70 @@ export function MyReservations() {
               </div>
             </header>
 
-            <div className="space-y-3 print:hidden">
-              {stampPreviewOverride ? (
-                <StampCard
-                  count={
-                    stampPreviewOverride === "guest" || stampPreviewOverride === "unavailable"
-                      ? 0
-                      : (Number(stampPreviewOverride) as StampCount)
-                  }
-                  mode={
-                    stampPreviewOverride === "guest"
-                      ? "guest"
-                      : stampPreviewOverride === "unavailable"
-                        ? "unavailable"
-                        : "active"
-                  }
-                  onPreviewIncrement={(nextCount) =>
-                    setStampPreviewOverride(String(nextCount) as StampPreviewState)
-                  }
-                />
-              ) : (
-                <StampCard
-                  loyalty={loyalty}
-                  mode={
-                    loyaltyStatus === "loading" || loyaltyStatus === "idle"
-                      ? "loading"
-                      : loyaltyStatus === "error"
-                        ? "error"
-                        : loyaltyStatus === "unavailable"
+            {(stampPreviewOverride || loyaltyStatus === "ready" || loyaltyStatus === "loading" || loyaltyStatus === "error" || stampPreviewEnabled) && (
+              <div className="space-y-3 print:hidden">
+                {stampPreviewOverride ? (
+                  <StampCard
+                    count={
+                      stampPreviewOverride === "guest" || stampPreviewOverride === "unavailable"
+                        ? 0
+                        : (Number(stampPreviewOverride) as StampCount)
+                    }
+                    mode={
+                      stampPreviewOverride === "guest"
+                        ? "guest"
+                        : stampPreviewOverride === "unavailable"
                           ? "unavailable"
                           : "active"
-                  }
-                  errorMessage={loyaltyError}
-                  revocationNotice={revocationNotice}
-                  onRedeemClick={handleOpenRedeemSheet}
-                  onViewHeldTicket={handleViewHeldTicket}
-                />
-              )}
-              {stampPreviewEnabled && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <StampCardPreviewControls
-                    value={stampPreviewOverride ?? "0"}
-                    onChange={setStampPreviewOverride}
+                    }
+                    onPreviewIncrement={(nextCount) =>
+                      setStampPreviewOverride(String(nextCount) as StampPreviewState)
+                    }
                   />
-                  {stampPreviewOverride && (
-                    <button
-                      type="button"
-                      onClick={() => setStampPreviewOverride(null)}
-                      className="min-h-[32px] rounded-[8px] border border-[#D4D8D6] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#182420] hover:border-[#E55A2B]"
-                    >
-                      Dùng dữ liệu thật
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+                ) : loyaltyStatus === "ready" ? (
+                  <StampCard
+                    loyalty={loyalty}
+                    mode="active"
+                    errorMessage={loyaltyError}
+                    revocationNotice={revocationNotice}
+                    onRedeemClick={handleOpenRedeemSheet}
+                    onViewHeldTicket={handleViewHeldTicket}
+                  />
+                ) : loyaltyStatus === "loading" ? (
+                  <div
+                    role="status"
+                    aria-label="Đang kiểm tra trạng thái thẻ tích tem"
+                    className="h-14 animate-pulse rounded-[16px] border border-[#E8E8E8] bg-[#F7F8F7]"
+                  />
+                ) : loyaltyStatus === "error" && loyalty ? (
+                  <StampCard
+                    loyalty={loyalty}
+                    mode="active"
+                    errorMessage={loyaltyError}
+                    revocationNotice={revocationNotice}
+                    onRedeemClick={handleOpenRedeemSheet}
+                    onViewHeldTicket={handleViewHeldTicket}
+                  />
+                ) : null}
+                {stampPreviewEnabled && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <StampCardPreviewControls
+                      value={stampPreviewOverride ?? "0"}
+                      onChange={setStampPreviewOverride}
+                    />
+                    {stampPreviewOverride && (
+                      <button
+                        type="button"
+                        onClick={() => setStampPreviewOverride(null)}
+                        className="min-h-[32px] rounded-[8px] border border-[#D4D8D6] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#182420] hover:border-[#E55A2B]"
+                      >
+                        Dùng dữ liệu thật
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {ticketLoading && (
               <div
