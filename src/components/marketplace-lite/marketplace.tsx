@@ -1,7 +1,10 @@
 import {
   evaluateListingStatus,
+  findNextConfirmedOpening,
   formatVietnamDate,
+  formatVietnamTime,
   formatVietnamTimeRange,
+  isListingVisibleInShoppingDiscovery,
   loadPublicCatalogSnapshot,
   type PublicPartnerStore,
 } from "@/lib/marketplace/checkout";
@@ -595,14 +598,40 @@ export function Marketplace({
   const isStoreFilterUnavailable = Boolean(
     activeStoreFilter && catalogStatus === "ready" && !matchedActiveStore
   );
+  const visibleCatalog = liveCatalog.filter((item) => isListingVisibleInShoppingDiscovery(item, nowMs));
   const storeScopedCatalog = activeStoreFilter
-    ? liveCatalog.filter((item) => item.storeId.toLowerCase() === activeStoreFilter.toLowerCase())
-    : liveCatalog;
+    ? visibleCatalog.filter((item) => item.storeId.toLowerCase() === activeStoreFilter.toLowerCase())
+    : visibleCatalog;
   const listings = filterCatalog(query, category, sort, storeScopedCatalog);
   const reservableListings = listings.filter((item) => evaluateListingStatus(item, nowMs).isReservable);
   const totalOpenPortions = reservableListings.reduce((sum, item) => sum + item.stock, 0);
+  const nextConfirmedOpening = findNextConfirmedOpening(storeScopedCatalog, nowMs);
   const hasActiveFilters =
     Boolean(query.trim()) || category !== "all" || sort !== "featured" || Boolean(activeStoreFilter);
+
+  useEffect(() => {
+    if (spotlightDishId && !visibleCatalog.some((item) => item.id === spotlightDishId)) {
+      setSpotlightDishId(null);
+    }
+    if (roulettePick && !visibleCatalog.some((item) => item.id === roulettePick.id)) {
+      setRoulettePick(null);
+    }
+  }, [visibleCatalog, spotlightDishId, roulettePick]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        setCatalogAttempt((n) => n + 1);
+      }
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
 
   const tableStageRef = useRef<HTMLElement>(null);
   const tableSurfaceRef = useRef<HTMLDivElement>(null);
@@ -864,7 +893,9 @@ export function Marketplace({
             embedded
             originRoute="/"
             stores={liveStores}
-            listings={liveCatalog}
+            listings={visibleCatalog}
+            operationalListings={liveCatalog}
+            nowMs={nowMs}
             catalogStatus={catalogStatus}
             onRetry={() => setCatalogAttempt((n) => n + 1)}
           />
@@ -900,8 +931,10 @@ export function Marketplace({
                       ? "Đang đồng bộ danh mục…"
                       : reservableListings.length > 0
                         ? `${reservableListings.length} túi đang mở giữ · ${totalOpenPortions} phần còn lại`
-                        : liveCatalog.length > 0
-                          ? "Xem lịch mở nhận của từng quán"
+                        : visibleCatalog.length > 0
+                          ? nextConfirmedOpening
+                            ? `Mở giữ tiếp theo lúc ${formatVietnamTime(nextConfirmedOpening.openAtIso)}`
+                            : "Xem lịch mở nhận của từng quán"
                           : "Chưa có lịch công bố"}
                   </span>
 

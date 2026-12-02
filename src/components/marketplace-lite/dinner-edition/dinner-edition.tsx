@@ -3,7 +3,12 @@ import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-route
 import { ArrowLeft, Leaf, RefreshCw, UtensilsCrossed } from "lucide-react";
 import { BrandLogo } from "../brand-logo";
 import type { Listing } from "@/lib/marketplace/catalog";
-import { loadPublicCatalogSnapshot, type PublicPartnerStore } from "@/lib/marketplace/checkout";
+import {
+  isListingVisibleInShoppingDiscovery,
+  loadPublicCatalogSnapshot,
+  type PublicPartnerStore,
+} from "@/lib/marketplace/checkout";
+import { useLiveClock } from "@/lib/marketplace/use-live-clock";
 import {
   getCachedPublicListings,
   getCachedPublicStores,
@@ -30,6 +35,8 @@ export function DinnerEdition(
   props: DinnerEditionProps & {
     stores?: readonly PublicPartnerStore[];
     listings?: readonly Listing[];
+    operationalListings?: readonly Listing[];
+    nowMs?: number;
     catalogStatus?: CatalogStatus;
     onRetry?: () => void;
   } = {}
@@ -39,6 +46,8 @@ export function DinnerEdition(
       {...props}
       stores={props.stores ?? []}
       listings={props.listings}
+      operationalListings={props.operationalListings}
+      nowMs={props.nowMs}
       catalogStatus={props.catalogStatus ?? "ready"}
     />
   ) : (
@@ -93,14 +102,25 @@ function DinnerEditionContent({
   originRoute,
   stores,
   listings,
+  operationalListings,
+  nowMs: externalNowMs,
   catalogStatus,
   onRetry,
 }: DinnerEditionProps & {
   stores: readonly PublicPartnerStore[];
   listings: readonly Listing[];
+  operationalListings?: readonly Listing[] | undefined;
+  nowMs?: number | undefined;
   catalogStatus: CatalogStatus;
   onRetry?: (() => void) | undefined;
 }) {
+  const liveNowMs = useLiveClock();
+  const effectiveNowMs = externalNowMs ?? liveNowMs;
+  const visibleListings = listings.filter((item) =>
+    isListingVisibleInShoppingDiscovery(item, effectiveNowMs)
+  );
+  const scheduleListings = operationalListings ?? listings;
+
   const location = useLocation();
   const navigate = useNavigate();
   const router = useRouter({ warn: false });
@@ -113,25 +133,25 @@ function DinnerEditionContent({
 
   const [selectedIndex, setSelectedIndex] = useState<number>(() => {
     if (targetBagId) {
-      const idx = listings.findIndex((item) => item.id === targetBagId);
+      const idx = visibleListings.findIndex((item) => item.id === targetBagId);
       if (idx !== -1) return idx;
     }
     return 0;
   });
 
   useEffect(() => {
-    if (listings.length > 0 && listings[selectedIndex]) {
-      preloadAndDecodeImage(listings[selectedIndex]!.image);
+    if (visibleListings.length > 0 && visibleListings[selectedIndex]) {
+      preloadAndDecodeImage(visibleListings[selectedIndex]!.image);
     }
     if (
       !preloadedBagRouteRef.current &&
-      listings.length > 0 &&
+      visibleListings.length > 0 &&
       !isNetworkConstrainedForPrefetch() &&
       router &&
       typeof router.preloadRoute === "function"
     ) {
       preloadedBagRouteRef.current = true;
-      const target = listings[selectedIndex] ?? listings[0];
+      const target = visibleListings[selectedIndex] ?? visibleListings[0];
       if (target) {
         void router
           .preloadRoute({
@@ -142,23 +162,53 @@ function DinnerEditionContent({
           .catch(() => {});
       }
     }
-  }, [listings, selectedIndex, router, effectiveOrigin]);
+  }, [visibleListings, selectedIndex, router, effectiveOrigin]);
 
   useEffect(() => {
-    if (targetBagId) {
-      const idx = listings.findIndex((item) => item.id === targetBagId);
-      if (idx !== -1 && idx !== selectedIndex) {
-        setSelectedIndex(idx);
+    if (visibleListings.length === 0) {
+      if (selectedIndex !== 0) setSelectedIndex(0);
+      if (searchBag) {
+        void navigate({
+          to: effectiveOrigin,
+          search: {},
+          replace: true,
+          resetScroll: false,
+        }).catch(() => {});
       }
-    } else if (selectedIndex !== 0) {
+      if (transitionBridge.getActiveBagId()) {
+        transitionBridge.cleanup();
+      }
+      return;
+    }
+
+    if (targetBagId) {
+      const idx = visibleListings.findIndex((item) => item.id === targetBagId);
+      if (idx !== -1) {
+        if (idx !== selectedIndex) setSelectedIndex(idx);
+      } else {
+        const fallback = visibleListings[0]!;
+        if (selectedIndex !== 0) setSelectedIndex(0);
+        if (transitionBridge.getActiveBagId() === targetBagId) {
+          transitionBridge.cleanup();
+        }
+        if (searchBag && searchBag !== fallback.id) {
+          void navigate({
+            to: effectiveOrigin,
+            search: { bag: fallback.id },
+            replace: true,
+            resetScroll: false,
+          }).catch(() => {});
+        }
+      }
+    } else if (selectedIndex >= visibleListings.length) {
       setSelectedIndex(0);
     }
-  }, [targetBagId, listings, selectedIndex]);
+  }, [targetBagId, searchBag, visibleListings, selectedIndex, navigate, effectiveOrigin]);
 
   const handleSelectIndex = useCallback(
     (index: number) => {
       setSelectedIndex(index);
-      const dish = listings[index];
+      const dish = visibleListings[index];
       if (dish) {
         const currentSearchBag = (location.search as { bag?: string })?.bag;
         if (currentSearchBag !== dish.id) {
@@ -178,30 +228,30 @@ function DinnerEditionContent({
         });
       }
     },
-    [listings, navigate, effectiveOrigin, location.search]
+    [visibleListings, navigate, effectiveOrigin, location.search]
   );
 
   const handleNext = useCallback(() => {
-    if (listings.length === 0) return;
-    const nextIdx = (selectedIndex + 1) % listings.length;
+    if (visibleListings.length === 0) return;
+    const nextIdx = (selectedIndex + 1) % visibleListings.length;
     handleSelectIndex(nextIdx);
-  }, [selectedIndex, listings.length, handleSelectIndex]);
+  }, [selectedIndex, visibleListings.length, handleSelectIndex]);
 
   const handlePrev = useCallback(() => {
-    if (listings.length === 0) return;
-    const prevIdx = (selectedIndex - 1 + listings.length) % listings.length;
+    if (visibleListings.length === 0) return;
+    const prevIdx = (selectedIndex - 1 + visibleListings.length) % visibleListings.length;
     handleSelectIndex(prevIdx);
-  }, [selectedIndex, listings.length, handleSelectIndex]);
+  }, [selectedIndex, visibleListings.length, handleSelectIndex]);
 
   const resolvedSelectedIndex = Math.max(
     0,
-    targetBagId ? listings.findIndex((item) => item.id === targetBagId) : selectedIndex
+    targetBagId ? visibleListings.findIndex((item) => item.id === targetBagId) : selectedIndex
   );
 
   const gallery =
-    catalogStatus === "ready" && listings.length > 0 ? (
+    catalogStatus === "ready" && visibleListings.length > 0 ? (
       <DinnerGallery
-        listings={listings}
+        listings={visibleListings}
         selectedIndex={resolvedSelectedIndex >= 0 ? resolvedSelectedIndex : 0}
         onSelectIndex={handleSelectIndex}
         onNext={handleNext}
@@ -302,10 +352,10 @@ function DinnerEditionContent({
             </Link>
 
             <div className="v6-nav-actions">
-              {listings.length > 0 && (
+              {visibleListings.length > 0 && (
                 <DinnerRoulette
-                  listings={listings}
-                  currentIndex={selectedIndex}
+                  listings={visibleListings}
+                  currentIndex={resolvedSelectedIndex >= 0 ? resolvedSelectedIndex : 0}
                   onSelectIndex={handleSelectIndex}
                 />
               )}
@@ -315,14 +365,14 @@ function DinnerEditionContent({
       )}
 
       {/* STANDALONE COMPOSITION (/v10) */}
-      {!embedded && <DinnerFlipClock listings={listings} variant="forest" />}
+      {!embedded && <DinnerFlipClock listings={scheduleListings} variant="forest" />}
 
       {!embedded ? (
         <main className="v6-unified-main">
           {gallery}
           <BehindTheDinner
             stores={stores}
-            listings={listings}
+            listings={visibleListings}
             catalogStatus={catalogStatus}
             onRetry={onRetry}
           />
@@ -334,12 +384,12 @@ function DinnerEditionContent({
           <div className="v6-unified-main cbt-embedded-gallery-wrap">{gallery}</div>
 
           {/* Signature Full-Bleed Forest Green Dinner Clock with Ticket Perforation */}
-          <DinnerFlipClock listings={listings} variant="forest" />
+          <DinnerFlipClock listings={scheduleListings} variant="forest" />
 
           <div className="v6-unified-main cbt-embedded-kitchen-wrap">
             <BehindTheDinner
               stores={stores}
-              listings={listings}
+              listings={visibleListings}
               catalogStatus={catalogStatus}
               onRetry={onRetry}
             />
