@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Banknote,
+  Check,
   ChevronDown,
+  Clock3,
   Heart,
   Leaf,
-  MapPin,
   RefreshCw,
   Share2,
   Ticket,
@@ -22,8 +24,8 @@ import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 import { getCategoryFallbackImage, markImageUrlFailed } from "@/lib/marketplace/bag-image-resolver";
 import {
   availabilityMessage,
-  detailActionLabel,
   formatVietnamDate,
+  formatVietnamTime,
   formatVietnamTimeRange,
   isBagReservable,
   resolveBagEffectiveAvailability,
@@ -34,12 +36,28 @@ import {
   getPublicBagPreview,
 } from "@/lib/marketplace/public-catalog-cache";
 import { useLiveClock } from "@/lib/marketplace/use-live-clock";
+import { BagScheduleTimeline } from "./bag-schedule-timeline";
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 interface ProductDetailProps {
   bagId: string;
+}
+
+function minimalDetailCtaLabel(bag: CheckoutBag, nowMs: number): string {
+  const effectiveAvailability = resolveBagEffectiveAvailability(bag, nowMs);
+  if (effectiveAvailability === "open" && bag.stock > 0) return "Giữ túi ngay";
+  if (effectiveAvailability === "sold_out" || (effectiveAvailability === "open" && bag.stock <= 0)) {
+    return "Đã hết túi";
+  }
+  if (effectiveAvailability === "opens_later") {
+    const time = formatVietnamTime(bag.opensAt);
+    return time ? `Mở lúc ${time}` : "Chưa đến giờ giữ túi";
+  }
+  if (effectiveAvailability === "paused") return "Tạm ngừng nhận đặt";
+  if (effectiveAvailability === "closed") return "Đã kết thúc nhận đặt";
+  return "Chưa công bố lịch nhận";
 }
 
 function DetailHeaderSkeleton({
@@ -98,6 +116,8 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
   const heroContainerRef = useRef<HTMLDivElement>(null);
   const leftNarrativeRef = useRef<HTMLDivElement>(null);
   const rightPurchasingRef = useRef<HTMLDivElement>(null);
+  const stickyBarRef = useRef<HTMLDivElement>(null);
+  const [stickyBarHeight, setStickyBarHeight] = useState(0);
   const requestSeqRef = useRef(0);
   const lastRevalidateAtRef = useRef(0);
   const knownStoreIdRef = useRef<string | undefined>(undefined);
@@ -297,6 +317,22 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     }
   }, [bagId, isNotFound, isAuthoritativeError, hasHeroDestination]);
 
+  useEffect(() => {
+    const el = stickyBarRef.current;
+    if (!el || typeof window === "undefined") return;
+    const updateHeight = () => {
+      setStickyBarHeight(el.offsetHeight || 0);
+    };
+    updateHeight();
+    if (typeof ResizeObserver === "function") {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", updateHeight);
+    return () => window.removeEventListener("resize", updateHeight);
+  }, [bagId, isAuthoritativeResolved, isAuthoritativeError, hasHeroDestination]);
+
   // Subtle non-blocking entrance choreography for left/right context columns (never delays photo transition)
   useEffect(() => {
     if (typeof window === "undefined" || !containerRef.current || !hasHeroDestination) {
@@ -481,7 +517,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
     ? "Chưa xác nhận được trạng thái"
     : !isAuthoritativeResolved
       ? "Đang xác nhận suất thực tế…"
-      : detailActionLabel(displayDetails, nowMs);
+      : minimalDetailCtaLabel(displayDetails, nowMs);
   const cleanPickupTimeRange =
     formatVietnamTimeRange(displayDetails.pickupStartsAt, displayDetails.pickupEndsAt) ||
     bag.pickupWindow;
@@ -558,13 +594,18 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
           ? `Còn ${bag.stock} phần`
           : availabilityMessage(displayDetails, nowMs);
 
+  const mobileMainBottomPadding =
+    stickyBarHeight > 0
+      ? `calc(${stickyBarHeight + 28}px + env(safe-area-inset-bottom, 0px))`
+      : "calc(132px + env(safe-area-inset-bottom, 0px))";
+
   return (
     <div
       ref={containerRef}
-      className="min-h-screen bg-[#FFFFFF] font-sans text-[#182420] antialiased selection:bg-[#E55A2B] selection:text-white"
+      className="min-h-screen overflow-x-clip bg-[#FFFFFF] font-sans text-[#182420] antialiased selection:bg-[#E55A2B] selection:text-white"
     >
       {/* 1. MINIMAL PURE WHITE HEADER */}
-      <header className="sticky top-0 z-30 border-b border-[#E8E8E8] bg-[#FFFFFF]/96 backdrop-blur-md transition-colors">
+      <header className="sticky top-0 z-30 border-b border-[#E8E8E8] bg-[#FFFFFF]/96 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md transition-colors">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-12">
           <Link
             to={originPath}
@@ -633,21 +674,22 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
         </div>
       </header>
 
-      {/* 2. THREE-ZONE DESKTOP COMPOSITION / PURE WHITE EDITORIAL STAGE */}
-      <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:px-12 lg:pt-12 lg:pb-24">
-        <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-10">
+      {/* 2. THREE-ZONE DESKTOP COMPOSITION / MINIMAL EDITORIAL STAGE */}
+      <main
+        className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-12 lg:pt-12 lg:pb-24"
+        style={{ paddingBottom: mobileMainBottomPadding }}
+      >
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
           {/* ZONE 1 (LEFT ~25%): PRODUCT NARRATIVE & CONTEXT */}
           <div
             ref={leftNarrativeRef}
-            className="order-2 space-y-4 text-left lg:order-1 lg:col-span-3"
+            className="order-2 min-w-0 space-y-4 text-left lg:order-1 lg:col-span-3"
           >
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD9C2] bg-[#FFF0E6] px-3 py-1 text-[12px] font-semibold text-[#C3441B]">
-                <span>{categoryNameVi}</span>
-                <span>·</span>
-                <span>TP. Hồ Chí Minh</span>
-              </div>
-              <h2 className="pt-1 text-[15px] font-bold text-[#182420]">
+            <div className="space-y-1">
+              <p className="text-[13px] font-medium text-[#54625E]">
+                {categoryNameVi} · TP. Hồ Chí Minh
+              </p>
+              <h2 className="text-[15px] font-semibold text-[#182420]">
                 {bag.storeName}
               </h2>
             </div>
@@ -660,22 +702,7 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
               {bag.description}
             </p>
 
-            <div className="space-y-2.5 border-t border-[#E8E8E8] pt-4 text-[13.5px] text-[#182420]">
-              <div className="flex items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E55A2B]" />
-                <span>Chế biến và chuẩn bị tươi trong ngày tại bếp đối tác</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E55A2B]" />
-                <span>Đóng gói sạch sẽ trước khung giờ nhận chiều tối</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E55A2B]" />
-                <span>Đặt giữ trực tuyến miễn phí, thanh toán trực tiếp tại quán</span>
-              </div>
-            </div>
-
-            <p className="pt-1 text-[12.5px] leading-relaxed text-[#54625E]">
+            <p className="border-t border-[#E8E8E8] pt-3.5 text-[12.5px] leading-relaxed text-[#54625E]">
               Quán đối tác tự công bố và cam kết tiêu chuẩn an toàn vệ sinh thực phẩm.
             </p>
           </div>
@@ -717,64 +744,79 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
             </div>
           </div>
 
-          {/* ZONE 3 (RIGHT ~33%): RESERVATION & PURCHASING CARD */}
-          <div ref={rightPurchasingRef} className="order-3 text-left lg:col-span-4">
-            <div className="space-y-4 rounded-[20px] border border-[#E8E8E8] bg-[#FFFFFF] p-5 shadow-[0_8px_28px_-10px_rgba(24,36,32,0.08)] sm:p-6">
-              <div className="space-y-1.5">
-                <div className="text-[12.5px] font-semibold text-[#54625E]">
-                  Giá ưu đãi tại cửa hàng
-                </div>
+          {/* ZONE 3 (RIGHT ~33%): MINIMAL EDITORIAL PURCHASING & TIMELINE */}
+          <div ref={rightPurchasingRef} className="order-3 min-w-0 text-left lg:col-span-4">
+            <div className="space-y-6 lg:border-l lg:border-[#E8E8E8] lg:pl-8">
+              <div className="space-y-1">
+                <p className="text-[13.5px] font-normal text-[#54625E]">
+                  Giá tại cửa hàng
+                </p>
                 <div className="flex flex-wrap items-baseline gap-3">
-                  <span className="font-sans text-3xl font-bold tracking-[-0.02em] text-[#E55A2B] tabular-nums sm:text-[34px]">
+                  <strong className="font-display text-[40px] leading-none font-extrabold tracking-[-0.03em] text-[#182420] tabular-nums sm:text-[46px]">
                     {formatPrice(bag.rescuePrice)}
-                  </span>
+                  </strong>
                   {savings > 0 && (
-                    <del className="text-[15px] font-normal text-[#7C8783] tabular-nums">
+                    <del className="text-[16px] font-normal text-[#54625E] tabular-nums">
                       <span className="sr-only">Giá gốc </span>
                       {formatPrice(bag.originalPrice)}
                     </del>
                   )}
                 </div>
                 {savings > 0 && (
-                  <div className="inline-flex items-center rounded-full border border-[#FFD9C2] bg-[#FFF0E6] px-2.5 py-0.5 text-[12px] font-bold text-[#C3441B]">
+                  <p className="pt-0.5 text-[15px] font-semibold text-[#C3441B]" data-testid="detail-savings-text">
                     Tiết kiệm {formatPrice(savings)}
-                  </div>
+                  </p>
                 )}
               </div>
 
-              <div className="space-y-3 border-y border-[#E8E8E8] py-4 text-[13.5px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#54625E]">Khung giờ nhận:</span>
-                  <span className="rounded-[8px] border border-[#F3D8A0] bg-[#FFF6E3] px-2.5 py-1 text-right font-semibold text-[#7C4A05] tabular-nums">
+              <BagScheduleTimeline
+                reservationOpensAt={displayDetails.opensAt}
+                reservationClosesAt={displayDetails.closesAt}
+                pickupStartsAt={displayDetails.pickupStartsAt}
+                pickupEndsAt={displayDetails.pickupEndsAt}
+                effectiveAvailability={effectiveAvailability}
+                nowMs={nowMs}
+              />
+
+              <div className="border-t border-[#E8E8E8] text-[14px]">
+                <div className="flex items-center justify-between gap-4 border-b border-[#E8E8E8] py-3.5">
+                  <span className="shrink-0 text-[#54625E]">Ngày nhận</span>
+                  <strong className="min-w-0 text-right font-semibold text-[#182420]">{cleanActiveDate}</strong>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-b border-[#E8E8E8] py-3.5">
+                  <span className="shrink-0 text-[#54625E]">Khung giờ nhận</span>
+                  <strong className="min-w-0 text-right font-semibold text-[#182420] tabular-nums">
                     {cleanPickupTimeRange}
-                  </span>
+                  </strong>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#54625E]">Ngày nhận:</span>
-                  <span className="font-semibold text-[#182420]">{cleanActiveDate}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#54625E]">Tình trạng:</span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[12.5px] font-bold ${
+                <div className="flex items-center justify-between gap-4 border-b border-[#E8E8E8] py-3.5">
+                  <span className="shrink-0 text-[#54625E]">Tình trạng</span>
+                  <strong
+                    className={`min-w-0 text-right font-semibold ${
                       isAuthoritativeError
-                        ? "bg-[#FFF6E3] text-[#7C4A05]"
-                        : isSoldOut
-                          ? "bg-[#F7F8F7] text-[#54625E]"
+                        ? "text-[#7C4A05]"
+                        : isSoldOut || effectiveAvailability === "closed"
+                          ? "text-[#54625E]"
                           : canReserve
-                            ? "bg-[#E8F3EC] text-[#287A4D]"
-                            : "bg-[#FFF0E6] text-[#C3441B]"
+                            ? "text-[#287A4D]"
+                            : "text-[#C3441B]"
                     }`}
                   >
                     {statusText}
-                  </span>
+                  </strong>
+                </div>
+                <div className="flex items-start justify-between gap-4 border-b border-[#E8E8E8] py-3.5">
+                  <span className="shrink-0 text-[#54625E]">Địa chỉ</span>
+                  <strong className="min-w-0 text-right font-semibold break-words text-[#182420]">
+                    {bag.storeAddress}
+                  </strong>
                 </div>
               </div>
 
               {isAuthoritativeError && (
                 <div
                   role="alert"
-                  className="space-y-2 rounded-[12px] border border-[#FFD9C2] bg-[#FFF0E6] p-3.5 text-[13px] text-[#182420]"
+                  className="space-y-2 border-l-2 border-[#C3441B] pl-3.5 text-[13px] text-[#182420]"
                 >
                   <p className="leading-relaxed">
                     Chưa đồng bộ được trạng thái mới nhất từ máy chủ nên tạm khóa nút đặt giữ.
@@ -790,38 +832,40 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
                 </div>
               )}
 
-              <div className="space-y-2.5">
+              <div className="hidden lg:block">
                 {!canReserve ? (
                   <button
                     disabled
                     type="button"
-                    className="min-h-[48px] w-full cursor-not-allowed rounded-[12px] border border-[#E8E8E8] bg-[#F7F8F7] px-5 py-3.5 text-[13.5px] font-semibold text-[#54625E]"
+                    className="inline-flex min-h-[52px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-[14px] bg-[#F4F1EE] px-5 py-3 text-[15px] font-bold text-[#54625E]"
                   >
-                    {ctaLabel}
+                    {effectiveAvailability === "opens_later" && (
+                      <Clock3 size={17} aria-hidden="true" />
+                    )}
+                    <span>{ctaLabel}</span>
                   </button>
                 ) : (
                   <Link
                     to="/reserve/$id"
                     params={{ id: bag.id }}
                     onClick={() => handleReserveClick("detail_primary")}
-                    className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[12px] bg-[#C3441B] px-6 py-3.5 text-center text-[15px] font-semibold text-white transition-colors hover:bg-[#A63612] active:scale-[0.99]"
+                    className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#C3441B] px-6 py-3.5 text-center font-display text-[16px] font-bold text-white transition-colors hover:bg-[#A63612] active:scale-[0.99]"
                   >
                     <span>{ctaLabel}</span>
                   </Link>
                 )}
-
-                <div className="rounded-[12px] border border-[#FFD9C2] bg-[#FFF0E6] px-3 py-2 text-center text-[12.5px] font-semibold text-[#C3441B]">
-                  Thanh toán tại cửa hàng khi nhận túi · Không thu tiền trước
-                </div>
-                <p className="text-center text-[12px] text-[#54625E]">
-                  Hủy giữ túi miễn phí trực tuyến trước giờ nhận
-                </p>
               </div>
 
-              <div className="flex items-start gap-2 border-t border-[#E8E8E8] pt-3 text-[13px] text-[#54625E]">
-                <MapPin size={15} className="mt-0.5 shrink-0 text-[#E55A2B]" aria-hidden="true" />
-                <span className="leading-relaxed">{bag.storeAddress}</span>
-              </div>
+              <ul className="space-y-2.5 text-[13.5px] text-[#54625E]">
+                <li className="flex items-start gap-2.5">
+                  <Banknote size={17} className="mt-0.5 shrink-0 text-[#182420]" aria-hidden="true" />
+                  <span>Thanh toán tại cửa hàng khi nhận túi, không thu tiền trước.</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check size={17} className="mt-0.5 shrink-0 text-[#182420]" aria-hidden="true" />
+                  <span>Hủy giữ túi miễn phí trực tuyến trước giờ nhận.</span>
+                </li>
+              </ul>
             </div>
           </div>
         </div>
@@ -967,41 +1011,40 @@ export function ProductDetail({ bagId }: ProductDetailProps) {
 
       {/* 4. MOBILE STICKY BOTTOM RESERVATION BAR */}
       <div
+        ref={stickyBarRef}
         data-sticky-cta-bar="true"
-        className="fixed right-0 bottom-0 left-0 z-40 flex items-center justify-between gap-3 border-t border-[#E8E8E8] bg-[#FFFFFF]/96 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(24,36,32,0.12)] backdrop-blur-md lg:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 border-t border-[#E8E8E8] bg-[#FFFFFF]/96 backdrop-blur-md lg:hidden"
       >
-        <div className="min-w-0">
-          <div className="text-[11.5px] font-medium text-[#54625E]">Thanh toán tại quán</div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-sans text-xl font-bold text-[#E55A2B] tabular-nums">
+        <div className="mx-auto flex max-w-[440px] items-center gap-3 px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom,0px))]">
+          <div className="shrink-0 leading-tight">
+            <div className="text-[11.5px] font-medium text-[#54625E]">Thanh toán tại quán</div>
+            <div className="font-display text-[22px] font-extrabold tracking-[-0.02em] text-[#182420] tabular-nums">
               {formatPrice(bag.rescuePrice)}
-            </span>
-            {savings > 0 && (
-              <del className="text-[12.5px] text-[#7C8783] tabular-nums">
-                {formatPrice(bag.originalPrice)}
-              </del>
-            )}
+            </div>
           </div>
-        </div>
 
-        {!canReserve ? (
-          <button
-            disabled
-            type="button"
-            className="shrink-0 cursor-not-allowed rounded-[12px] border border-[#E8E8E8] bg-[#F7F8F7] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#54625E]"
-          >
-            {ctaLabel}
-          </button>
-        ) : (
-          <Link
-            to="/reserve/$id"
-            params={{ id: bag.id }}
-            onClick={() => handleReserveClick("detail_sticky")}
-            className="inline-flex min-h-[46px] shrink-0 items-center justify-center rounded-[12px] bg-[#C3441B] px-5 py-3 text-center text-[13.5px] font-semibold text-white transition-colors hover:bg-[#A63612] active:scale-[0.98]"
-          >
-            {ctaLabel}
-          </Link>
-        )}
+          {!canReserve ? (
+            <button
+              disabled
+              type="button"
+              className="flex min-h-[48px] min-w-0 flex-1 cursor-not-allowed items-center justify-center gap-1.5 rounded-[14px] bg-[#F4F1EE] px-3 py-2 text-center font-display text-[13.5px] leading-tight font-bold text-[#54625E]"
+            >
+              {effectiveAvailability === "opens_later" && (
+                <Clock3 size={15} className="shrink-0" aria-hidden="true" />
+              )}
+              <span className="break-words">{ctaLabel}</span>
+            </button>
+          ) : (
+            <Link
+              to="/reserve/$id"
+              params={{ id: bag.id }}
+              onClick={() => handleReserveClick("detail_sticky")}
+              className="flex min-h-[48px] min-w-0 flex-1 items-center justify-center rounded-[14px] bg-[#C3441B] px-4 py-2 text-center font-display text-[15px] leading-tight font-bold text-white transition-colors hover:bg-[#A63612] active:scale-[0.98]"
+            >
+              <span className="break-words">{ctaLabel}</span>
+            </Link>
+          )}
+        </div>
       </div>
     </div>
   );
