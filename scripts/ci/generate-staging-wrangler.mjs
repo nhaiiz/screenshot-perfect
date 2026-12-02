@@ -14,6 +14,14 @@ if (reservationsEnabled !== "true" && reservationsEnabled !== "false") {
   throw new Error("BFF_RESERVATIONS_ENABLED must be true or false");
 }
 
+const mode = process.env.STAGING_MODE ?? "private";
+if (!["private", "public_beta"].includes(mode)) {
+  throw new Error("STAGING_MODE must be private or public_beta");
+}
+if (mode === "public_beta" && reservationsEnabled !== "false") {
+  throw new Error("Public Beta deployment requires closed reservation intake");
+}
+
 const config = {
   compatibility_date: "2026-11-24",
   main: "index.mjs",
@@ -22,7 +30,8 @@ const config = {
     directory: "../public",
   },
   name: "vnvh-staging",
-  workers_dev: true,
+  workers_dev: mode === "private",
+  ...(mode === "public_beta" ? { preview_urls: false } : {}),
   routes: [{ pattern: "staging.vuangonvuahoi.id.vn", custom_domain: true }],
   compatibility_flags: ["nodejs_compat"],
   no_bundle: true,
