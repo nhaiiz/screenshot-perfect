@@ -309,6 +309,9 @@ describe("CI release track classifier", () => {
             INPUT_ROLLBACK_VERSION_ID: "",
             INPUT_BAG_IMAGES_ENABLED: "false",
             INPUT_STAGING_MODE: "private",
+            INPUT_EMAIL_ENABLED: "false",
+            INPUT_EMAIL_CRON: "false",
+            INPUT_EMAIL_NOT_BEFORE: "",
             STAGING_MODE: "private",
             ...values,
           },
@@ -339,7 +342,17 @@ describe("CI release track classifier", () => {
       const publicBeta = { INPUT_STAGING_MODE: "public_beta", INPUT_RESERVATIONS_ENABLED: "false", INPUT_BASELINE_SHA: sha };
       expect(run(validate, publicBeta).outputs).toContain("staging_mode=public_beta");
       expect(run(validate, { ...publicBeta, INPUT_BASELINE_SHA: "" }).status).toBe(1);
+      const email = {
+        INPUT_EMAIL_ENABLED: "true",
+        INPUT_EMAIL_NOT_BEFORE: "2026-12-02T03:00:00Z",
+        INPUT_EMAIL_CRON: "true",
+      };
+      expect(run(validate, { ...publicBeta, ...email }).outputs).toContain("reservation_email_cron=true");
+      expect(run(validate, { ...email, INPUT_RESERVATIONS_ENABLED: "false" }).status).toBe(1);
+      expect(run(validate, { ...publicBeta, ...email, INPUT_EMAIL_NOT_BEFORE: "" }).status).toBe(1);
+      expect(run(validate, { ...publicBeta, INPUT_EMAIL_CRON: "true" }).status).toBe(1);
       expect(run(validate, { ...publicBeta, INPUT_RESERVATIONS_ENABLED: "true" }).status).toBe(1);
+      expect(run(validate, { ...publicBeta, INPUT_RESERVATIONS_ENABLED: "true", INPUT_ALLOW_PROTECTED: "true" }).status).toBe(0);
       expect(run(validate, { ...publicBeta, INPUT_STAGING_MODE: "public" }).status).toBe(1);
       expect(run(validate, { ...publicBeta, WORKFLOW_REF: "refs/heads/feat/l01-commercial-release" }).status).toBe(1);
 
@@ -377,6 +390,9 @@ describe("CI release track classifier", () => {
     const env: NodeJS.ProcessEnv = { ...process.env, BFF_BAG_IMAGES_ENABLED: "true" };
     delete env["BFF_RESERVATIONS_ENABLED"];
     delete env["STAGING_MODE"];
+    delete env["RESERVATION_EMAIL_ENABLED"];
+    delete env["RESERVATION_EMAIL_NOT_BEFORE"];
+    delete env["RESERVATION_EMAIL_CRON"];
     try {
       const generator = resolve(root, "scripts/ci/generate-staging-wrangler.mjs");
       const file = join(temp, ".output/server/wrangler.staging.ci.json");
@@ -385,10 +401,12 @@ describe("CI release track classifier", () => {
         stdio: "pipe",
         env: value === undefined ? env : { ...env, BFF_RESERVATIONS_ENABLED: value },
       });
-      const verify = (expected: string, mode = "private") => spawnSync(process.execPath, ["-e", verifier], {
+      const verify = (expected: string, mode = "private", email = "false", cutoff = "", cron = "false") => spawnSync(process.execPath, ["-e", verifier], {
         cwd: temp,
         encoding: "utf8",
-        env: { ...env, EXPECTED_STAGING_MODE: mode, EXPECTED_RESERVATIONS_ENABLED: expected, EXPECTED_BAG_IMAGES_ENABLED: "true" },
+        env: { ...env, EXPECTED_STAGING_MODE: mode, EXPECTED_RESERVATIONS_ENABLED: expected,
+          EXPECTED_BAG_IMAGES_ENABLED: "true", EXPECTED_EMAIL_ENABLED: email,
+          EXPECTED_EMAIL_NOT_BEFORE: cutoff, EXPECTED_EMAIL_CRON: cron },
       });
 
       generate();
@@ -425,9 +443,22 @@ describe("CI release track classifier", () => {
       beta.preview_urls = false;
       beta.vars.BFF_RESERVATIONS_ENABLED = "true";
       writeFileSync(file, JSON.stringify(beta));
-      expect(verify("true", "public_beta").status).toBe(1);
+      expect(verify("true", "public_beta").status).toBe(0);
+      expect(verify("false", "public_beta").status).toBe(1);
       expect(() => generateBeta({ BFF_RESERVATIONS_ENABLED: "true" })).toThrow(/closed reservation intake/);
+      generateBeta({ BFF_RESERVATIONS_ENABLED: "true", ALLOW_PUBLIC_BETA_RESERVATIONS: "true" });
+      expect(verify("true", "public_beta").status).toBe(0);
       expect(() => generateBeta({ STAGING_MODE: "unknown" })).toThrow(/STAGING_MODE/);
+      const cutoff = "2026-12-02T03:00:00Z";
+      const email = { RESERVATION_EMAIL_ENABLED: "true", RESERVATION_EMAIL_NOT_BEFORE: cutoff };
+      generateBeta(email);
+      expect(verify("false", "public_beta", "true", cutoff).status).toBe(0);
+      expect(verify("false", "public_beta", "true", cutoff, "true").status).toBe(1);
+      generateBeta({ ...email, RESERVATION_EMAIL_CRON: "true" });
+      expect(verify("false", "public_beta", "true", cutoff, "true").status).toBe(0);
+      expect(verify("false", "public_beta", "true", "2026-12-02T04:00:00Z", "true").status).toBe(1);
+      expect(() => generateBeta({ RESERVATION_EMAIL_CRON: "true" })).toThrow(/email release profile/);
+      expect(() => generateBeta({ ...email, RESERVATION_EMAIL_NOT_BEFORE: "2026-02-30T03:00:00Z" })).toThrow();
       enabled.vars.BFF_RESERVATIONS_ENABLED = "true";
       enabled.vars.BFF_APP_ENV = "production";
       writeFileSync(file, JSON.stringify(enabled));
@@ -528,6 +559,15 @@ describe("Public Beta exposure verification", () => {
         headers: { "Set-Cookie": "__Host-cbt-csrf=" + "a".repeat(43) + "; Path=/; HttpOnly; SameSite=Lax" },
       }),
     }) })).rejects.toThrow("secure CSRF cookie");
+  });
+
+  it("accepts only the approved hosted email schedule when explicitly selected", async () => {
+    const valid = publicResponses({
+      "/schedules": () => Response.json({ success: true, result: { schedules: [{ cron: "*/2 * * * *" }] } }),
+    });
+    await expect(verifyStagingExposure({ ...options, emailCron: "true", request: valid })).resolves.toBeUndefined();
+    await expect(verifyStagingExposure({ ...options, emailCron: "true", request: publicResponses() })).rejects.toThrow("Cron");
+    await expect(verifyStagingExposure({ ...options, request: valid })).rejects.toThrow("Cron");
   });
 
   it("stops before traffic changes on an exposed preview, Cron, alternate response or Access challenge", async () => {

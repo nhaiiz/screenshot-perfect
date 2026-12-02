@@ -5,9 +5,11 @@ const workersDev = "https://vnvh-staging.namhair14.workers.dev";
 const accessOrigin = "https://tight-glitter-478c.cloudflareaccess.com";
 
 export async function verifyStagingExposure({
-  mode, phase, accountId, token, request = globalThis.fetch,
+  mode, phase, accountId, token, reservationsEnabled = "false", emailCron = "false", request = globalThis.fetch,
 }) {
-  if (!["private", "public_beta"].includes(mode) || !["before", "after"].includes(phase)) {
+  if (!["private", "public_beta"].includes(mode) || !["before", "after"].includes(phase) ||
+      !["true", "false"].includes(reservationsEnabled) ||
+      !["true", "false"].includes(emailCron) || (mode !== "public_beta" && emailCron === "true")) {
     throw new Error("Invalid Staging exposure check");
   }
   const get = (url, headers) => request(url, {
@@ -39,8 +41,10 @@ export async function verifyStagingExposure({
     throw new Error("Disable both workers.dev and Worker preview URLs before Public Beta");
   }
   const schedules = await cloudflare("/schedules");
-  if (!Array.isArray(schedules?.schedules) || schedules.schedules.length !== 0) {
-    throw new Error("Expected no active Cron triggers on vnvh-staging");
+  const expectedSchedules = emailCron === "true" ? ["*/2 * * * *"] : [];
+  if (!Array.isArray(schedules?.schedules) ||
+      JSON.stringify(schedules.schedules.map((item) => item.cron)) !== JSON.stringify(expectedSchedules)) {
+    throw new Error("Unexpected Cron configuration on vnvh-staging");
   }
   const alternate = await get(workersDev);
   if (![403, 404, 410].includes(alternate.status)) {
@@ -69,9 +73,12 @@ export async function verifyStagingExposure({
       throw new Error("Public catalog verification failed: " + path);
     }
   }
+  const expectedReservationsCheck = reservationsEnabled === "true"
+    ? ["/api/v2/me/reservations", 401, "UNAUTHENTICATED"]
+    : ["/api/v2/me/reservations", 404, "NOT_FOUND"];
   for (const [path, status, code] of [
     ["/api/v2/me/profile", 401, "UNAUTHENTICATED"],
-    ["/api/v2/me/reservations", 404, "NOT_FOUND"],
+    expectedReservationsCheck,
   ]) {
     const response = await get(canonical + path);
     if (response.status !== status || (await response.json())?.error?.code !== code) {
@@ -87,6 +94,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       phase: process.argv[2],
       accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
       token: process.env.CLOUDFLARE_API_TOKEN,
+      reservationsEnabled: process.env.EXPECTED_RESERVATIONS_ENABLED ?? "false",
+      emailCron: process.env.RESERVATION_EMAIL_CRON ?? "false",
     });
     console.log("Verified Staging exposure: " + process.env.STAGING_MODE + " (" + process.argv[2] + ")");
   } catch {

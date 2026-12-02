@@ -129,9 +129,16 @@ async function deliver(
   }
 }
 
-export async function dispatchReservationConfirmations(env: ServerEnvironment, transport: Transport) {
+export async function dispatchReservationConfirmations(
+  env: ServerEnvironment,
+  transport: Transport,
+  test?: { reservationId: string; recipient: string },
+): Promise<"sent" | "retry" | "failed" | undefined> {
   if (env["BFF_RESERVATION_EMAIL_ENABLED"] !== "true") return;
   const config = validateConfig(env);
+  const notBefore = z.string().datetime().parse(env["BFF_RESERVATION_EMAIL_NOT_BEFORE"]);
+  const only = test ? uuid.parse(test.reservationId) : null;
+  const recipient = test ? z.string().email().parse(test.recipient).toLowerCase() : null;
   const dbKey = z.string().regex(/^sb_secret_[A-Za-z0-9_-]+$/).parse(env["BFF_EMAIL_SUPABASE_SECRET_KEY"]);
   const providerKey = z.string().regex(/^re_[A-Za-z0-9_-]+$/).parse(env["BFF_RESEND_API_KEY"]);
   const from = z.string().email().regex(/^[a-zA-Z0-9._+-]+@mail\.vuangonvuahoi\.id\.vn$/)
@@ -154,10 +161,16 @@ export async function dispatchReservationConfirmations(env: ServerEnvironment, t
     );
   }
 
-  for (let i = 0; i < 5; i++) {
-    const job = claimSchema.parse(await rpc("claim_reservation_confirmation_v1", {}));
+  for (let i = 0; i < (test ? 1 : 5); i++) {
+    const job = claimSchema.parse(await rpc("claim_reservation_confirmation_v2", {
+      p_not_before: notBefore,
+      p_only_reservation: only,
+    }));
     if (!job) return;
     if ("skipped" in job) continue;
+    if (test && (job.reservationId !== only || job.to.toLowerCase() !== recipient)) {
+      throw new Error("EMAIL_TEST_SCOPE_MISMATCH");
+    }
     const delivery = await deliver(transport, job, providerKey, message(job, config.appOrigin, from));
     if (await rpc("finish_reservation_confirmation_v1", {
       p_id: job.reservationId,
@@ -165,5 +178,7 @@ export async function dispatchReservationConfirmations(env: ServerEnvironment, t
       p_result: delivery.result,
       p_provider_id: delivery.providerId,
     }) !== true) throw new Error("EMAIL_LEASE_CHANGED");
+    if (test) return delivery.result;
   }
+  return undefined;
 }

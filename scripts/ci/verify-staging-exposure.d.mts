@@ -3,5 +3,7 @@ export function verifyStagingExposure(options: {
   phase: string;
   accountId?: string;
   token?: string;
+  reservationsEnabled?: string;
+  emailCron?: string;
   request?: typeof fetch;
 }): Promise<void>;
