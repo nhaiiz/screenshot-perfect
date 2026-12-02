@@ -498,8 +498,14 @@ export function Marketplace({
   const [spotlightDishId, setSpotlightDishId] = useState<string | null>(null);
   const [roulettePick, setRoulettePick] = useState<Listing | null>(null);
   const [activeSheet, setActiveSheet] = useState<"store" | "sort" | null>(null);
+  const [mobileFiltersReady, setMobileFiltersReady] = useState(false);
   const storeChipRef = useRef<HTMLButtonElement>(null);
   const sortChipRef = useRef<HTMLButtonElement>(null);
+
+  // SSR renders the chips before React attaches their dialog handlers.
+  useEffect(() => {
+    setMobileFiltersReady(true);
+  }, []);
 
   useEffect(() => {
     setSelectedStoreId(normalizedInitialStoreId);
@@ -1009,6 +1015,7 @@ export function Marketplace({
                     <button
                       ref={storeChipRef}
                       type="button"
+                      disabled={!mobileFiltersReady}
                       onClick={() => setActiveSheet("store")}
                       aria-haspopup="dialog"
                       aria-expanded={activeSheet === "store"}
@@ -1029,6 +1036,7 @@ export function Marketplace({
                     <button
                       ref={sortChipRef}
                       type="button"
+                      disabled={!mobileFiltersReady}
                       onClick={() => setActiveSheet("sort")}
                       aria-haspopup="dialog"
                       aria-expanded={activeSheet === "sort"}
