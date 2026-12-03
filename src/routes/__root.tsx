@@ -8,10 +8,19 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { AnalyticsTracker } from "@/components/analytics/analytics-tracker";
 import { ConsentBanner } from "@/components/analytics/consent-banner";
+
+const LazyDemoModeBanner =
+  import.meta.env.VITE_DEMO_MODE === "true"
+    ? lazy(() =>
+        import("@/components/marketplace-lite/demo-mode-banner").then((m) => ({
+          default: m.DemoModeBanner,
+        }))
+      )
+    : null;
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -153,6 +162,11 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <ConsentBanner />
+      {LazyDemoModeBanner && (
+        <Suspense fallback={null}>
+          <LazyDemoModeBanner />
+        </Suspense>
+      )}
       <Toaster />
     </QueryClientProvider>
   );

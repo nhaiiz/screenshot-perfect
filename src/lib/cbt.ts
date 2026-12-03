@@ -2,6 +2,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 let client: SupabaseClient | undefined;
 export function db() {
+  if (import.meta.env["VITE_DEMO_MODE"] === "true") {
+    throw new Error("Direct Supabase fallback is disabled in isolated Demo Mode.");
+  }
   if (!client) client = createClient(
     import.meta.env.VITE_SUPABASE_URL || 'https://avyotdmwfxwqnjtplxuj.supabase.co',
     import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_cJCVuRkFUeKWfANxTjIMbA_7769rL3a',
@@ -24,7 +27,12 @@ export const holdEnd = (o: Order) => Date.parse(o.hold_until || o.expires_at || 
 export const bank = import.meta.env.VITE_VIETQR_BANK || 'BIDV';
 export const account = import.meta.env.VITE_VIETQR_ACCOUNT || '5901096234';
 export const accountName = import.meta.env.VITE_VIETQR_NAME || 'TRUONG NAM HAI';
-export const qrUrl = (o: Order) => `https://img.vietqr.io/image/${bank}-${account}-compact2.png?amount=${o.gross_amount}&addInfo=${encodeURIComponent(o.ref_code)}&accountName=${encodeURIComponent(accountName)}`;
+export const qrUrl = (o: Order) => {
+  if (import.meta.env["VITE_DEMO_MODE"] === "true") {
+    return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#fffcf7"/><text x="80" y="84" text-anchor="middle" font-size="12" fill="#1f1a17">DEMO QR ${o.pickup_code || o.id}</text></svg>`)}`;
+  }
+  return `https://img.vietqr.io/image/${bank}-${account}-compact2.png?amount=${o.gross_amount}&addInfo=${encodeURIComponent(o.ref_code)}&accountName=${encodeURIComponent(accountName)}`;
+};
 export async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> { const { data, error } = await db().rpc(name, params); if (error) throw error; return data as T; }
 export function readSaved<T>(key: string, fallback: T): T { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; } }
 export function save(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage may be unavailable in private browsing. */ } }

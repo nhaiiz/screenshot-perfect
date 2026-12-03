@@ -27,6 +27,17 @@ export function getAnalyticsConfig(): AnalyticsConfig {
       ? "staging"
       : "development";
 
+  if (import.meta.env["VITE_DEMO_MODE"] === "true") {
+    return {
+      env,
+      posthogKey: null,
+      posthogHost: DEFAULT_POSTHOG_HOST,
+      projectId: POSTHOG_PROJECT_ID,
+      isValid: false,
+      reason: "Analytics disabled in isolated Demo Mode",
+    };
+  }
+
   const posthogKey = import.meta.env["VITE_POSTHOG_KEY"]?.trim() || null;
   const posthogHost =
     import.meta.env["VITE_POSTHOG_HOST"]?.trim() || DEFAULT_POSTHOG_HOST;
