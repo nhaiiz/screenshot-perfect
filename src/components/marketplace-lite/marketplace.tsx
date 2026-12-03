@@ -60,10 +60,12 @@ import { trackEvent } from "@/lib/marketplace/events";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import { CinematicStage } from "./cinematic-stage";
 import { DinnerEdition } from "./dinner-edition/dinner-edition";
+import { EditorialMobileHero } from "./editorial-mobile-hero";
 import { ExploreFilterSheet, type FilterSheetOption } from "./explore-filter-sheet";
 import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 
 import "./marketplace.css";
+import "./m04-mobile-landing.css";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -821,7 +823,11 @@ export function Marketplace({
   }, [category, query, sort, showStorytelling, viewMode, listings.length]);
 
   return (
-    <div className="marketplace-page" data-type="product" id="dau-trang">
+    <div
+      className={`marketplace-page ${embeddedDinnerEdition ? "marketplace-shell--m04-landing" : ""}`}
+      data-type="product"
+      id="dau-trang"
+    >
       <a
         className="marketplace-skip"
         href={embeddedDinnerEdition ? "#dinner-edition" : "#danh-muc"}
@@ -886,7 +892,26 @@ export function Marketplace({
       </header>
 
       <main>
-        {showStorytelling && <CinematicStage />}
+        {showStorytelling && (
+          <>
+            <div className="vnvh-m04-desktop-only">
+              <CinematicStage />
+            </div>
+            <div className="vnvh-m04-mobile-only">
+              <EditorialMobileHero
+                listings={visibleCatalog}
+                operationalListings={liveCatalog}
+                nowMs={nowMs}
+                catalogStatus={catalogStatus}
+                onRetry={() => setCatalogAttempt((n) => n + 1)}
+                onExploreClick={() => {
+                  const target = document.getElementById("dinner-edition");
+                  target?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              />
+            </div>
+          </>
+        )}
 
         {embeddedDinnerEdition ? (
           <DinnerEdition

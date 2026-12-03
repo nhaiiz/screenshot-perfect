@@ -23,6 +23,8 @@ import { DinnerFlipClock } from "./dinner-flip-clock";
 import { DinnerGallery } from "./dinner-gallery";
 import { BehindTheDinner } from "./behind-the-dinner";
 import { DinnerRoulette } from "./dinner-roulette";
+import { InteractiveDinnerTimeline } from "../interactive-dinner-timeline";
+import { ThreeStepsJourney } from "../three-steps-journey";
 import "./dinner-edition.css";
 
 export interface DinnerEditionProps {
@@ -335,7 +337,7 @@ function DinnerEditionContent({
   return (
     <div
       id="dinner-edition"
-      className={`v6-unified-page-root ${embedded ? "cbt-dinner-edition-embedded" : ""}`}
+      className={`v6-unified-page-root ${embedded ? "cbt-dinner-edition-embedded vnvh-m04-landing-embedded" : ""}`}
     >
       <span id="danh-muc" className="sr-only" aria-hidden="true" />
 
@@ -400,8 +402,14 @@ function DinnerEditionContent({
         <div className="cbt-embedded-flow">
           <div className="v6-unified-main cbt-embedded-gallery-wrap">{gallery}</div>
 
-          {/* Signature Full-Bleed Forest Green Dinner Clock with Ticket Perforation */}
+          {/* Signature Dinner Clock */}
           <DinnerFlipClock listings={scheduleListings} variant="forest" />
+
+          {/* M04.3 Mobile-only: Interactive Dinner Timeline + Three Steps Motion */}
+          <div className="vnvh-m04-mobile-only">
+            <InteractiveDinnerTimeline listings={scheduleListings} nowMs={effectiveNowMs} />
+            <ThreeStepsJourney />
+          </div>
 
           <div className="v6-unified-main cbt-embedded-kitchen-wrap">
             <BehindTheDinner
