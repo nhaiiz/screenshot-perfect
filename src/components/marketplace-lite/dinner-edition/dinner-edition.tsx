@@ -384,7 +384,14 @@ function DinnerEditionContent({
       )}
 
       {/* STANDALONE COMPOSITION (/v10) */}
-      {!embedded && <DinnerFlipClock listings={scheduleListings} variant="forest" />}
+      {!embedded && (
+        <DinnerFlipClock
+          listings={scheduleListings}
+          variant="forest"
+          nowMs={effectiveNowMs}
+          isStaleCache={catalogStatus === "error" && scheduleListings.length > 0}
+        />
+      )}
 
       {!embedded ? (
         <main className="v6-unified-main">
@@ -403,7 +410,12 @@ function DinnerEditionContent({
           <div className="v6-unified-main cbt-embedded-gallery-wrap">{gallery}</div>
 
           {/* Signature Dinner Clock */}
-          <DinnerFlipClock listings={scheduleListings} variant="forest" />
+          <DinnerFlipClock
+            listings={scheduleListings}
+            variant="forest"
+            nowMs={effectiveNowMs}
+            isStaleCache={catalogStatus === "error" && scheduleListings.length > 0}
+          />
 
           {/* M04.3 Mobile-only: Interactive Dinner Timeline + Three Steps Motion */}
           <div className="vnvh-m04-mobile-only">

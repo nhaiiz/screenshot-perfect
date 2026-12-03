@@ -44,3 +44,7 @@ dist-ssr
 
 # Local skills and cache
 .taste-skill/
+
+# Playwright generated artifacts
+test-results/
+playwright-report/

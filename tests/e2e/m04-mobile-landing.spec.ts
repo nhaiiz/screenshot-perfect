@@ -5,8 +5,8 @@ test.describe("VNVH M04.3.1 — Mobile Landing Geometry & Isolation", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(800);
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(500);
 
     const sticky = page.getByTestId("m04-sticky-cta");
     await expect(sticky).toHaveCount(0);

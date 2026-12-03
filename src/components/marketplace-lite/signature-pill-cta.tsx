@@ -58,6 +58,11 @@ export function SignaturePillCta({
       return;
     }
 
+    const syncFromRect = () => {
+      const rect = target.getBoundingClientRect();
+      setScrolledPastPrimary(rect.bottom <= 0);
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
@@ -69,7 +74,12 @@ export function SignaturePillCta({
     );
 
     observer.observe(target);
-    return () => observer.disconnect();
+    syncFromRect();
+    window.addEventListener("scroll", syncFromRect, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", syncFromRect);
+    };
   }, [enableSticky, isMobileViewport]);
 
   useEffect(() => {
