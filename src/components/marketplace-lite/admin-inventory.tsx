@@ -176,7 +176,46 @@ export function validateBagScheduleDraft(
 }
 
 export type AdminBagLifecycle = "active" | "upcoming" | "recoverable" | "draft" | "completed";
-export type AdminBagLifecycleFilter = "actionable" | "active" | "upcoming" | "draft" | "completed" | "all";
+export type AdminBagOperationalSubstate =
+  | "active"
+  | "upcoming"
+  | "recoverable"
+  | "draft"
+  | "intake_closed"
+  | "fulfillment_completed";
+export type AdminBagLifecycleFilter =
+  | "operational"
+  | "actionable"
+  | "active"
+  | "upcoming"
+  | "recoverable"
+  | "draft"
+  | "completed"
+  | "all";
+export type AdminBagSortOrder = "newest_date" | "oldest_date" | "stock_asc" | "price_asc";
+export const ADMIN_BAG_PAGE_SIZE = 20;
+
+export function classifyAdminBagOperationalSubstate(
+  bag: Pick<
+    Bag,
+    | "availability"
+    | "publicationState"
+    | "stock"
+    | "reservationOpensAt"
+    | "reservationClosesAt"
+    | "pickupStartsAt"
+    | "pickupEndsAt"
+  >,
+  nowMs: number = Date.now(),
+): AdminBagOperationalSubstate {
+  const lifecycle = classifyAdminBagLifecycle(bag, nowMs);
+  if (lifecycle !== "completed") return lifecycle;
+  const endsMs = parseTimestampMs(bag.pickupEndsAt);
+  if (endsMs !== undefined && nowMs < endsMs) {
+    return "intake_closed";
+  }
+  return "fulfillment_completed";
+}
 
 function parseTimestampMs(iso: string | null | undefined): number | undefined {
   if (!iso) return undefined;
@@ -250,7 +289,16 @@ export function matchesAdminBagLifecycleFilter(
 ): boolean {
   if (filter === "all") return true;
   const lifecycle = classifyAdminBagLifecycle(bag, nowMs);
-  if (filter === "actionable") return lifecycle !== "completed";
+  const substate = classifyAdminBagOperationalSubstate(bag, nowMs);
+  if (filter === "actionable") {
+    return lifecycle !== "completed";
+  }
+  if (filter === "operational") {
+    return substate === "intake_closed" || lifecycle !== "completed";
+  }
+  if (filter === "completed") {
+    return lifecycle === "completed";
+  }
   return lifecycle === filter;
 }
 
@@ -418,7 +466,14 @@ export function AdminInventory({
   const [isErrorMessage, setIsErrorMessage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [storeStateFilter, setStoreStateFilter] = useState<"ALL" | PartnerPublicationState>("ALL");
-  const [bagLifecycleFilter, setBagLifecycleFilter] = useState<AdminBagLifecycleFilter>("actionable");
+  const [storeSearchQuery, setStoreSearchQuery] = useState("");
+  const [bagLifecycleFilter, setBagLifecycleFilter] = useState<AdminBagLifecycleFilter>("operational");
+  const [bagSearchQuery, setBagSearchQuery] = useState("");
+  const [bagStoreFilter, setBagStoreFilter] = useState("ALL");
+  const [bagDateFrom, setBagDateFrom] = useState("");
+  const [bagDateTo, setBagDateTo] = useState("");
+  const [bagSort, setBagSort] = useState<AdminBagSortOrder>("newest_date");
+  const [bagPage, setBagPage] = useState(1);
   const nowMs = useLiveClock();
   const [pending, setPending] = useState<Record<string, StockIntent>>({});
   const [stockDraft, setStockDraft] = useState<StockDraftState | null>(null);
@@ -883,10 +938,18 @@ export function AdminInventory({
     });
   }
 
-  const filteredStores =
-    storeStateFilter === "ALL"
-      ? stores
-      : stores.filter((s) => s.publicationState === storeStateFilter);
+  const normalizedStoreQuery = storeSearchQuery.trim().toLowerCase();
+  const filteredStores = stores.filter((s) => {
+    if (storeStateFilter !== "ALL" && s.publicationState !== storeStateFilter) return false;
+    if (
+      normalizedStoreQuery &&
+      !s.name.toLowerCase().includes(normalizedStoreQuery) &&
+      !s.address.toLowerCase().includes(normalizedStoreQuery)
+    ) {
+      return false;
+    }
+    return true;
+  });
   const storeCounts = {
     ALL: stores.length,
     DRAFT: stores.filter((s) => s.publicationState === "DRAFT").length,
@@ -1005,9 +1068,21 @@ export function AdminInventory({
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-stone-500">
-              Đối tác mới mặc định là <strong>DRAFT</strong> và chỉ hiển thị công khai khi ở trạng thái <strong>ACTIVE</strong>.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="relative min-w-[220px] flex-1 max-w-sm">
+                <input
+                  type="search"
+                  value={storeSearchQuery}
+                  onChange={(e) => setStoreSearchQuery(e.target.value)}
+                  placeholder="Tìm quán theo tên hoặc địa chỉ…"
+                  aria-label="Tìm quán theo tên hoặc địa chỉ"
+                  className={inputClass}
+                />
+              </div>
+              <p className="text-[11px] text-stone-500">
+                Đối tác mới mặc định là <strong>DRAFT</strong> và chỉ hiển thị công khai khi ở trạng thái <strong>ACTIVE</strong>.
+              </p>
+            </div>
           </div>
 
           {filteredStores.length === 0 ? (
@@ -1409,54 +1484,193 @@ export function AdminInventory({
           </details>
 
           {(() => {
-            const lifecycleCounts = {
-              actionable: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "actionable", nowMs)).length,
-              active: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "active", nowMs)).length,
-              upcoming: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "upcoming", nowMs)).length,
-              draft: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "draft", nowMs)).length,
-              completed: bags.filter((bag) => matchesAdminBagLifecycleFilter(bag, "completed", nowMs)).length,
-              all: bags.length,
+            const normalizedBagQuery = bagSearchQuery.trim().toLowerCase();
+            const matchesOtherBagFilters = (bag: Bag) => {
+              if (bagStoreFilter !== "ALL" && bag.store_id !== bagStoreFilter) return false;
+              if (bagDateFrom && bag.active_date < bagDateFrom) return false;
+              if (bagDateTo && bag.active_date > bagDateTo) return false;
+              if (normalizedBagQuery) {
+                const storeName =
+                  stores.find((store) => store.id === bag.store_id)?.name ?? "";
+                const haystack = `${bag.title} ${storeName}`.toLowerCase();
+                if (!haystack.includes(normalizedBagQuery)) return false;
+              }
+              return true;
             };
-            const filteredBags = bags.filter((bag) =>
-              matchesAdminBagLifecycleFilter(bag, bagLifecycleFilter, nowMs),
-            );
+
+            const scopedBags = bags.filter(matchesOtherBagFilters);
+            const lifecycleCounts = {
+              operational: scopedBags.filter((bag) =>
+                matchesAdminBagLifecycleFilter(bag, "operational", nowMs),
+              ).length,
+              upcoming: scopedBags.filter((bag) =>
+                matchesAdminBagLifecycleFilter(bag, "upcoming", nowMs),
+              ).length,
+              recoverable: scopedBags.filter((bag) =>
+                matchesAdminBagLifecycleFilter(bag, "recoverable", nowMs),
+              ).length,
+              draft: scopedBags.filter((bag) =>
+                matchesAdminBagLifecycleFilter(bag, "draft", nowMs),
+              ).length,
+              completed: scopedBags.filter((bag) =>
+                matchesAdminBagLifecycleFilter(bag, "completed", nowMs),
+              ).length,
+              all: scopedBags.length,
+            };
+
+            const filteredBags = scopedBags
+              .filter((bag) => matchesAdminBagLifecycleFilter(bag, bagLifecycleFilter, nowMs))
+              .sort((a, b) => {
+                if (bagSort === "oldest_date") {
+                  return a.active_date.localeCompare(b.active_date) || a.title.localeCompare(b.title);
+                }
+                if (bagSort === "stock_asc") {
+                  return a.stock - b.stock || b.active_date.localeCompare(a.active_date);
+                }
+                if (bagSort === "price_asc") {
+                  return a.rescue_price - b.rescue_price || b.active_date.localeCompare(a.active_date);
+                }
+                return b.active_date.localeCompare(a.active_date) || a.title.localeCompare(b.title);
+              });
+
+            const totalPages = Math.max(1, Math.ceil(filteredBags.length / ADMIN_BAG_PAGE_SIZE));
+            const safePage = Math.min(Math.max(1, bagPage), totalPages);
+            const pageStart = (safePage - 1) * ADMIN_BAG_PAGE_SIZE;
+            const paginatedBags = filteredBags.slice(pageStart, pageStart + ADMIN_BAG_PAGE_SIZE);
+            const rangeStart = filteredBags.length === 0 ? 0 : pageStart + 1;
+            const rangeEnd = Math.min(filteredBags.length, pageStart + paginatedBags.length);
+
             const filterOptions: Array<{ id: AdminBagLifecycleFilter; label: string; count: number }> = [
-              { id: "actionable", label: "Cần xử lý", count: lifecycleCounts.actionable },
-              { id: "active", label: "Đang mở (Active)", count: lifecycleCounts.active },
-              { id: "upcoming", label: "Sắp mở (Upcoming)", count: lifecycleCounts.upcoming },
-              { id: "draft", label: "Nháp (Draft)", count: lifecycleCounts.draft },
-              { id: "completed", label: "Đã đóng / Hết (Completed)", count: lifecycleCounts.completed },
+              { id: "operational", label: "Đang vận hành", count: lifecycleCounts.operational },
+              { id: "upcoming", label: "Sắp mở", count: lifecycleCounts.upcoming },
+              { id: "recoverable", label: "Tạm ngừng / cần xử lý", count: lifecycleCounts.recoverable },
+              { id: "draft", label: "Bản nháp", count: lifecycleCounts.draft },
+              { id: "completed", label: "Đã kết thúc · Đã đóng / Hết (Completed)", count: lifecycleCounts.completed },
               { id: "all", label: "Tất cả (All)", count: lifecycleCounts.all },
             ];
             return (
               <>
-                <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Lọc vòng đời túi">
-                  {filterOptions.map((opt) => {
-                    const selected = bagLifecycleFilter === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        onClick={() => setBagLifecycleFilter(opt.id)}
-                        className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                          selected
-                            ? "border-[#C3441B] bg-[#C3441B] text-white"
-                            : "border-[#D4D8D6] bg-white text-[#182420] hover:border-[#FF884D] hover:bg-[#FFF0E6]"
-                        }`}
-                      >
-                        <span>{opt.label}</span>
-                        <span
-                          className={`rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums ${
-                            selected ? "bg-white/20 text-white" : "bg-[#F7F8F7] text-[#54625E]"
+                <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-3.5">
+                  <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Lọc vòng đời túi">
+                    {filterOptions.map((opt) => {
+                      const selected = bagLifecycleFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={selected}
+                          onClick={() => {
+                            setBagLifecycleFilter(opt.id);
+                            setBagPage(1);
+                          }}
+                          className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                            selected
+                              ? "border-[#C3441B] bg-[#C3441B] text-white"
+                              : "border-[#D4D8D6] bg-white text-[#182420] hover:border-[#FF884D] hover:bg-[#FFF0E6]"
                           }`}
                         >
-                          {opt.count}
-                        </span>
+                          <span>{opt.label}</span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.2 text-[11px] font-bold tabular-nums ${
+                              selected ? "bg-white/20 text-white" : "bg-[#F7F8F7] text-[#54625E]"
+                            }`}
+                          >
+                            {opt.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* M05.4 Search, Store, Date Range & Sort Controls */}
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                    <input
+                      type="search"
+                      value={bagSearchQuery}
+                      onChange={(e) => {
+                        setBagSearchQuery(e.target.value);
+                        setBagPage(1);
+                      }}
+                      placeholder="Tìm theo tên túi hoặc quán…"
+                      aria-label="Tìm theo tên túi hoặc quán"
+                      className={inputClass}
+                    />
+                    <select
+                      value={bagStoreFilter}
+                      onChange={(e) => {
+                        setBagStoreFilter(e.target.value);
+                        setBagPage(1);
+                      }}
+                      aria-label="Lọc theo cửa hàng"
+                      className={inputClass}
+                    >
+                      <option value="ALL">Tất cả cửa hàng ({stores.length})</option>
+                      {stores.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="date"
+                      value={bagDateFrom}
+                      onChange={(e) => {
+                        setBagDateFrom(e.target.value);
+                        setBagPage(1);
+                      }}
+                      aria-label="Từ ngày phục vụ"
+                      className={inputClass}
+                    />
+                    <input
+                      type="date"
+                      value={bagDateTo}
+                      onChange={(e) => {
+                        setBagDateTo(e.target.value);
+                        setBagPage(1);
+                      }}
+                      aria-label="Đến ngày phục vụ"
+                      className={inputClass}
+                    />
+                    <select
+                      value={bagSort}
+                      onChange={(e) => {
+                        setBagSort(e.target.value as AdminBagSortOrder);
+                        setBagPage(1);
+                      }}
+                      aria-label="Sắp xếp danh sách túi"
+                      className={inputClass}
+                    >
+                      <option value="newest_date">Ngày phục vụ: Mới nhất</option>
+                      <option value="oldest_date">Ngày phục vụ: Cũ nhất</option>
+                      <option value="stock_asc">Tồn kho: Thấp → Cao</option>
+                      <option value="price_asc">Giá thu tại quầy: Thấp → Cao</option>
+                    </select>
+                  </div>
+
+                  {/* Honest pagination & total scope disclosure */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#54625E]">
+                    <span data-testid="admin-bag-pagination-summary">
+                      Hiển thị <strong>{rangeStart}–{rangeEnd}</strong> trên{" "}
+                      <strong>{filteredBags.length}</strong> túi khớp bộ lọc (trong tổng{" "}
+                      <strong>{bags.length}</strong> túi đã tải).
+                    </span>
+                    {(bagSearchQuery || bagStoreFilter !== "ALL" || bagDateFrom || bagDateTo) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBagSearchQuery("");
+                          setBagStoreFilter("ALL");
+                          setBagDateFrom("");
+                          setBagDateTo("");
+                          setBagPage(1);
+                        }}
+                        className="cursor-pointer font-semibold text-[#C3441B] hover:underline"
+                      >
+                        Xóa bộ lọc tìm kiếm
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
                 </div>
 
                 {bags.length === 0 ? (
@@ -1465,90 +1679,110 @@ export function AdminInventory({
                   </div>
                 ) : filteredBags.length === 0 ? (
                   <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600 space-y-3">
-                    <p>Không có túi nào trong nhóm lọc hiện tại.</p>
+                    <p>Không có túi nào khớp với bộ lọc hiện tại.</p>
                     <button
                       type="button"
-                      onClick={() => setBagLifecycleFilter("all")}
+                      onClick={() => {
+                        setBagLifecycleFilter("all");
+                        setBagSearchQuery("");
+                        setBagStoreFilter("ALL");
+                        setBagDateFrom("");
+                        setBagDateTo("");
+                        setBagPage(1);
+                      }}
                       className={secondaryBtnClass}
                     >
                       Xem tất cả {bags.length} túi (bao gồm lịch sử)
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-3.5">
-                    {filteredBags.map((bag) => {
-                      const storeName =
-                        stores.find((store) => store.id === bag.store_id)?.name ??
-                        "Cửa hàng không còn trong danh mục";
-                      const effectiveAvailability = resolveAdminBagEffectiveAvailability(bag, nowMs);
-                      const badge = bagAvailabilityBadge(effectiveAvailability, bag.stock);
-                      const partnerBadge = publicationBadge(bag.publicationState);
-                      const catalogVis = bagCatalogVisibilityStatus(bag, nowMs);
-                const pendingRetry = pending[bag.id];
-                const isAdjustingThisBag = stockDraft?.bagId === bag.id;
-                const projectedStock = isAdjustingThisBag
-                  ? Math.max(0, bag.stock + stockDraft.delta)
-                  : bag.stock;
+                  <>
+                    <div className="space-y-2.5">
+                      {paginatedBags.map((bag) => {
+                        const storeName =
+                          stores.find((store) => store.id === bag.store_id)?.name ??
+                          "Cửa hàng không còn trong danh mục";
+                        const effectiveAvailability = resolveAdminBagEffectiveAvailability(bag, nowMs);
+                        const substate = classifyAdminBagOperationalSubstate(bag, nowMs);
+                        const badge = bagAvailabilityBadge(effectiveAvailability, bag.stock);
+                        const partnerBadge = publicationBadge(bag.publicationState);
+                        const catalogVis = bagCatalogVisibilityStatus(bag, nowMs);
+                        const pendingRetry = pending[bag.id];
+                        const isAdjustingThisBag = stockDraft?.bagId === bag.id;
+                        const projectedStock = isAdjustingThisBag
+                          ? Math.max(0, bag.stock + stockDraft.delta)
+                          : bag.stock;
 
-                return (
-                  <article
-                    key={bag.id}
-                    className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs"
-                  >
-                    {/* Row Header: Bag identity, Stock KPI & Operational Status */}
-                    <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="font-display text-lg font-bold text-[#182420]">
-                            {bag.title}
-                          </h2>
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}
+                        return (
+                          <article
+                            key={bag.id}
+                            data-testid="admin-bag-row"
+                            className="space-y-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-2xs sm:p-4"
                           >
-                            {badge.label}
-                          </span>
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${partnerBadge.className}`}
-                          >
-                            {partnerBadge.shortLabel}
-                          </span>
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${catalogVis.className}`}
-                          >
-                            {catalogVis.label}
-                          </span>
-                        </div>
-                        <p className="text-xs text-stone-600">
-                          <span className="font-semibold text-stone-800">{storeName}</span> · Ngày{" "}
-                          {formatVietnamDate(bag.active_date) || bag.active_date}
-                          {bag.pickupStartsAt
-                            ? ` · Mở nhận: ${vietnamDateTime.format(new Date(bag.pickupStartsAt))}`
-                            : ""}
-                          {bag.publicationState !== "ACTIVE"
-                            ? " · Ẩn khỏi khách do đối tác chưa công bố (ACTIVE)"
-                            : ""}
-                        </p>
-                      </div>
+                            {/* Compact Row Header: Bag identity, Stock KPI & Operational Status */}
+                            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <h2 className="font-display text-base font-bold text-[#182420] sm:text-lg">
+                                    {bag.title}
+                                  </h2>
+                                  <span
+                                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}
+                                  >
+                                    {badge.label}
+                                  </span>
+                                  {substate === "intake_closed" && (
+                                    <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                                      Đã đóng nhận đơn (đang trả hàng)
+                                    </span>
+                                  )}
+                                  {substate === "fulfillment_completed" && (
+                                    <span className="inline-flex items-center rounded-full border border-stone-300 bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
+                                      Đã kết thúc nhận hàng
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${partnerBadge.className}`}
+                                  >
+                                    {partnerBadge.shortLabel}
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${catalogVis.className}`}
+                                  >
+                                    {catalogVis.label}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-stone-600">
+                                  <span className="font-semibold text-stone-800">{storeName}</span> · Ngày{" "}
+                                  {formatVietnamDate(bag.active_date) || bag.active_date}
+                                  {bag.pickupStartsAt
+                                    ? ` · Mở nhận: ${vietnamDateTime.format(new Date(bag.pickupStartsAt))}`
+                                    : ""}
+                                  {bag.publicationState !== "ACTIVE"
+                                    ? " · Ẩn khỏi khách do đối tác chưa công bố (ACTIVE)"
+                                    : ""}
+                                </p>
+                              </div>
 
-                      <div className="flex flex-wrap items-center gap-4 border-t border-[#E8E8E8] pt-3 lg:border-t-0 lg:pt-0">
-                        <div className="min-w-[96px]">
-                          <div className="text-[11px] font-semibold tracking-wider text-[#54625E] uppercase">
-                            Tồn hiện tại
-                          </div>
-                          <div className="font-display text-xl font-bold text-[#182420] tabular-nums">
-                            {bag.stock} phần
-                          </div>
-                        </div>
-                        <div className="min-w-[110px]">
-                          <div className="text-[11px] font-semibold tracking-wider text-[#54625E] uppercase">
-                            Thu tại quầy
-                          </div>
-                          <div className="font-display text-xl font-bold text-[#E55A2B] tabular-nums">
-                            {formatPrice(bag.rescue_price)}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                              <div className="flex flex-wrap items-center gap-4 border-t border-[#E8E8E8] pt-2.5 lg:border-t-0 lg:pt-0">
+                                <div className="min-w-[84px]">
+                                  <div className="text-[10px] font-semibold tracking-wider text-[#54625E] uppercase">
+                                    Tồn hiện tại
+                                  </div>
+                                  <div className="font-display text-lg font-bold text-[#182420] tabular-nums">
+                                    {bag.stock} phần
+                                  </div>
+                                </div>
+                                <div className="min-w-[96px]">
+                                  <div className="text-[10px] font-semibold tracking-wider text-[#54625E] uppercase">
+                                    Thu tại quầy
+                                  </div>
+                                  <div className="font-display text-lg font-bold text-[#E55A2B] tabular-nums">
+                                    {formatPrice(bag.rescue_price)}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
 
                     {/* Action Toolbar */}
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-3.5">
@@ -1924,6 +2158,33 @@ export function AdminInventory({
                 );
               })}
             </div>
+
+            {totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs text-[#54625E]">
+                <span>
+                  Trang <strong>{safePage}</strong> / <strong>{totalPages}</strong> ({ADMIN_BAG_PAGE_SIZE} túi / trang)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setBagPage((p) => Math.max(1, p - 1))}
+                    className={secondaryBtnClass}
+                  >
+                    Trang trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setBagPage((p) => Math.min(totalPages, p + 1))}
+                    className={secondaryBtnClass}
+                  >
+                    Trang sau
+                  </button>
+                </div>
+              </div>
+            )}
+            </>
           )}
               </>
             );
