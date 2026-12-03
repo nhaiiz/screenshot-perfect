@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import { useScrollRevealOnce } from "@/lib/marketplace/scroll-motion";
 import { ArrowRight, ArrowUpRight, Bell, Clock, X } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatVietnamTime } from "@/lib/marketplace/checkout";
@@ -352,9 +353,15 @@ export function DinnerFlipClock({
     setShowReminderModal(true);
   };
 
+  const clockSectionRef = useRef<HTMLElement | null>(null);
+  const { motionClassName: clockMotionClass } = useScrollRevealOnce(clockSectionRef, {
+    threshold: 0.14,
+  });
+
   return (
     <section
-      className={`cbt-flip-clock-bar cbt-next-dinner-section is-variant-${variant}`}
+      ref={clockSectionRef}
+      className={`cbt-flip-clock-bar cbt-next-dinner-section is-variant-${variant} ${clockMotionClass}`.trim()}
       aria-label="Khung giờ hoạt động và lịch mở nhận Vừa Ngon Vừa Hời"
     >
       <div className="sr-only" aria-live="polite">
@@ -380,7 +387,7 @@ export function DinnerFlipClock({
               <span className="cbt-next-dinner-timezone">Giờ Việt Nam · GMT+7</span>
             </div>
 
-            <h3 className="cbt-next-dinner-headline">
+            <h3 className="cbt-next-dinner-headline vnvh-m04-reveal-heading">
               {activeItem && mode === "upcoming_countdown" ? (
                 <>
                   Bữa tối tiếp theo mở nhận lúc{" "}
@@ -398,10 +405,10 @@ export function DinnerFlipClock({
               )}
             </h3>
 
-            <p className="cbt-next-dinner-subhead">{headlineSubtext}</p>
+            <p className="cbt-next-dinner-subhead vnvh-m04-reveal-lead">{headlineSubtext}</p>
 
             {/* Horizontal Compact Light Flip Clock + Selected Kitchen Mini Summary */}
-            <div className="cbt-next-dinner-clock-block">
+            <div className="cbt-next-dinner-clock-block vnvh-m04-reveal-block">
               <div className="cbt-clock-instrument-wrap">
                 <div className="cbt-split-flap-display">
                   {/* GIỜ */}

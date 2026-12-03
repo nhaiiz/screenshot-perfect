@@ -1,0 +1,198 @@
+/* ==========================================================================
+   M04.4 — THE DINNER IN MOTION
+   Shared Scroll-Triggered Motion System scoped strictly to `.marketplace-shell--m04-landing`
+   Zero global impact on /admin, /explore, /bags/$id, or /my-reservations.
+   ========================================================================== */
+
+.marketplace-shell--m04-landing {
+  --vnvh-motion-duration: 620ms;
+  --vnvh-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --vnvh-motion-stagger: 90ms;
+  --vnvh-motion-translate-y: 18px;
+}
+
+@media (min-width: 768px) {
+  .marketplace-shell--m04-landing {
+    --vnvh-motion-translate-y: 28px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   A. Editorial Text Reveal (Heading + 100ms Lead Delay)
+   -------------------------------------------------------------------------- */
+.marketplace-shell--m04-landing .vnvh-motion-armed .vnvh-m04-reveal-heading,
+.marketplace-shell--m04-landing .vnvh-motion-armed .vnvh-m04-reveal-lead,
+.marketplace-shell--m04-landing .vnvh-motion-armed .vnvh-m04-reveal-block {
+  opacity: 0;
+  transform: translate3d(0, var(--vnvh-motion-translate-y), 0);
+}
+
+.marketplace-shell--m04-landing .vnvh-m04-reveal-heading,
+.marketplace-shell--m04-landing .vnvh-m04-reveal-lead,
+.marketplace-shell--m04-landing .vnvh-m04-reveal-block {
+  transition:
+    opacity var(--vnvh-motion-duration) var(--vnvh-motion-ease),
+    transform var(--vnvh-motion-duration) var(--vnvh-motion-ease);
+}
+
+.marketplace-shell--m04-landing .vnvh-m04-reveal-lead {
+  transition-delay: 100ms;
+}
+
+.marketplace-shell--m04-landing .vnvh-motion-revealed .vnvh-m04-reveal-heading,
+.marketplace-shell--m04-landing .vnvh-motion-revealed .vnvh-m04-reveal-lead,
+.marketplace-shell--m04-landing .vnvh-motion-revealed .vnvh-m04-reveal-block {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* --------------------------------------------------------------------------
+   B. Dinner Gallery (Mask + 1.06->1.0 Image Reveal + Staggered Filmstrip Cards)
+   -------------------------------------------------------------------------- */
+.marketplace-shell--m04-landing .cbt-gallery-stage.vnvh-motion-armed .cbt-gallery-photo-inner {
+  clip-path: inset(8% 0 0 0 round 20px);
+  opacity: 0.72;
+}
+
+.marketplace-shell--m04-landing .cbt-gallery-stage .cbt-gallery-photo-inner {
+  transition:
+    clip-path 720ms var(--vnvh-motion-ease),
+    opacity 540ms var(--vnvh-motion-ease);
+}
+
+.marketplace-shell--m04-landing .cbt-gallery-stage.vnvh-motion-revealed .cbt-gallery-photo-inner {
+  clip-path: inset(0 0 0 0 round 20px);
+  opacity: 1;
+}
+
+.marketplace-shell--m04-landing .cbt-gallery-stage.vnvh-motion-armed .cbt-gallery-hero-img {
+  transform: scale(1.06);
+}
+
+.marketplace-shell--m04-landing .cbt-gallery-stage .cbt-gallery-hero-img {
+  transition: transform 760ms var(--vnvh-motion-ease);
+}
+
+.marketplace-shell--m04-landing .cbt-gallery-stage.vnvh-motion-revealed .cbt-gallery-hero-img {
+  transform: scale(1);
+}
+
+.marketplace-shell--m04-landing .cbt-filmstrip-section.vnvh-motion-armed .cbt-filmstrip-item {
+  opacity: 0;
+  transform: translate3d(0, var(--vnvh-motion-translate-y), 0);
+}
+
+.marketplace-shell--m04-landing .cbt-filmstrip-section .cbt-filmstrip-item {
+  transition:
+    opacity 560ms var(--vnvh-motion-ease),
+    transform 560ms var(--vnvh-motion-ease);
+  transition-delay: calc(var(--vnvh-stagger-index, 0) * var(--vnvh-motion-stagger));
+}
+
+.marketplace-shell--m04-landing .cbt-filmstrip-section.vnvh-motion-revealed .cbt-filmstrip-item {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* --------------------------------------------------------------------------
+   C. Dinner Clock (Sequential Container -> Heading -> Supporting Info)
+   Preserves FlipDigit countdown engine untouched.
+   -------------------------------------------------------------------------- */
+.marketplace-shell--m04-landing .cbt-flip-clock-bar.vnvh-motion-armed .cbt-next-dinner-card {
+  opacity: 0;
+  transform: translate3d(0, var(--vnvh-motion-translate-y), 0);
+}
+
+.marketplace-shell--m04-landing .cbt-flip-clock-bar .cbt-next-dinner-card {
+  transition:
+    opacity 600ms var(--vnvh-motion-ease),
+    transform 600ms var(--vnvh-motion-ease);
+}
+
+.marketplace-shell--m04-landing .cbt-flip-clock-bar.vnvh-motion-revealed .cbt-next-dinner-card {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* --------------------------------------------------------------------------
+   D. Interactive Dinner Timeline (Staggered Rows + Horizontal Bar Draw)
+   -------------------------------------------------------------------------- */
+.marketplace-shell--m04-landing .vnvh-m04-timeline-section.vnvh-motion-armed .vnvh-m04-timeline-item {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+}
+
+.marketplace-shell--m04-landing .vnvh-m04-timeline-section .vnvh-m04-timeline-item {
+  transition:
+    opacity 520ms var(--vnvh-motion-ease),
+    transform 520ms var(--vnvh-motion-ease);
+  transition-delay: calc(var(--vnvh-stagger-index, 0) * 80ms);
+}
+
+.marketplace-shell--m04-landing .vnvh-m04-timeline-section.vnvh-motion-revealed .vnvh-m04-timeline-item {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.marketplace-shell--m04-landing .vnvh-m04-timeline-section.vnvh-motion-armed .vnvh-m04-timeline-bar-fill {
+  transform: scaleX(0);
+}
+
+.marketplace-shell--m04-landing .vnvh-m04-timeline-section .vnvh-m04-timeline-bar-fill {
+  transform-origin: left center;
+  transform: scaleX(1);
+  transition: transform 680ms var(--vnvh-motion-ease);
+  transition-delay: calc(180ms + var(--vnvh-stagger-index, 0) * 80ms);
+}
+
+.marketplace-shell--m04-landing .vnvh-m04-timeline-section.vnvh-motion-revealed .vnvh-m04-timeline-bar-fill {
+  transform: scaleX(1);
+}
+
+/* --------------------------------------------------------------------------
+   F. Behind the Dinner (Independent Copy Reveal + Staggered Entries)
+   -------------------------------------------------------------------------- */
+.marketplace-shell--m04-landing .v6-kitchen-section.vnvh-motion-armed .v6-kitchen-entry {
+  opacity: 0;
+  transform: translate3d(0, var(--vnvh-motion-translate-y), 0);
+}
+
+.marketplace-shell--m04-landing .v6-kitchen-section .v6-kitchen-entry {
+  transition:
+    opacity 580ms var(--vnvh-motion-ease),
+    transform 580ms var(--vnvh-motion-ease);
+  transition-delay: calc(120ms + var(--vnvh-stagger-index, 0) * var(--vnvh-motion-stagger));
+}
+
+.marketplace-shell--m04-landing .v6-kitchen-section.vnvh-motion-revealed .v6-kitchen-entry {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* --------------------------------------------------------------------------
+   Keyboard Focus & Reduced Motion: Immediate Visibility, Zero Stagger Delay
+   -------------------------------------------------------------------------- */
+.marketplace-shell--m04-landing .vnvh-motion-focus-immediate,
+.marketplace-shell--m04-landing .vnvh-motion-focus-immediate * {
+  transition-delay: 0ms !important;
+  transition-duration: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketplace-shell--m04-landing .vnvh-m04-reveal-heading,
+  .marketplace-shell--m04-landing .vnvh-m04-reveal-lead,
+  .marketplace-shell--m04-landing .vnvh-m04-reveal-block,
+  .marketplace-shell--m04-landing .cbt-gallery-photo-inner,
+  .marketplace-shell--m04-landing .cbt-gallery-hero-img,
+  .marketplace-shell--m04-landing .cbt-filmstrip-item,
+  .marketplace-shell--m04-landing .cbt-next-dinner-card,
+  .marketplace-shell--m04-landing .vnvh-m04-timeline-item,
+  .marketplace-shell--m04-landing .vnvh-m04-timeline-bar-fill,
+  .marketplace-shell--m04-landing .v6-kitchen-entry {
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
