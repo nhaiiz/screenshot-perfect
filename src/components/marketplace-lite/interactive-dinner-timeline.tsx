@@ -1,101 +1,145 @@
 import { useMemo, useState } from "react";
-import { Clock3, RotateCcw } from "lucide-react";
+import { Clock3, RefreshCw, RotateCcw } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
-import { getVietnamCurrentMinutes } from "@/lib/marketplace/pickup-window";
+import { getVietnamCurrentMinutes, getVietnamDateParts } from "@/lib/marketplace/pickup-window";
 
 export interface InteractiveDinnerTimelineProps {
   listings: readonly Listing[];
   nowMs: number;
+  catalogStatus?: "loading" | "ready" | "error";
 }
 
 interface TimelineWindowEntry {
   id: string;
+  storeKey: string;
   store: string;
   title: string;
   price: number;
-  pickupStartMin: number;
-  pickupEndMin: number;
+  startMs: number;
+  endMs: number;
   pickupLabel: string;
-  stock: number;
   availability?: string;
 }
 
-function formatMinutesAsHHMM(totalMinutes: number): string {
-  const clamped = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
-  const h = Math.floor(clamped / 60);
-  const m = clamped % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+
+function formatEpochAsVietnamHHMM(ms: number): string {
+  const vn = getVietnamCurrentMinutes(new Date(ms));
+  return `${String(vn.hour).padStart(2, "0")}:${String(vn.minute).padStart(2, "0")}`;
+}
+
+function floorTo15Min(ms: number): number {
+  return Math.floor(ms / FIFTEEN_MINUTES_MS) * FIFTEEN_MINUTES_MS;
+}
+
+function ceilTo15Min(ms: number): number {
+  return Math.ceil(ms / FIFTEEN_MINUTES_MS) * FIFTEEN_MINUTES_MS;
 }
 
 /**
  * Interactive Dinner Timeline ("Tối nay ở Sài Gòn.")
- * Read-only schedule-preview slider over real public schedule data.
+ * Read-only schedule-preview slider over authoritative Vietnam-date timestamps.
  * Strictly isolated from live DinnerFlipClock, inventory, availability, and bookings.
  */
 export function InteractiveDinnerTimeline({
   listings,
   nowMs,
+  catalogStatus = "ready",
 }: InteractiveDinnerTimelineProps) {
-  const liveMinutes = useMemo(() => {
-    const vn = getVietnamCurrentMinutes(new Date(nowMs));
-    return vn.hour * 60 + vn.minute;
-  }, [nowMs]);
+  const todayStr = useMemo(() => getVietnamDateParts(new Date(nowMs)).dateStr, [nowMs]);
 
-  const entries = useMemo<TimelineWindowEntry[]>(() => {
+  const { entries, hasFutureOnlySchedules } = useMemo(() => {
     const out: TimelineWindowEntry[] = [];
+    let futureCount = 0;
+
     for (const item of listings) {
       if (!item.schedule) continue;
-      const startDate = new Date(item.schedule.pickupStartsAt);
-      const endDate = new Date(item.schedule.pickupEndsAt);
-      if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) continue;
-      const startVn = getVietnamCurrentMinutes(startDate);
-      const endVn = getVietnamCurrentMinutes(endDate);
-      const startMin = startVn.hour * 60 + startVn.minute;
-      let endMin = endVn.hour * 60 + endVn.minute;
-      if (endMin <= startMin) endMin += 1440;
+      const startMs = Date.parse(item.schedule.pickupStartsAt);
+      const endMs = Date.parse(item.schedule.pickupEndsAt);
+
+      // Reject invalid or reversed timestamp ranges; never reinterpret reversed as overnight
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+        continue;
+      }
+
+      const itemServiceDate =
+        item.schedule.serviceDate || getVietnamDateParts(new Date(startMs)).dateStr;
+
+      if (itemServiceDate > todayStr) {
+        futureCount += 1;
+        continue;
+      }
+
+      if (itemServiceDate !== todayStr) {
+        continue;
+      }
+
+      const startLabel = formatEpochAsVietnamHHMM(startMs);
+      const endDateStr = getVietnamDateParts(new Date(endMs)).dateStr;
+      const endLabel =
+        endDateStr !== itemServiceDate
+          ? `${formatEpochAsVietnamHHMM(endMs)} (+1)`
+          : formatEpochAsVietnamHHMM(endMs);
+
       out.push({
         id: item.id,
+        storeKey: item.storeId || item.store,
         store: item.store,
         title: item.title,
         price: item.price,
-        pickupStartMin: startMin,
-        pickupEndMin: endMin,
-        pickupLabel: `${formatMinutesAsHHMM(startMin)} – ${formatMinutesAsHHMM(endMin)}`,
-        stock: item.stock,
+        startMs,
+        endMs,
+        pickupLabel: `${startLabel} – ${endLabel}`,
         availability: item.schedule.availability,
       });
     }
-    return out.sort((a, b) => a.pickupStartMin - b.pickupStartMin);
-  }, [listings]);
+
+    out.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+    return { entries: out, hasFutureOnlySchedules: out.length === 0 && futureCount > 0 };
+  }, [listings, todayStr]);
 
   const domain = useMemo(() => {
     if (entries.length === 0) {
-      return { min: 17 * 60, max: 22 * 60 + 30 };
+      return null;
     }
-    let minStart = entries[0]!.pickupStartMin;
-    let maxEnd = entries[0]!.pickupEndMin;
+    let minStart = entries[0]!.startMs;
+    let maxEnd = entries[0]!.endMs;
     for (const entry of entries) {
-      if (entry.pickupStartMin < minStart) minStart = entry.pickupStartMin;
-      if (entry.pickupEndMin > maxEnd) maxEnd = entry.pickupEndMin;
+      if (entry.startMs < minStart) minStart = entry.startMs;
+      if (entry.endMs > maxEnd) maxEnd = entry.endMs;
     }
-    const min = Math.max(0, Math.floor((minStart - 45) / 15) * 15);
-    const max = Math.min(1440, Math.ceil((maxEnd + 30) / 15) * 15);
+    const minMs = floorTo15Min(minStart - 30 * 60 * 1000);
+    const maxMs = ceilTo15Min(maxEnd + 30 * 60 * 1000);
     return {
-      min,
-      max: max > min ? max : Math.min(1440, min + 180),
+      minMs,
+      maxMs: maxMs > minMs ? maxMs : minMs + 3 * 60 * 60 * 1000,
     };
   }, [entries]);
 
-  const [previewMinutes, setPreviewMinutes] = useState<number | null>(null);
-  const clampedLive = Math.min(domain.max, Math.max(domain.min, liveMinutes));
-  const activeMinutes = previewMinutes ?? clampedLive;
-  const isPreviewing = previewMinutes !== null;
-  const domainSpan = Math.max(1, domain.max - domain.min);
+  const [previewMs, setPreviewMs] = useState<number | null>(null);
+  const isPreviewing = previewMs !== null;
 
-  const activeAtMinute = entries.filter(
-    (entry) => activeMinutes >= entry.pickupStartMin && activeMinutes < entry.pickupEndMin
+  const actualTimeLabel = formatEpochAsVietnamHHMM(nowMs);
+  const effectiveEvalMs = previewMs ?? nowMs;
+
+  const sliderValueMs = domain
+    ? Math.min(domain.maxMs, Math.max(domain.minMs, previewMs ?? nowMs))
+    : nowMs;
+
+  const isNowOutsideDomain =
+    domain !== null && (nowMs < domain.minMs || nowMs > domain.maxMs);
+
+  const activeEntries = entries.filter(
+    (entry) =>
+      entry.availability !== "paused" &&
+      effectiveEvalMs >= entry.startMs &&
+      effectiveEvalMs < entry.endMs
   );
+  const distinctActiveStoreCount = new Set(activeEntries.map((entry) => entry.storeKey)).size;
+
+  const showLoading = catalogStatus === "loading" && entries.length === 0;
+  const showError = catalogStatus === "error" && entries.length === 0;
 
   return (
     <section
@@ -114,130 +158,168 @@ export function InteractiveDinnerTimeline({
         </div>
         <h2 className="vnvh-m04-section-title">Tối nay ở Sài Gòn.</h2>
         <p className="vnvh-m04-section-lead">
-          Kéo thanh giờ để xem trước khung giờ mở quầy nhận túi của từng bếp đối tác.
+          Kéo thanh giờ để xem trước khung giờ nhận túi theo lịch công bố hôm nay (chỉ để xem trước,
+          không thay đổi trạng thái đặt túi).
         </p>
       </div>
 
       <div className="vnvh-m04-timeline-card">
-        <div className="vnvh-m04-timeline-readout">
-          <div className="vnvh-m04-timeline-clock">
-            <Clock3 size={16} aria-hidden="true" className="text-[#E55A2B]" />
-            <span className="vnvh-m04-timeline-time tabular-nums" data-testid="timeline-active-time">
-              {formatMinutesAsHHMM(activeMinutes)}
-            </span>
-            <span className="vnvh-m04-timeline-tz">GMT+7</span>
+        {showLoading ? (
+          <div className="vnvh-m04-timeline-empty" role="status">
+            <RefreshCw size={16} className="animate-spin text-[#E55A2B]" aria-hidden="true" />
+            <span>Đang đồng bộ khung giờ nhận túi hôm nay…</span>
           </div>
-
-          {isPreviewing && (
-            <button
-              type="button"
-              onClick={() => setPreviewMinutes(null)}
-              className="vnvh-m04-timeline-reset"
-              data-testid="timeline-reset-btn"
-            >
-              <RotateCcw size={13} aria-hidden="true" />
-              <span>Về giờ hiện tại</span>
-            </button>
-          )}
-        </div>
-
-        <div className="vnvh-m04-slider-wrap">
-          <label htmlFor="vnvh-m04-timeline-slider" className="sr-only">
-            Xem thử khung giờ nhận túi theo giờ Việt Nam
-          </label>
-          <input
-            id="vnvh-m04-timeline-slider"
-            type="range"
-            min={domain.min}
-            max={domain.max}
-            step={15}
-            value={activeMinutes}
-            onChange={(e) => setPreviewMinutes(Number(e.target.value))}
-            className="vnvh-m04-slider"
-          />
-          <div className="vnvh-m04-slider-ticks" aria-hidden="true">
-            <span>{formatMinutesAsHHMM(domain.min)}</span>
-            <span>{formatMinutesAsHHMM(Math.round((domain.min + domain.max) / 2))}</span>
-            <span>{formatMinutesAsHHMM(domain.max)}</span>
+        ) : showError ? (
+          <div className="vnvh-m04-timeline-empty" role="alert">
+            <span>Chưa thể tải khung giờ nhận túi hôm nay do kết nối gián đoạn.</span>
           </div>
-        </div>
-
-        <div className="vnvh-m04-timeline-summary" aria-live="polite">
-          {entries.length === 0 ? (
-            <span>Chưa có khung giờ nhận nào được công bố hôm nay.</span>
-          ) : activeAtMinute.length > 0 ? (
+        ) : entries.length === 0 || !domain ? (
+          <div className="vnvh-m04-timeline-empty">
             <span>
-              <strong>{activeAtMinute.length}</strong> bếp đang trong khung giờ nhận túi lúc{" "}
-              {formatMinutesAsHHMM(activeMinutes)}
+              {hasFutureOnlySchedules
+                ? "Hôm nay chưa có khung giờ nhận túi nào; lịch ngày mai đã được hiển thị ở đồng hồ đếm ngược phía trên."
+                : "Hôm nay chưa có khung giờ nhận túi nào được công bố."}
             </span>
-          ) : (
-            <span>
-              Chưa có bếp nào mở quầy nhận đúng {formatMinutesAsHHMM(activeMinutes)} — kéo nhẹ để
-              xem các khung giờ lân cận.
-            </span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <>
+            <div className="vnvh-m04-timeline-readout">
+              <div className="vnvh-m04-timeline-clock-col">
+                <div className="vnvh-m04-timeline-clock">
+                  <Clock3 size={16} aria-hidden="true" className="text-[#E55A2B]" />
+                  <span
+                    className="vnvh-m04-timeline-time tabular-nums"
+                    data-testid="timeline-active-time"
+                  >
+                    {isPreviewing ? formatEpochAsVietnamHHMM(sliderValueMs) : actualTimeLabel}
+                  </span>
+                  <span className="vnvh-m04-timeline-tz">GMT+7</span>
+                </div>
+                <span className="vnvh-m04-timeline-subnote" data-testid="timeline-truthful-label">
+                  {isPreviewing
+                    ? `Đang xem thử lịch · Giờ thực tế: ${actualTimeLabel}`
+                    : isNowOutsideDomain
+                      ? `Giờ hiện tại (${actualTimeLabel}) ngoài khung giờ nhận hôm nay`
+                      : "Giờ hiện tại tại Sài Gòn"}
+                </span>
+              </div>
 
-        {entries.length > 0 && (
-          <ul className="vnvh-m04-timeline-list">
-            {entries.map((entry) => {
-              // Start-inclusive, end-exclusive
-              const isOpenAtTime =
-                activeMinutes >= entry.pickupStartMin && activeMinutes < entry.pickupEndMin;
-              const isBeforeWindow = activeMinutes < entry.pickupStartMin;
-              const leftPct = Math.max(
-                0,
-                Math.min(100, ((entry.pickupStartMin - domain.min) / domainSpan) * 100)
-              );
-              const widthPct = Math.max(
-                8,
-                Math.min(100 - leftPct, ((entry.pickupEndMin - entry.pickupStartMin) / domainSpan) * 100)
-              );
-
-              let statusLabel = "Đã qua giờ nhận";
-              let statusTone: "active" | "upcoming" | "ended" = "ended";
-              if (entry.availability === "paused") {
-                statusLabel = "Tạm dừng";
-                statusTone = "ended";
-              } else if (isOpenAtTime) {
-                statusLabel = "Đang nhận túi";
-                statusTone = "active";
-              } else if (isBeforeWindow) {
-                statusLabel = "Chưa đến giờ";
-                statusTone = "upcoming";
-              }
-
-              return (
-                <li
-                  key={entry.id}
-                  className={`vnvh-m04-timeline-item is-${statusTone}`}
+              {isPreviewing && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewMs(null)}
+                  className="vnvh-m04-timeline-reset"
+                  data-testid="timeline-reset-btn"
                 >
-                  <div className="vnvh-m04-timeline-item-top">
-                    <div className="vnvh-m04-timeline-item-title-col">
-                      <span className="vnvh-m04-timeline-store">{entry.store}</span>
-                      <span className="vnvh-m04-timeline-bag">
-                        {entry.title} · {formatPrice(entry.price)}
-                      </span>
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>Về giờ hiện tại</span>
+                </button>
+              )}
+            </div>
+
+            <div className="vnvh-m04-slider-wrap">
+              <label htmlFor="vnvh-m04-timeline-slider" className="sr-only">
+                Xem thử khung giờ nhận túi theo giờ Việt Nam
+              </label>
+              <input
+                id="vnvh-m04-timeline-slider"
+                type="range"
+                min={domain.minMs}
+                max={domain.maxMs}
+                step={FIFTEEN_MINUTES_MS}
+                value={sliderValueMs}
+                onChange={(e) => setPreviewMs(Number(e.target.value))}
+                className="vnvh-m04-slider"
+              />
+              <div className="vnvh-m04-slider-ticks" aria-hidden="true">
+                <span>{formatEpochAsVietnamHHMM(domain.minMs)}</span>
+                <span>
+                  {formatEpochAsVietnamHHMM(Math.round((domain.minMs + domain.maxMs) / 2))}
+                </span>
+                <span>{formatEpochAsVietnamHHMM(domain.maxMs)}</span>
+              </div>
+            </div>
+
+            <div className="vnvh-m04-timeline-summary" aria-live="polite">
+              {activeEntries.length > 0 ? (
+                <span>
+                  Lúc{" "}
+                  <strong>
+                    {isPreviewing ? formatEpochAsVietnamHHMM(sliderValueMs) : actualTimeLabel}
+                  </strong>
+                  : <strong>{distinctActiveStoreCount}</strong> bếp ({activeEntries.length} khung
+                  túi) trong khung giờ nhận theo lịch
+                </span>
+              ) : (
+                <span>
+                  Lúc{" "}
+                  <strong>
+                    {isPreviewing ? formatEpochAsVietnamHHMM(sliderValueMs) : actualTimeLabel}
+                  </strong>{" "}
+                  chưa có bếp nào trong khung giờ nhận theo lịch.
+                </span>
+              )}
+            </div>
+
+            <ul className="vnvh-m04-timeline-list">
+              {entries.map((entry) => {
+                // Start-inclusive, end-exclusive
+                const isInPickupWindow =
+                  effectiveEvalMs >= entry.startMs && effectiveEvalMs < entry.endMs;
+                const isBeforeWindow = effectiveEvalMs < entry.startMs;
+
+                const domainSpanMs = Math.max(1, domain.maxMs - domain.minMs);
+                const leftPct = Math.max(
+                  0,
+                  Math.min(100, ((entry.startMs - domain.minMs) / domainSpanMs) * 100)
+                );
+                const widthPct = Math.max(
+                  0,
+                  Math.min(100 - leftPct, ((entry.endMs - entry.startMs) / domainSpanMs) * 100)
+                );
+
+                let statusLabel = "Đã qua giờ nhận";
+                let statusTone: "active" | "upcoming" | "ended" = "ended";
+                if (entry.availability === "paused") {
+                  statusLabel = "Tạm dừng";
+                  statusTone = "ended";
+                } else if (isInPickupWindow) {
+                  statusLabel = "Trong khung giờ nhận";
+                  statusTone = "active";
+                } else if (isBeforeWindow) {
+                  statusLabel = "Chưa đến giờ nhận";
+                  statusTone = "upcoming";
+                }
+
+                return (
+                  <li key={entry.id} className={`vnvh-m04-timeline-item is-${statusTone}`}>
+                    <div className="vnvh-m04-timeline-item-top">
+                      <div className="vnvh-m04-timeline-item-title-col">
+                        <span className="vnvh-m04-timeline-store">{entry.store}</span>
+                        <span className="vnvh-m04-timeline-bag">
+                          {entry.title} · {formatPrice(entry.price)}
+                        </span>
+                      </div>
+                      <div className="vnvh-m04-timeline-item-meta">
+                        <span className="vnvh-m04-timeline-window tabular-nums">
+                          {entry.pickupLabel}
+                        </span>
+                        <span className={`vnvh-m04-timeline-status is-${statusTone}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
                     </div>
-                    <div className="vnvh-m04-timeline-item-meta">
-                      <span className="vnvh-m04-timeline-window tabular-nums">
-                        {entry.pickupLabel}
-                      </span>
-                      <span className={`vnvh-m04-timeline-status is-${statusTone}`}>
-                        {statusLabel}
-                      </span>
+                    <div className="vnvh-m04-timeline-bar-track" aria-hidden="true">
+                      <div
+                        className={`vnvh-m04-timeline-bar-fill is-${statusTone}`}
+                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                      />
                     </div>
-                  </div>
-                  <div className="vnvh-m04-timeline-bar-track" aria-hidden="true">
-                    <div
-                      className={`vnvh-m04-timeline-bar-fill is-${statusTone}`}
-                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                    />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </div>
     </section>

@@ -34,7 +34,7 @@ function makeListing(overrides: Partial<Listing> = {}): Listing {
   };
 }
 
-describe("M04.3 Editorial Mobile Landing", () => {
+describe("M04.3.1 Editorial Mobile Landing", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -47,9 +47,15 @@ describe("M04.3 Editorial Mobile Landing", () => {
     const nowPickupMs = Date.parse("2026-12-03T19:30:00+07:00");
     const nowEndedMs = Date.parse("2026-12-03T22:00:00+07:00");
 
-    it("returns loading and error states when catalog is empty", () => {
+    it("distinguishes error with no cache vs stale_cached when cached data exists", () => {
       expect(deriveMobileHeroState([], [], nowOpenMs, "loading").state).toBe("loading");
       expect(deriveMobileHeroState([], [], nowOpenMs, "error").state).toBe("error");
+
+      const cached = [makeListing({ id: "cached-1", stock: 4 })];
+      const stale = deriveMobileHeroState(cached, cached, nowOpenMs, "error");
+      expect(stale.state).toBe("stale_cached");
+      expect(stale.openBagsCount).toBe(0);
+      expect(stale.totalOpenPortions).toBe(0);
     });
 
     it("returns open state with exact bag and portion counts", () => {
@@ -63,19 +69,51 @@ describe("M04.3 Editorial Mobile Landing", () => {
       expect(res.totalOpenPortions).toBe(5);
     });
 
-    it("returns upcoming, pickup_only, and empty states based on Vietnam time", () => {
-      const listings = [makeListing()];
-      expect(deriveMobileHeroState(listings, listings, nowUpcomingMs, "ready").state).toBe("upcoming");
-      expect(deriveMobileHeroState(listings, listings, nowPickupMs, "ready").state).toBe("pickup_only");
-      expect(deriveMobileHeroState(listings, listings, nowEndedMs, "ready").state).toBe("empty");
+    it("treats active pickup windows as pickup_only even when reservation availability is closed", () => {
+      const closedForBookingButActivePickup = [
+        makeListing({
+          schedule: {
+            serviceDate: "2026-12-03",
+            availability: "closed",
+            reservationOpensAt: "2026-12-03T16:00:00+07:00",
+            reservationClosesAt: "2026-12-03T18:45:00+07:00",
+            pickupStartsAt: "2026-12-03T19:00:00+07:00",
+            pickupEndsAt: "2026-12-03T21:00:00+07:00",
+          },
+        }),
+      ];
+      expect(
+        deriveMobileHeroState([], closedForBookingButActivePickup, nowPickupMs, "ready").state
+      ).toBe("pickup_only");
+      expect(deriveMobileHeroState([makeListing()], [makeListing()], nowUpcomingMs, "ready").state).toBe("upcoming");
+      expect(deriveMobileHeroState([makeListing()], [makeListing()], nowEndedMs, "ready").state).toBe("empty");
     });
   });
 
-  describe("SignaturePillCta & Contextual Sticky Bar", () => {
+  describe("SignaturePillCta & Viewport Resize Cleanup", () => {
     let observerCallback: IntersectionObserverCallback | null = null;
+    let isMobileMatches = true;
+    let mqListeners: Array<() => void> = [];
 
     beforeEach(() => {
       observerCallback = null;
+      isMobileMatches = true;
+      mqListeners = [];
+
+      vi.stubGlobal(
+        "matchMedia",
+        vi.fn().mockImplementation((query: string) => ({
+          get matches() {
+            return query.includes("max-width: 767px") ? isMobileMatches : false;
+          },
+          media: query,
+          addEventListener: (_ev: string, cb: () => void) => mqListeners.push(cb),
+          removeEventListener: (_ev: string, cb: () => void) => {
+            mqListeners = mqListeners.filter((l) => l !== cb);
+          },
+        }))
+      );
+
       vi.stubGlobal(
         "IntersectionObserver",
         class MockIntersectionObserver {
@@ -90,37 +128,23 @@ describe("M04.3 Editorial Mobile Landing", () => {
           }
         }
       );
-      vi.stubGlobal(
-        "ResizeObserver",
-        class MockResizeObserver {
-          private cb: ResizeObserverCallback;
-          constructor(cb: ResizeObserverCallback) {
-            this.cb = cb;
-          }
-          observe(target: Element) {
-            vi.spyOn(target, "getBoundingClientRect").mockReturnValue({
-              height: 68,
-              width: 390,
-              top: 0,
-              left: 0,
-              bottom: 68,
-              right: 390,
-              x: 0,
-              y: 0,
-              toJSON: () => ({}),
-            });
-            this.cb([], this as unknown as ResizeObserver);
-          }
-          disconnect() {}
-          unobserve() {}
-        }
-      );
+
+      vi.stubGlobal("ResizeObserver", undefined);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+        height: 68,
+        width: 390,
+        top: 0,
+        left: 0,
+        bottom: 68,
+        right: 390,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
     });
 
-    it("shows sticky CTA only after primary CTA scrolls above viewport and hides when visible again", () => {
-      const onClick = vi.fn();
-      render(<SignaturePillCta label="Khám phá túi tối nay" onClick={onClick} />);
-
+    it("falls back safely without ResizeObserver and clears sticky bar + CSS var on desktop resize", () => {
+      render(<SignaturePillCta label="Khám phá túi tối nay" onClick={vi.fn()} />);
       expect(screen.queryByTestId("m04-sticky-cta")).toBeNull();
 
       act(() => {
@@ -128,7 +152,7 @@ describe("M04.3 Editorial Mobile Landing", () => {
           [
             {
               isIntersecting: false,
-              boundingClientRect: { bottom: -12 } as DOMRectReadOnly,
+              boundingClientRect: { bottom: -10 } as DOMRectReadOnly,
             } as IntersectionObserverEntry,
           ],
           {} as IntersectionObserver
@@ -140,67 +164,152 @@ describe("M04.3 Editorial Mobile Landing", () => {
         document.documentElement.style.getPropertyValue("--vnvh-m04-sticky-clearance")
       ).toBe("68px");
 
+      // Resize to desktop (>= 768px)
       act(() => {
-        observerCallback?.(
-          [
-            {
-              isIntersecting: true,
-              boundingClientRect: { bottom: 420 } as DOMRectReadOnly,
-            } as IntersectionObserverEntry,
-          ],
-          {} as IntersectionObserver
-        );
+        isMobileMatches = false;
+        mqListeners.forEach((cb) => cb());
       });
 
       expect(screen.queryByTestId("m04-sticky-cta")).toBeNull();
+      expect(
+        document.documentElement.style.getPropertyValue("--vnvh-m04-sticky-clearance")
+      ).toBe("");
     });
   });
 
   describe("InteractiveDinnerTimeline", () => {
-    it("previews schedule in Vietnam time with start-inclusive/end-exclusive boundaries without network fetches", () => {
+    it("counts distinct stores for multiple bags, handles overnight windows, rejects reversed ranges, and isolates preview", () => {
       const fetchSpy = vi.fn();
       vi.stubGlobal("fetch", fetchSpy);
 
-      const listings = [
+      const listings: Listing[] = [
         makeListing({
-          id: "b1",
+          id: "bag-a1",
+          storeId: "store-a",
           store: "Bếp A",
+          title: "Túi Cơm 1",
           schedule: {
             serviceDate: "2026-12-03",
             availability: "open",
             reservationOpensAt: "2026-12-03T16:00:00+07:00",
             reservationClosesAt: "2026-12-03T18:45:00+07:00",
             pickupStartsAt: "2026-12-03T19:00:00+07:00",
-            pickupEndsAt: "2026-12-03T20:00:00+07:00",
+            pickupEndsAt: "2026-12-03T21:00:00+07:00",
+          },
+        }),
+        makeListing({
+          id: "bag-a2",
+          storeId: "store-a",
+          store: "Bếp A",
+          title: "Túi Cơm 2",
+          schedule: {
+            serviceDate: "2026-12-03",
+            availability: "open",
+            reservationOpensAt: "2026-12-03T16:00:00+07:00",
+            reservationClosesAt: "2026-12-03T19:15:00+07:00",
+            pickupStartsAt: "2026-12-03T19:30:00+07:00",
+            pickupEndsAt: "2026-12-03T22:00:00+07:00",
+          },
+        }),
+        makeListing({
+          id: "bag-overnight",
+          storeId: "store-b",
+          store: "Bếp Đêm B",
+          title: "Túi Đêm",
+          schedule: {
+            serviceDate: "2026-12-03",
+            availability: "open",
+            reservationOpensAt: "2026-12-03T18:00:00+07:00",
+            reservationClosesAt: "2026-12-03T21:45:00+07:00",
+            pickupStartsAt: "2026-12-03T22:00:00+07:00",
+            pickupEndsAt: "2026-12-04T01:00:00+07:00",
+          },
+        }),
+        makeListing({
+          id: "bag-invalid-reversed",
+          storeId: "store-invalid",
+          store: "Bếp Lỗi",
+          title: "Túi Lỗi",
+          schedule: {
+            serviceDate: "2026-12-03",
+            availability: "open",
+            reservationOpensAt: "2026-12-03T16:00:00+07:00",
+            reservationClosesAt: "2026-12-03T18:45:00+07:00",
+            pickupStartsAt: "2026-12-03T21:00:00+07:00",
+            pickupEndsAt: "2026-12-03T19:00:00+07:00",
           },
         }),
       ];
 
-      const nowMs = Date.parse("2026-12-03T17:30:00+07:00");
-      render(<InteractiveDinnerTimeline listings={listings} nowMs={nowMs} />);
+      // Current time 15:00 is outside the 18:30..01:30 slider domain
+      const nowOutsideMs = Date.parse("2026-12-03T15:00:00+07:00");
+      const { rerender } = render(
+        <InteractiveDinnerTimeline listings={listings} nowMs={nowOutsideMs} />
+      );
 
-      expect(screen.queryByTestId("timeline-preview-badge")).toBeNull();
+      // Reversed schedule must be excluded, never treated as overnight
+      expect(screen.queryByText("Bếp Lỗi")).toBeNull();
+      // Truthful actual time displayed even when outside domain
+      expect(screen.getByTestId("timeline-active-time").textContent).toBe("15:00");
+      expect(screen.getByTestId("timeline-truthful-label").textContent).toContain("ngoài khung giờ");
 
+      // Scrub to 19:30 -> Bếp A has 2 bags open -> 1 bếp (2 khung túi)
       const slider = screen.getByRole("slider");
-      // 19:00 -> start-inclusive -> active
-      fireEvent.change(slider, { target: { value: String(19 * 60) } });
+      const preview1930 = Date.parse("2026-12-03T19:30:00+07:00");
+      fireEvent.change(slider, { target: { value: String(preview1930) } });
+
       expect(screen.getByTestId("timeline-preview-badge")).toBeTruthy();
-      expect(screen.getByTestId("timeline-active-time").textContent).toBe("19:00");
-      expect(screen.getByText("Đang nhận túi")).toBeTruthy();
+      expect(screen.getByTestId("timeline-active-time").textContent).toBe("19:30");
+      expect(
+        screen.getByText(
+          (content, node) =>
+            node?.tagName.toLowerCase() === "span" &&
+            (node.textContent?.includes("1 bếp (2 khung túi)") ?? false) &&
+            !content.includes("Bếp A")
+        )
+      ).toBeTruthy();
 
-      // 20:00 -> end-exclusive -> ended
-      fireEvent.change(slider, { target: { value: String(20 * 60) } });
-      expect(screen.getByText("Đã qua giờ nhận")).toBeTruthy();
+      // Catalog refresh while preview selection exists preserves preview time
+      rerender(<InteractiveDinnerTimeline listings={[...listings]} nowMs={nowOutsideMs + 60000} />);
+      expect(screen.getByTestId("timeline-active-time").textContent).toBe("19:30");
 
-      // Reset returns to live time and clears preview badge
-      fireEvent.click(screen.getByTestId("timeline-reset-btn"));
-      expect(screen.queryByTestId("timeline-preview-badge")).toBeNull();
+      // Overnight window active at 23:00
+      const preview2300 = Date.parse("2026-12-03T23:00:00+07:00");
+      fireEvent.change(slider, { target: { value: String(preview2300) } });
+      expect(screen.getByText("Trong khung giờ nhận")).toBeTruthy();
+
+      // Exact end-exclusive boundary at 01:00 next day
+      const preview0100 = Date.parse("2026-12-04T01:00:00+07:00");
+      fireEvent.change(slider, { target: { value: String(preview0100) } });
+      expect(screen.queryByText("Trong khung giờ nhận")).toBeNull();
+
       expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it("does not show tomorrow schedules as today's pickup activity", () => {
+      const tomorrowOnly = [
+        makeListing({
+          id: "tmrw-1",
+          store: "Bếp Ngày Mai",
+          schedule: {
+            serviceDate: "2026-12-04",
+            availability: "opens_later",
+            reservationOpensAt: "2026-12-04T16:00:00+07:00",
+            reservationClosesAt: "2026-12-04T18:45:00+07:00",
+            pickupStartsAt: "2026-12-04T19:00:00+07:00",
+            pickupEndsAt: "2026-12-04T21:00:00+07:00",
+          },
+        }),
+      ];
+      const nowTodayMs = Date.parse("2026-12-03T18:00:00+07:00");
+      render(<InteractiveDinnerTimeline listings={tomorrowOnly} nowMs={nowTodayMs} />);
+      expect(screen.queryByText("Bếp Ngày Mai")).toBeNull();
+      expect(screen.getByText(/Hôm nay chưa có khung giờ nhận túi nào/)).toBeTruthy();
     });
   });
 
-  describe("ThreeStepsJourney & Warm Clock CSS Scoping", () => {
-    it("renders immediately revealed under prefers-reduced-motion: reduce", () => {
+  describe("ThreeStepsJourney & Approved Copy + CSS Scoping", () => {
+    it("renders exact approved copy and respects prefers-reduced-motion", () => {
       vi.stubGlobal(
         "matchMedia",
         vi.fn().mockImplementation((query: string) => ({
@@ -214,12 +323,12 @@ describe("M04.3 Editorial Mobile Landing", () => {
       render(<ThreeStepsJourney />);
       const section = screen.getByTestId("m04-three-steps");
       expect(section.className).toContain("is-revealed");
-      expect(screen.getByText("Chọn bếp gần")).toBeTruthy();
-      expect(screen.getByText("Giữ túi 1 chạm")).toBeTruthy();
+      expect(screen.getByText("Chọn bếp bạn thích")).toBeTruthy();
+      expect(screen.getByText("Giữ túi miễn phí")).toBeTruthy();
       expect(screen.getByText("Ghé quầy đúng giờ")).toBeTruthy();
     });
 
-    it("scopes mobile warm clock overrides without green tokens", () => {
+    it("scopes mobile warm clock overrides without green tokens or box-shadow on signature pill", () => {
       const cssPath = path.resolve(
         process.cwd(),
         "src/components/marketplace-lite/m04-mobile-landing.css"

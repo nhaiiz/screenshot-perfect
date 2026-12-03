@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowRight } from "lucide-react";
 
 export interface SignaturePillCtaProps {
@@ -7,15 +8,13 @@ export interface SignaturePillCtaProps {
   ariaLabel?: string;
   stickyCaption?: string;
   enableSticky?: boolean;
-  /** CSS selector or element id for the scroll target */
   className?: string;
 }
 
 /**
  * Signature Pill CTA ("Khám phá túi tối nay") with optional contextual sticky bar.
- * The sticky bar appears only after the primary pill scrolls above the viewport,
- * and measures its own height once via ResizeObserver so bottom clearance is exact
- * without double-counting safe-area padding.
+ * Renders the sticky bar in a document.body portal so ancestor transforms or
+ * overflow:hidden never clip it or break position:fixed viewport anchoring.
  */
 export function SignaturePillCta({
   label,
@@ -27,17 +26,35 @@ export function SignaturePillCta({
 }: SignaturePillCtaProps) {
   const primaryRef = useRef<HTMLButtonElement | null>(null);
   const stickyRef = useRef<HTMLDivElement | null>(null);
-  const [showSticky, setShowSticky] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [scrolledPastPrimary, setScrolledPastPrimary] = useState(false);
   const [stickyClearancePx, setStickyClearancePx] = useState(0);
 
   useEffect(() => {
-    if (!enableSticky || typeof window === "undefined") {
-      setShowSticky(false);
+    setMounted(true);
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const syncViewport = () => setIsMobileViewport(mq.matches);
+    syncViewport();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", syncViewport);
+      return () => mq.removeEventListener("change", syncViewport);
+    }
+    mq.addListener(syncViewport);
+    return () => mq.removeListener(syncViewport);
+  }, []);
+
+  const showSticky = mounted && enableSticky && isMobileViewport && scrolledPastPrimary;
+
+  useEffect(() => {
+    if (!enableSticky || !isMobileViewport || typeof window === "undefined") {
+      setScrolledPastPrimary(false);
       return;
     }
     const target = primaryRef.current;
     if (!target || typeof IntersectionObserver === "undefined") {
-      setShowSticky(false);
+      setScrolledPastPrimary(false);
       return;
     }
 
@@ -45,19 +62,18 @@ export function SignaturePillCta({
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
-        // Show sticky CTA only when the primary CTA has scrolled ABOVE the viewport
         const scrolledPastAbove = !entry.isIntersecting && entry.boundingClientRect.bottom <= 0;
-        setShowSticky(scrolledPastAbove);
+        setScrolledPastPrimary(scrolledPastAbove);
       },
       { threshold: 0 }
     );
 
     observer.observe(target);
     return () => observer.disconnect();
-  }, [enableSticky]);
+  }, [enableSticky, isMobileViewport]);
 
   useEffect(() => {
-    if (!showSticky || !stickyRef.current || typeof ResizeObserver === "undefined") {
+    if (!showSticky || !stickyRef.current) {
       setStickyClearancePx(0);
       return;
     }
@@ -67,9 +83,15 @@ export function SignaturePillCta({
       setStickyClearancePx(h);
     };
     updateHeight();
-    const ro = new ResizeObserver(updateHeight);
-    ro.observe(node);
-    return () => ro.disconnect();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(updateHeight);
+      ro.observe(node);
+      return () => ro.disconnect();
+    }
+
+    window.addEventListener("resize", updateHeight);
+    return () => window.removeEventListener("resize", updateHeight);
   }, [showSticky]);
 
   useEffect(() => {
@@ -84,6 +106,35 @@ export function SignaturePillCta({
       root.style.removeProperty("--vnvh-m04-sticky-clearance");
     };
   }, [showSticky, stickyClearancePx]);
+
+  const stickyElement =
+    showSticky && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            ref={stickyRef}
+            className="vnvh-m04-sticky-bar"
+            role="region"
+            aria-label="Thanh hành động nhanh"
+            data-testid="m04-sticky-cta"
+          >
+            <div className="vnvh-m04-sticky-inner">
+              <span className="vnvh-m04-sticky-caption">{stickyCaption}</span>
+              <button
+                type="button"
+                onClick={onClick}
+                aria-label={ariaLabel ?? label}
+                className="vnvh-signature-pill vnvh-signature-pill--compact"
+              >
+                <span className="vnvh-signature-pill-label">{label}</span>
+                <span className="vnvh-signature-pill-circle" aria-hidden="true">
+                  <ArrowRight size={16} strokeWidth={2.3} />
+                </span>
+              </button>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
     <>
@@ -100,30 +151,7 @@ export function SignaturePillCta({
         </span>
       </button>
 
-      {enableSticky && showSticky && (
-        <div
-          ref={stickyRef}
-          className="vnvh-m04-sticky-bar"
-          role="region"
-          aria-label="Thanh hành động nhanh"
-          data-testid="m04-sticky-cta"
-        >
-          <div className="vnvh-m04-sticky-inner">
-            <span className="vnvh-m04-sticky-caption">{stickyCaption}</span>
-            <button
-              type="button"
-              onClick={onClick}
-              aria-label={ariaLabel ?? label}
-              className="vnvh-signature-pill vnvh-signature-pill--compact"
-            >
-              <span className="vnvh-signature-pill-label">{label}</span>
-              <span className="vnvh-signature-pill-circle" aria-hidden="true">
-                <ArrowRight size={16} strokeWidth={2.3} />
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
+      {stickyElement}
     </>
   );
 }

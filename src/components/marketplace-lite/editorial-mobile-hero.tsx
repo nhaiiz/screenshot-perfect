@@ -24,6 +24,7 @@ export interface EditorialMobileHeroProps {
 export type HeroLandingState =
   | "loading"
   | "error"
+  | "stale_cached"
   | "open"
   | "upcoming"
   | "pickup_only"
@@ -42,7 +43,9 @@ export function deriveMobileHeroState(
   upcomingCount: number;
   nextOpeningLabel: string | null;
 } {
-  if (catalogStatus === "loading" && listings.length === 0 && operationalListings.length === 0) {
+  const hasAnyCachedData = listings.length > 0 || operationalListings.length > 0;
+
+  if (catalogStatus === "loading" && !hasAnyCachedData) {
     return {
       state: "loading",
       openBagsCount: 0,
@@ -52,9 +55,9 @@ export function deriveMobileHeroState(
     };
   }
 
-  if (catalogStatus === "error" && listings.length === 0 && operationalListings.length === 0) {
+  if (catalogStatus === "error") {
     return {
-      state: "error",
+      state: hasAnyCachedData ? "stale_cached" : "error",
       openBagsCount: 0,
       totalOpenPortions: 0,
       upcomingCount: 0,
@@ -115,12 +118,14 @@ export function deriveMobileHeroState(
     };
   }
 
+  // Confirmed reservation holders can still collect their bags during active pickup windows
+  // even after online reservation cutoff or closed new bookings.
   const hasActivePickup = operationalListings.some((item) => {
     const s = item.schedule;
-    if (!s || s.availability === "paused" || s.availability === "closed") return false;
+    if (!s || s.availability === "paused") return false;
     const startMs = Date.parse(s.pickupStartsAt);
     const endMs = Date.parse(s.pickupEndsAt);
-    return Number.isFinite(startMs) && Number.isFinite(endMs) && nowMs >= startMs && nowMs < endMs;
+    return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs && nowMs >= startMs && nowMs < endMs;
   });
 
   if (hasActivePickup) {
@@ -165,7 +170,7 @@ export function EditorialMobileHero({
 
   const summary = deriveMobileHeroState(listings, operationalListings, nowMs, catalogStatus);
 
-  // Restrained compositor-only scroll parallax inside clipped hero container
+  // Restrained compositor-only scroll parallax inside clipped hero container with overscan
   useEffect(() => {
     if (typeof window === "undefined") return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -180,7 +185,7 @@ export function EditorialMobileHero({
       const rect = wrap.getBoundingClientRect();
       if (rect.bottom < 0) return;
       const progress = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height)));
-      const offsetY = Math.round(progress * 26 * 10) / 10;
+      const offsetY = Math.round(progress * 20 * 10) / 10;
       img.style.setProperty("--vnvh-hero-parallax-y", `${offsetY}px`);
     };
 
@@ -207,6 +212,12 @@ export function EditorialMobileHero({
       statusBadge = "Sài Gòn · Đang đồng bộ thực đơn";
       contextLine = "Đang cập nhật số phần ăn thực tế từ các gian bếp đối tác tối nay.";
       break;
+    case "stale_cached":
+      statusBadge = "Bản lưu tạm · Chưa đồng bộ mới nhất";
+      contextLine =
+        "Kết nối máy chủ đang gián đoạn. Thông tin bên dưới là bản lưu tạm và có thể đã thay đổi.";
+      ctaLabel = "Xem thực đơn bên dưới";
+      break;
     case "error":
       statusBadge = "Sài Gòn · Kết nối gián đoạn";
       contextLine = "Không thể tải thực đơn trực tuyến lúc này. Bạn có thể thử đồng bộ lại.";
@@ -228,7 +239,7 @@ export function EditorialMobileHero({
     case "pickup_only":
       statusBadge = "Đang trong khung giờ nhận túi";
       contextLine =
-        "Lượt đặt giữ tối nay đã khép, các quầy đối tác đang đón khách đến nhận túi đã đặt.";
+        "Lượt đặt giữ mới đã khép; khách đã giữ vé CBT vẫn đến quầy nhận túi bình thường trong giờ mở nhận.";
       ctaLabel = "Xem lịch các bếp";
       break;
     case "completed_next_day":
@@ -281,14 +292,15 @@ export function EditorialMobileHero({
           <SignaturePillCta
             label={ctaLabel}
             onClick={onExploreClick}
-            ariaLabel="Khám phá túi tối nay trên Vừa Ngon Vừa Hời"
+            ariaLabel={`${ctaLabel} — Vừa Ngon Vừa Hời`}
           />
 
-          {summary.state === "error" && onRetry && (
+          {(summary.state === "error" || summary.state === "stale_cached") && onRetry && (
             <button
               type="button"
               onClick={onRetry}
               className="vnvh-m04-hero-retry"
+              data-testid="m04-hero-retry-btn"
             >
               Thử đồng bộ lại
             </button>

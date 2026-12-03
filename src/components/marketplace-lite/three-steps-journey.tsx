@@ -4,64 +4,77 @@ import { Clock3, ShoppingBag, UtensilsCrossed } from "lucide-react";
 const STEPS = [
   {
     num: "01",
-    title: "Chọn bếp gần",
-    body: "Ảnh món thật và số túi còn lại theo từng tối.",
+    title: "Chọn bếp bạn thích",
+    body: "Khám phá các túi và khung giờ nhận phù hợp.",
     Icon: UtensilsCrossed,
   },
   {
     num: "02",
-    title: "Giữ túi 1 chạm",
-    body: "Nhận vé CBT & mã QR ngay trên trình duyệt, không cần trả trước.",
+    title: "Giữ túi miễn phí",
+    body: "Xác nhận thông tin, không cần thanh toán trước.",
     Icon: ShoppingBag,
   },
   {
     num: "03",
     title: "Ghé quầy đúng giờ",
-    body: "Thanh toán trực tiếp tại quán và mang bữa tối ấm về nhà.",
+    body: "Xuất trình vé, nhận túi và trả tiền tại quán.",
     Icon: Clock3,
   },
 ] as const;
 
+const STEP_DELAY_MS = [0, 460, 920] as const;
+const CONNECTOR_DELAY_MS = [220, 680] as const;
+
 /**
- * Three Steps Sequential Scroll Motion (01 -> 02 -> 03).
- * Uses IntersectionObserver to play a subtle staggered reveal once per visit,
- * stays readable without JS/IO, and honors prefers-reduced-motion.
+ * Three Steps Sequential Scroll Motion (01 -> connector -> 02 -> connector -> 03).
+ * Hydration-safe: SSR and initial client render use identical visible markup.
+ * Enhanced once per visit via IntersectionObserver when below the fold,
+ * and always respects prefers-reduced-motion.
  */
 export function ThreeStepsJourney() {
   const sectionRef = useRef<HTMLElement | null>(null);
-  const [revealed, setRevealed] = useState<boolean>(() => {
-    if (typeof window === "undefined") return true;
-    if (typeof IntersectionObserver === "undefined") return true;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return true;
-    return false;
-  });
+  const [phase, setPhase] = useState<"default" | "armed" | "revealed">("default");
 
   useEffect(() => {
-    if (revealed) return;
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+      setPhase("revealed");
+      return;
+    }
     const node = sectionRef.current;
     if (!node || typeof IntersectionObserver === "undefined") {
-      setRevealed(true);
+      setPhase("revealed");
       return;
     }
 
+    const rect = node.getBoundingClientRect();
+    if (rect.top <= window.innerHeight * 0.92) {
+      setPhase("revealed");
+      return;
+    }
+
+    setPhase("armed");
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setRevealed(true);
+          setPhase("revealed");
           observer.disconnect();
         }
       },
-      { threshold: 0.18 }
+      { threshold: 0.16 }
     );
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [revealed]);
+  }, []);
+
+  const stateClass =
+    phase === "armed" ? "is-io-armed" : phase === "revealed" ? "is-revealed" : "";
 
   return (
     <section
       ref={sectionRef}
-      className={`vnvh-m04-steps-section ${revealed ? "is-revealed" : ""}`}
+      className={`vnvh-m04-steps-section ${stateClass}`.trim()}
       aria-label="Ba bước giữ bữa tối"
       data-testid="m04-three-steps"
     >
@@ -75,13 +88,25 @@ export function ThreeStepsJourney() {
           <li
             key={num}
             className="vnvh-m04-step-item"
-            style={{ transitionDelay: revealed ? `${idx * 140}ms` : "0ms" }}
+            style={{
+              transitionDelay: phase === "revealed" ? `${STEP_DELAY_MS[idx]}ms` : "0ms",
+            }}
           >
             <div className="vnvh-m04-step-rail" aria-hidden="true">
               <span className="vnvh-m04-step-icon">
                 <Icon size={17} strokeWidth={2.1} />
               </span>
-              {idx < STEPS.length - 1 && <span className="vnvh-m04-step-connector" />}
+              {idx < STEPS.length - 1 && (
+                <span className="vnvh-m04-step-connector-track">
+                  <span
+                    className="vnvh-m04-step-connector-fill"
+                    style={{
+                      transitionDelay:
+                        phase === "revealed" ? `${CONNECTOR_DELAY_MS[idx]}ms` : "0ms",
+                    }}
+                  />
+                </span>
+              )}
             </div>
 
             <div className="vnvh-m04-step-body">

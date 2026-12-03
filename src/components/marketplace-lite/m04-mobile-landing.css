@@ -95,8 +95,11 @@
   }
 
   .vnvh-m04-hero-img {
+    position: absolute;
+    left: 0;
+    top: -6%;
     width: 100%;
-    height: 108%;
+    height: 114%;
     object-fit: cover;
     object-position: center 42%;
     transform: translate3d(0, var(--vnvh-hero-parallax-y, 0px), 0) scale(1);
@@ -256,9 +259,14 @@
     font-weight: 700;
     letter-spacing: -0.01em;
     cursor: pointer;
-    box-shadow: 0 2px 10px rgba(31, 26, 23, 0.12);
+    box-shadow: none;
     transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
     box-sizing: border-box;
+  }
+
+  .vnvh-signature-pill:focus-visible {
+    outline: 2px solid #e55a2b;
+    outline-offset: 3px;
   }
 
   .vnvh-signature-pill:active {
@@ -522,10 +530,33 @@
     flex-wrap: wrap;
   }
 
+  .vnvh-m04-timeline-clock-col {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
   .vnvh-m04-timeline-clock {
     display: inline-flex;
     align-items: baseline;
     gap: 7px;
+  }
+
+  .vnvh-m04-timeline-subnote {
+    font-size: 11.5px;
+    color: #6e655f;
+    line-height: 1.35;
+  }
+
+  .vnvh-m04-timeline-empty {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #6e655f;
+    padding: 8px 4px;
   }
 
   .vnvh-m04-timeline-time {
@@ -705,11 +736,16 @@
     display: grid;
     grid-template-columns: 38px minmax(0, 1fr);
     gap: 14px;
-    opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
     transition:
-      opacity 440ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
+      opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .vnvh-m04-steps-section.is-io-armed .vnvh-m04-step-item {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
   }
 
   .vnvh-m04-steps-section.is-revealed .vnvh-m04-step-item {
@@ -736,13 +772,33 @@
     flex-shrink: 0;
   }
 
-  .vnvh-m04-step-connector {
+  .vnvh-m04-step-connector-track {
+    position: relative;
     width: 2px;
     flex: 1 1 auto;
     min-height: 28px;
     margin: 6px 0;
-    background: linear-gradient(180deg, #e55a2b 0%, #ebe3db 100%);
+    background: #ebe3db;
     border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .vnvh-m04-step-connector-fill {
+    position: absolute;
+    inset: 0;
+    background: #e55a2b;
+    border-radius: 999px;
+    transform-origin: top center;
+    transform: scaleY(1);
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .vnvh-m04-steps-section.is-io-armed .vnvh-m04-step-connector-fill {
+    transform: scaleY(0);
+  }
+
+  .vnvh-m04-steps-section.is-revealed .vnvh-m04-step-connector-fill {
+    transform: scaleY(1);
   }
 
   .vnvh-m04-step-body {
@@ -790,7 +846,8 @@
     opacity: 1 !important;
   }
 
-  .vnvh-m04-step-item {
+  .vnvh-m04-step-item,
+  .vnvh-m04-step-connector-fill {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;

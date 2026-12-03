@@ -407,7 +407,11 @@ function DinnerEditionContent({
 
           {/* M04.3 Mobile-only: Interactive Dinner Timeline + Three Steps Motion */}
           <div className="vnvh-m04-mobile-only">
-            <InteractiveDinnerTimeline listings={scheduleListings} nowMs={effectiveNowMs} />
+            <InteractiveDinnerTimeline
+              listings={scheduleListings}
+              nowMs={effectiveNowMs}
+              catalogStatus={catalogStatus}
+            />
             <ThreeStepsJourney />
           </div>
 

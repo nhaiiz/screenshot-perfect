@@ -906,7 +906,11 @@ export function Marketplace({
                 onRetry={() => setCatalogAttempt((n) => n + 1)}
                 onExploreClick={() => {
                   const target = document.getElementById("dinner-edition");
-                  target?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+                  target?.scrollIntoView({
+                    behavior: reduced ? "auto" : "smooth",
+                    block: "start",
+                  });
                 }}
               />
             </div>
