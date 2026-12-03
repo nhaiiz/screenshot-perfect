@@ -96,14 +96,15 @@
   animation: cbtPulse 2.4s infinite ease-in-out;
 }
 
-.vnvh-orange-headline {
+.vnvh-orange-headline,
+.vnvh-orange-headline.cbt-next-dinner-headline {
   margin: 0;
   font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
   font-size: clamp(1.65rem, 7vw, 2.25rem);
   font-weight: 700;
   line-height: 1.14;
   letter-spacing: -0.025em;
-  color: #fffcf7;
+  color: #ffffff;
 }
 
 .vnvh-orange-subhead {
@@ -144,38 +145,38 @@
   height: 5px;
 }
 
-/* Dark Cocoa Hour & Minute Tiles */
+/* White Hour & Minute Tiles */
 .vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-card {
-  background: #2b140b;
-  border: 1px solid rgba(255, 252, 247, 0.14);
-  color: #fffcf7;
-  box-shadow: 0 6px 14px -8px rgba(43, 20, 11, 0.45);
+  background: #ffffff;
+  border: 1px solid #f0e6de;
+  color: #2b140b;
+  box-shadow: 0 6px 14px -8px rgba(43, 20, 11, 0.25);
   font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
 }
 
 .vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-top-back,
 .vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-top-front {
-  background: #2b140b;
+  background: #ffffff;
 }
 
 .vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-bottom-back,
 .vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-bottom-front {
-  background: #220f08;
+  background: #fffcf9;
 }
 
 .vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-split-line {
-  background: rgba(255, 252, 247, 0.14);
+  background: rgba(43, 20, 11, 0.12);
 }
 
 .vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-hinge-left,
 .vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-hinge-right {
-  background: #e4572b;
+  background: #c8401a;
 }
 
-/* Ivory Second Tiles with Orange Digits */
+/* White Second Tiles with Orange Digits */
 .vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-card {
-  background: #fffcf7;
-  border: 1px solid #fbeae1;
+  background: #ffffff;
+  border: 1px solid #f0e6de;
   color: #c8401a;
   box-shadow: 0 6px 14px -8px rgba(43, 20, 11, 0.25);
   font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
@@ -183,12 +184,12 @@
 
 .vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-top-back,
 .vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-top-front {
-  background: #fffcf7;
+  background: #ffffff;
 }
 
 .vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-bottom-back,
 .vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-bottom-front {
-  background: #fbeae1;
+  background: #fffcf9;
 }
 
 .vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-split-line {
@@ -290,13 +291,20 @@
   min-height: 50px;
   padding: 6px 6px 6px 18px;
   border-radius: 999px;
-  background: #2b140b;
-  color: #fffcf7;
+  background: #ffffff;
+  color: #2b140b;
+  border: 1.5px solid #2b140b;
+  box-shadow: 0 2px 10px -4px rgba(43, 20, 11, 0.14);
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, border-color 160ms ease;
   box-sizing: border-box;
+}
+
+.vnvh-featured-cta:hover {
+  background: #fff7f2;
+  border-color: #c8401a;
 }
 
 .vnvh-featured-cta:active {
