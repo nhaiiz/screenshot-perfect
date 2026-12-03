@@ -290,13 +290,13 @@ describe("M05.1–M05.3 Smart Public Schedule & Orange Dinner Clock", () => {
     );
 
     const featuredCtaBefore = screen.getByRole("link", {
-      name: /Xem thực đơn|Xem trước túi|Xem chi tiết khung giờ|Xem thông tin túi/i,
+      name: /Khám phá túi|Xem trước túi|Xem chi tiết/i,
     });
     expect(featuredCtaBefore.getAttribute("href")).toContain("ending-bag");
 
     rerender(<DinnerFlipClock listings={[endingBag, laterBag]} nowMs={afterFirstEndMs} />);
     const featuredCtaAfter = screen.getByRole("link", {
-      name: /Xem thực đơn|Xem trước túi|Xem chi tiết khung giờ|Xem thông tin túi/i,
+      name: /Khám phá túi|Xem trước túi|Xem chi tiết/i,
     });
     expect(featuredCtaAfter.getAttribute("href")).toContain("later-bag");
   });
@@ -402,10 +402,57 @@ describe("M05.1–M05.3 Smart Public Schedule & Orange Dinner Clock", () => {
     render(<DinnerFlipClock listings={listings} nowMs={nowMs} />);
 
     const ctaLink = screen.getByRole("link", {
-      name: /Xem thực đơn|Xem trước túi|Xem chi tiết khung giờ|Xem thông tin túi/i,
+      name: /Khám phá túi|Xem trước túi|Xem chi tiết/i,
     });
     expect(ctaLink.getAttribute("href")).toContain("target-bag-123");
     expect(screen.getAllByText("Quán Mục Tiêu").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("M05.2.1: separates reservableQuantity vs futureScheduledQuantity, preserves selected store/window on collapse, and renders image fallback", () => {
+    const nowMs = Date.parse("2026-12-03T15:00:00+07:00");
+    const opensLaterBag = makeListing({
+      id: "future-bag",
+      storeId: "store-future",
+      store: "Quán Mở Sau",
+      image: "",
+      stock: 6,
+      schedule: {
+        serviceDate: "2026-12-03",
+        availability: "opens_later",
+        reservationOpensAt: "2026-12-03T16:00:00+07:00",
+        reservationClosesAt: "2026-12-03T18:45:00+07:00",
+        pickupStartsAt: "2026-12-03T19:00:00+07:00",
+        pickupEndsAt: "2026-12-03T21:00:00+07:00",
+      },
+    });
+
+    const summary = buildPublicScheduleDirectory([opensLaterBag], nowMs);
+    expect(summary.reservableQuantity).toBe(0);
+    expect(summary.futureScheduledQuantity).toBe(6);
+
+    render(<DinnerFlipClock listings={[opensLaterBag]} nowMs={nowMs} />);
+    expect(screen.getByTestId("ticket-thumb-fallback")).toBeTruthy();
+    expect(screen.queryByText(/sẵn sàng giữ trước/i)).toBeNull();
+  });
+
+  it("M05.2.1: keeps selected 4th store visible when collapsed to 3 stores", () => {
+    const nowMs = Date.parse("2026-12-03T17:30:00+07:00");
+    const stores = Array.from({ length: 5 }, (_, i) =>
+      makeListing({
+        id: `sel-b-${i + 1}`,
+        storeId: `sel-store-${i + 1}`,
+        store: `Quán Thứ ${i + 1}`,
+      })
+    );
+
+    render(<DinnerFlipClock listings={stores} nowMs={nowMs} />);
+
+    // Expand all, select 5th store, then collapse back to 3 stores
+    fireEvent.click(screen.getByTestId("orange-show-all-btn"));
+    fireEvent.click(screen.getByRole("button", { name: /Quán Thứ 5/i }));
+    fireEvent.click(screen.getByTestId("orange-show-all-btn"));
+
+    expect(screen.getByRole("button", { name: /Quán Thứ 5/i })).toBeTruthy();
   });
 
   it("InteractiveDinnerTimeline excludes expired windows by default per M05.1", () => {

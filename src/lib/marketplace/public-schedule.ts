@@ -15,6 +15,7 @@ export interface PublicScheduleWindowItem {
   district: string;
   category: Category;
   title: string;
+  image?: string | undefined;
   price: number;
   originalPrice: number;
   stock: number;
@@ -51,6 +52,7 @@ export interface PublicScheduleSummary {
   distinctStoreCount: number;
   visibleScheduleCount: number;
   reservableQuantity: number;
+  futureScheduledQuantity: number;
   hasActivePickup: boolean;
   hasUpcomingPickup: boolean;
   nextConfirmedPickupStart?:
@@ -191,6 +193,7 @@ export function buildPublicScheduleDirectory(
       district: listing.district,
       category: listing.category,
       title: listing.title,
+      image: listing.image,
       price: listing.price,
       originalPrice: listing.originalPrice,
       stock: listing.stock,
@@ -265,7 +268,11 @@ export function buildPublicScheduleDirectory(
   });
 
   const reservableQuantity = windows
-    .filter((w) => w.canReserve || (w.effectiveAvailability === "opens_later" && w.stock > 0))
+    .filter((w) => w.canReserve)
+    .reduce((sum, w) => sum + Math.max(0, w.stock), 0);
+
+  const futureScheduledQuantity = windows
+    .filter((w) => !w.canReserve && w.effectiveAvailability === "opens_later" && w.stock > 0)
     .reduce((sum, w) => sum + Math.max(0, w.stock), 0);
 
   const hasActivePickup = windows.some(
@@ -296,6 +303,7 @@ export function buildPublicScheduleDirectory(
     distinctStoreCount: storeGroups.length,
     visibleScheduleCount: windows.length,
     reservableQuantity,
+    futureScheduledQuantity,
     hasActivePickup,
     hasUpcomingPickup,
     nextConfirmedPickupStart: nextPickup

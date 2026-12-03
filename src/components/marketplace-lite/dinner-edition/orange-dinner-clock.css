@@ -1,49 +1,34 @@
 /* ==========================================================================
-   M05.2 & M05.3 — THE ORANGE DINNER EDITION
-   Mobile-first Orange Dinner Clock & Compact Grouped Store Directory
-   ========================================================================== */
+ * M05.2.1 — THE DINNER TICKET (Approved Concept 01)
+ * Mobile-first editorial restaurant ticket composition on burnt-orange + paper-cream
+ * ========================================================================== */
 
 .vnvh-orange-dinner-section {
+  /* Scoped M05.2.1 Design Tokens */
+  --vnvh-ticket-orange: #b83d1c;
+  --vnvh-ticket-cream: #fff0dc;
+  --vnvh-ticket-champagne: #f1d2b8;
+  --vnvh-ticket-cocoa: #522b1a;
+  --vnvh-ticket-warm-muted: #79523d;
+  --vnvh-ticket-orange-support: #9e2f10;
+  --vnvh-ticket-light-on-orange: #ffe3ce;
+  --vnvh-ticket-divider: #dfc4a9;
+  --vnvh-ticket-deep-orange: #8d2c13;
+  --vnvh-ticket-page-bg: #fffcf7;
+
   position: relative;
-  margin: 0 12px 2.5rem;
-  border-radius: 26px;
-  background: linear-gradient(155deg, #e4572b 0%, #c8401a 52%, #9e2f10 100%);
-  color: #fffcf7;
-  padding: 24px 16px;
+  overflow: hidden;
+  border-radius: 24px;
+  background-color: var(--vnvh-ticket-orange);
+  color: var(--vnvh-ticket-cream);
+  padding: 22px 14px 20px;
+  margin: 12px 12px 24px;
+  box-shadow: 0 14px 32px -18px rgba(82, 43, 26, 0.36);
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
   box-sizing: border-box;
 }
 
-/* Decorative ring clipped inside its own layer so sticky/fixed ancestors stay unclipped */
-.vnvh-orange-deco-layer {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.vnvh-orange-deco-ring {
-  position: absolute;
-  top: -80px;
-  right: -70px;
-  width: 240px;
-  height: 240px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 252, 247, 0.14);
-}
-
-.vnvh-orange-deco-ring--sm {
-  top: auto;
-  right: auto;
-  bottom: -90px;
-  left: -60px;
-  width: 200px;
-  height: 200px;
-  border-color: rgba(255, 252, 247, 0.1);
-}
-
-.vnvh-orange-inner {
+.vnvh-ticket-layout {
   position: relative;
   z-index: 1;
   display: grid;
@@ -51,75 +36,81 @@
   gap: 20px;
 }
 
-.vnvh-orange-left-col,
-.vnvh-orange-right-col {
+/* ==========================================================================
+ * A. Orange Editorial Header
+ * ========================================================================== */
+.vnvh-ticket-orange-col {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+  padding: 2px 4px 0;
   min-width: 0;
 }
 
-/* Header */
-.vnvh-orange-meta-row {
+.vnvh-ticket-eyebrow-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(255, 252, 247, 0.86);
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--vnvh-ticket-light-on-orange);
 }
 
-.vnvh-orange-status-pill {
+.vnvh-ticket-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 252, 247, 0.16);
-  border: 1px solid rgba(255, 252, 247, 0.24);
-  color: #fffcf7;
-  font-size: 12px;
-  font-weight: 700;
+  gap: 6px;
 }
 
-.vnvh-orange-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #fffcf7;
-  flex-shrink: 0;
-}
-
-.vnvh-orange-status-dot.is-live {
-  background: #fbeae1;
-  animation: cbtPulse 2.4s infinite ease-in-out;
+.vnvh-ticket-timezone {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  opacity: 0.92;
 }
 
 .vnvh-orange-headline,
 .vnvh-orange-headline.cbt-next-dinner-headline {
   margin: 0;
   font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
-  font-size: clamp(1.65rem, 7vw, 2.25rem);
+  font-size: clamp(1.75rem, 7.2vw, 2.35rem);
   font-weight: 700;
-  line-height: 1.14;
+  line-height: 1.08;
   letter-spacing: -0.025em;
-  color: #ffffff;
+  color: var(--vnvh-ticket-cream);
+  display: flex;
+  flex-direction: column;
+}
+
+.vnvh-headline-line {
+  display: block;
+}
+
+.vnvh-headline-italic {
+  display: block;
+  font-style: italic;
+  font-weight: 600;
+  color: var(--vnvh-ticket-light-on-orange);
 }
 
 .vnvh-orange-subhead {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.5;
-  color: rgba(255, 252, 247, 0.88);
-  max-width: 46ch;
+  color: var(--vnvh-ticket-light-on-orange);
+  max-width: 44ch;
 }
 
-/* Signature Flip Clock directly on orange surface */
+/* ==========================================================================
+ * B. Signature Flip Clock directly on Burnt-Orange Surface
+ * ========================================================================== */
 .vnvh-orange-clock-wrap {
   display: flex;
   justify-content: flex-start;
-  padding: 4px 0;
+  padding: 6px 0 2px;
   --cbt-flap-w: clamp(36px, 11vw, 52px);
   --cbt-flap-h: clamp(50px, 14.5vw, 68px);
   --cbt-flap-fs: clamp(1.45rem, 6vw, 2.05rem);
@@ -133,529 +124,695 @@
 }
 
 .vnvh-orange-clock-wrap .cbt-flap-unit-label {
-  color: rgba(255, 252, 247, 0.85);
+  color: var(--vnvh-ticket-light-on-orange);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
 }
 
 .vnvh-orange-clock-wrap .cbt-colon-dot {
-  background: #fffcf7;
+  background: var(--vnvh-ticket-cream);
   width: 5px;
   height: 5px;
 }
 
-/* White Hour & Minute Tiles */
-.vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-card {
-  background: #ffffff;
-  border: 1px solid #f0e6de;
-  color: #2b140b;
-  box-shadow: 0 6px 14px -8px rgba(43, 20, 11, 0.25);
-  font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
+/* Hour & Minute Tiles: Paper Cream (#FFF0DC) + Cocoa Ink (#522B1A) */
+.vnvh-orange-clock-wrap .vnvh-flap-unit--cream .cbt-flip-card {
+  background: var(--vnvh-ticket-cream);
+  border: 1px solid var(--vnvh-ticket-divider);
+  border-radius: 8px;
+  color: var(--vnvh-ticket-cocoa);
+  box-shadow: 0 4px 0 var(--vnvh-ticket-deep-orange), 0 8px 16px -10px rgba(82, 43, 26, 0.35);
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", Georgia, serif;
 }
 
-.vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-top-back,
-.vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-top-front {
-  background: #ffffff;
+.vnvh-orange-clock-wrap .vnvh-flap-unit--cream .cbt-flip-top-back,
+.vnvh-orange-clock-wrap .vnvh-flap-unit--cream .cbt-flip-top-front {
+  background: var(--vnvh-ticket-cream);
 }
 
-.vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-bottom-back,
-.vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-bottom-front {
-  background: #fffcf9;
+.vnvh-orange-clock-wrap .vnvh-flap-unit--cream .cbt-flip-bottom-back,
+.vnvh-orange-clock-wrap .vnvh-flap-unit--cream .cbt-flip-bottom-front {
+  background: #f9e6cf;
 }
 
-.vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-split-line {
-  background: rgba(43, 20, 11, 0.12);
+.vnvh-orange-clock-wrap .vnvh-flap-unit--cream .cbt-flip-split-line {
+  background: rgba(82, 43, 26, 0.14);
 }
 
-.vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-hinge-left,
-.vnvh-orange-clock-wrap .vnvh-flap-unit--dark .cbt-flip-hinge-right {
-  background: #c8401a;
+.vnvh-orange-clock-wrap .vnvh-flap-unit--cream .cbt-flip-hinge-left,
+.vnvh-orange-clock-wrap .vnvh-flap-unit--cream .cbt-flip-hinge-right {
+  background: var(--vnvh-ticket-orange-support);
 }
 
-/* White Second Tiles with Orange Digits */
-.vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-card {
-  background: #ffffff;
-  border: 1px solid #f0e6de;
-  color: #c8401a;
-  box-shadow: 0 6px 14px -8px rgba(43, 20, 11, 0.25);
-  font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
+/* Second Tiles: Champagne (#F1D2B8) + Cocoa Ink (#522B1A), visually quieter */
+.vnvh-orange-clock-wrap .vnvh-flap-unit--champagne .cbt-flip-card {
+  background: var(--vnvh-ticket-champagne);
+  border: 1px solid var(--vnvh-ticket-divider);
+  border-radius: 8px;
+  color: var(--vnvh-ticket-cocoa);
+  box-shadow: 0 3px 0 var(--vnvh-ticket-deep-orange);
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", Georgia, serif;
 }
 
-.vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-top-back,
-.vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-top-front {
-  background: #ffffff;
+.vnvh-orange-clock-wrap .vnvh-flap-unit--champagne .cbt-flip-top-back,
+.vnvh-orange-clock-wrap .vnvh-flap-unit--champagne .cbt-flip-top-front {
+  background: var(--vnvh-ticket-champagne);
 }
 
-.vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-bottom-back,
-.vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-bottom-front {
-  background: #fffcf9;
+.vnvh-orange-clock-wrap .vnvh-flap-unit--champagne .cbt-flip-bottom-back,
+.vnvh-orange-clock-wrap .vnvh-flap-unit--champagne .cbt-flip-bottom-front {
+  background: #e9c5a7;
 }
 
-.vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-split-line {
-  background: rgba(200, 64, 26, 0.16);
+.vnvh-orange-clock-wrap .vnvh-flap-unit--champagne .cbt-flip-split-line {
+  background: rgba(82, 43, 26, 0.12);
 }
 
-.vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-hinge-left,
-.vnvh-orange-clock-wrap .vnvh-flap-unit--ivory .cbt-flip-hinge-right {
-  background: #2b140b;
+.vnvh-orange-clock-wrap .vnvh-flap-unit--champagne .cbt-flip-hinge-left,
+.vnvh-orange-clock-wrap .vnvh-flap-unit--champagne .cbt-flip-hinge-right {
+  background: var(--vnvh-ticket-warm-muted);
 }
 
-/* White Featured Store Ticket Card */
-.vnvh-orange-featured-card {
-  background: #ffffff;
-  color: #2b140b;
+/* ==========================================================================
+ * C. Continuous Paper Ticket Surface (#FFF0DC)
+ * ========================================================================== */
+.vnvh-ticket-paper-surface {
+  background-color: var(--vnvh-ticket-cream);
+  color: var(--vnvh-ticket-cocoa);
   border-radius: 20px;
-  padding: 16px;
-  border: 1px solid #f0e6de;
+  border: 1px solid var(--vnvh-ticket-divider);
+  padding: 18px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-sizing: border-box;
+  gap: 16px;
+  min-width: 0;
 }
 
-.vnvh-featured-top-row {
+/* D. Featured Store Composition */
+.vnvh-ticket-featured {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.vnvh-featured-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
+.vnvh-ticket-section-label {
+  font-size: 10.5px;
   font-weight: 700;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #c8401a;
+  color: var(--vnvh-ticket-orange-support);
 }
 
-.vnvh-featured-store {
-  margin: 2px 0 0;
+.vnvh-ticket-featured-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.vnvh-ticket-thumb-wrap {
+  width: 82px;
+  flex-shrink: 0;
+  aspect-ratio: 4 / 5;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--vnvh-ticket-divider);
+  background: var(--vnvh-ticket-champagne);
+}
+
+.vnvh-ticket-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.vnvh-ticket-thumb-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  text-align: center;
+  background: var(--vnvh-ticket-champagne);
+  color: var(--vnvh-ticket-cocoa);
+}
+
+.vnvh-ticket-fallback-mark {
   font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
-  font-size: 1.25rem;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--vnvh-ticket-orange);
+}
+
+.vnvh-ticket-fallback-cat {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--vnvh-ticket-warm-muted);
+}
+
+.vnvh-ticket-featured-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vnvh-ticket-store-title {
+  margin: 0;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1.22;
-  color: #2b140b;
-  word-break: break-word;
+  color: var(--vnvh-ticket-cocoa);
+  overflow-wrap: anywhere;
 }
 
-.vnvh-featured-time-col {
-  text-align: right;
-  flex-shrink: 0;
+.vnvh-ticket-store-meta {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--vnvh-ticket-warm-muted);
+  overflow-wrap: anywhere;
 }
 
-.vnvh-featured-time-big {
+.vnvh-ticket-pickup-time {
+  margin: 2px 0 0;
   font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
-  font-size: 1.45rem;
+  font-size: 19px;
   font-weight: 700;
-  line-height: 1.05;
-  color: #c8401a;
+  line-height: 1.15;
+  color: var(--vnvh-ticket-orange);
   font-variant-numeric: tabular-nums;
 }
 
-.vnvh-featured-time-end {
-  display: block;
+.vnvh-ticket-availability {
+  margin: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #7a6b63;
-  font-variant-numeric: tabular-nums;
+  color: var(--vnvh-ticket-orange-support);
 }
 
-.vnvh-featured-meta-line {
+/* E. Perforated Ticket Divider, Price & Solid Burnt-Orange Pill CTA */
+.vnvh-ticket-perforation {
+  height: 1px;
+  width: 100%;
+  border-top: 1.5px dashed var(--vnvh-ticket-divider);
+}
+
+.vnvh-ticket-price-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
-  padding-top: 10px;
-  border-top: 1px solid #f0e6de;
-  font-size: 13px;
-  color: #7a6b63;
+  gap: 12px;
 }
 
-.vnvh-featured-price {
+.vnvh-ticket-price-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.vnvh-ticket-price-value {
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
+  font-size: 20px;
   font-weight: 700;
-  color: #2b140b;
+  line-height: 1.1;
+  color: var(--vnvh-ticket-cocoa);
   font-variant-numeric: tabular-nums;
 }
 
-.vnvh-featured-cta {
+.vnvh-ticket-price-note {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--vnvh-ticket-warm-muted);
+}
+
+.vnvh-ticket-cta {
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  min-height: 50px;
-  padding: 6px 6px 6px 18px;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
   border-radius: 999px;
-  background: #ffffff;
-  color: #2b140b;
-  border: 1.5px solid #2b140b;
-  box-shadow: 0 2px 10px -4px rgba(43, 20, 11, 0.14);
-  font-size: 14px;
+  background-color: var(--vnvh-ticket-orange);
+  color: var(--vnvh-ticket-cream);
+  font-size: 13.5px;
   font-weight: 700;
   text-decoration: none;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, border-color 160ms ease;
-  box-sizing: border-box;
+  transition: background-color 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  flex-shrink: 0;
 }
 
-.vnvh-featured-cta:hover {
-  background: #fff7f2;
-  border-color: #c8401a;
+.vnvh-ticket-cta:hover {
+  background-color: var(--vnvh-ticket-deep-orange);
 }
 
-.vnvh-featured-cta:active {
-  transform: scale(0.985);
+.vnvh-ticket-cta:active {
+  transform: scale(0.98);
 }
 
-.vnvh-featured-cta:focus-visible {
-  outline: 2px solid #fffcf7;
+.vnvh-ticket-cta:focus-visible {
+  outline: 2px solid var(--vnvh-ticket-cocoa);
   outline-offset: 2px;
 }
 
-.vnvh-featured-cta-circle {
-  width: 38px;
-  height: 38px;
-  border-radius: 999px;
-  background: #e4572b;
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+.vnvh-ticket-solid-divider {
+  height: 1px;
+  width: 100%;
+  background: var(--vnvh-ticket-divider);
 }
 
-/* Compact Grouped Store Directory */
-.vnvh-orange-dir-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.vnvh-orange-dir-title {
-  margin: 0;
-  font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
-  font-size: 1.08rem;
-  font-weight: 700;
-  color: #fffcf7;
-}
-
-.vnvh-orange-dir-count {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: rgba(255, 252, 247, 0.85);
-  font-variant-numeric: tabular-nums;
-}
-
-.vnvh-orange-store-list {
+/* ==========================================================================
+ * F. Integrated Store Directory inside the same Paper-Cream Surface
+ * ========================================================================== */
+.vnvh-ticket-directory {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
 
-.vnvh-orange-store-card {
-  background: #ffffff;
-  color: #2b140b;
-  border: 1.5px solid #f0e6de;
-  border-radius: 18px;
-  overflow: hidden;
-  transition: border-color 160ms ease;
+.vnvh-ticket-dir-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
 }
 
-.vnvh-orange-store-card.is-selected {
-  border-color: #2b140b;
+.vnvh-ticket-dir-title {
+  margin: 0;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--vnvh-ticket-cocoa);
 }
 
-.vnvh-orange-store-trigger {
+.vnvh-ticket-dir-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vnvh-ticket-warm-muted);
+}
+
+.vnvh-ticket-store-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.vnvh-ticket-store-row {
+  border-bottom: 1px solid var(--vnvh-ticket-divider);
+}
+
+.vnvh-ticket-store-row:last-child {
+  border-bottom: none;
+}
+
+.vnvh-ticket-store-trigger {
   width: 100%;
-  min-height: 84px;
-  padding: 12px 14px;
+  min-height: 54px;
+  padding: 12px 4px;
+  border: 0;
   background: transparent;
-  border: none;
+  color: inherit;
+  text-align: left;
   display: flex;
   align-items: center;
   gap: 12px;
-  text-align: left;
   cursor: pointer;
-  color: inherit;
-  box-sizing: border-box;
+  transition: background-color 140ms ease;
+  border-radius: 10px;
 }
 
-.vnvh-orange-store-trigger:focus-visible {
-  outline: 2px solid #c8401a;
-  outline-offset: -2px;
+.vnvh-ticket-store-trigger:hover {
+  background-color: rgba(241, 210, 184, 0.35);
 }
 
-.vnvh-store-time-col {
-  width: 58px;
-  flex-shrink: 0;
+.vnvh-ticket-store-trigger:focus-visible {
+  outline: 2px solid var(--vnvh-ticket-orange);
+  outline-offset: 2px;
+}
+
+.vnvh-ticket-store-row.is-selected > .vnvh-ticket-store-trigger {
+  background-color: rgba(241, 210, 184, 0.55);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.vnvh-ticket-time-col {
+  min-width: 50px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 
-.vnvh-store-time-start {
+.vnvh-ticket-time-start {
   font-family: "Bricolage Grotesque", "Be Vietnam Pro", sans-serif;
-  font-size: 1.25rem;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1.05;
-  color: #c8401a;
+  line-height: 1.1;
+  color: var(--vnvh-ticket-orange);
 }
 
-.vnvh-store-time-end {
-  font-size: 11.5px;
+.vnvh-ticket-time-end {
+  font-size: 11px;
   font-weight: 600;
-  color: #7a6b63;
-  margin-top: 2px;
+  color: var(--vnvh-ticket-warm-muted);
 }
 
-.vnvh-store-v-sep {
+.vnvh-ticket-v-sep {
   width: 1px;
   align-self: stretch;
-  background: #f0e6de;
+  min-height: 30px;
+  background: var(--vnvh-ticket-divider);
   flex-shrink: 0;
 }
 
-.vnvh-store-info-col {
-  flex: 1 1 auto;
+.vnvh-ticket-info-col {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
-.vnvh-store-name-row {
+.vnvh-ticket-name-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
-.vnvh-store-name {
-  font-size: 14.5px;
+.vnvh-ticket-store-name {
+  font-size: 14px;
   font-weight: 700;
-  color: #2b140b;
-  line-height: 1.25;
-  word-break: break-word;
+  color: var(--vnvh-ticket-cocoa);
+  overflow-wrap: anywhere;
 }
 
-.vnvh-store-window-pill {
-  font-size: 11px;
+.vnvh-ticket-window-pill {
+  font-size: 10.5px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 999px;
-  background: #fbeae1;
-  color: #c8401a;
-  white-space: nowrap;
+  background: var(--vnvh-ticket-champagne);
+  color: var(--vnvh-ticket-orange-support);
 }
 
-.vnvh-store-sub {
+.vnvh-ticket-store-sub {
   font-size: 12px;
-  color: #7a6b63;
-  line-height: 1.35;
-  word-break: break-word;
+  color: var(--vnvh-ticket-warm-muted);
+  overflow-wrap: anywhere;
 }
 
-.vnvh-store-chevron {
-  color: #c8401a;
+.vnvh-ticket-chevron {
+  color: var(--vnvh-ticket-orange);
   flex-shrink: 0;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 180ms ease;
 }
 
-.vnvh-store-chevron.is-expanded {
+.vnvh-ticket-chevron.is-expanded {
   transform: rotate(90deg);
 }
 
-/* Expanded Multi-Window Sub-rows */
-.vnvh-store-expanded-panel {
-  border-top: 1px solid #f0e6de;
-  background: #fffcf7;
-  padding: 8px 12px 12px;
+/* Expanded Sub-rows within the same Paper Surface (restrained champagne tint + indentation) */
+.vnvh-ticket-expanded-panel {
+  margin: 0 0 10px 16px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--vnvh-ticket-orange);
+  background: rgba(241, 210, 184, 0.32);
+  border-radius: 0 12px 12px 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
-.vnvh-store-subrow {
+.vnvh-ticket-subrow {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--vnvh-ticket-cocoa);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 10px;
-  border-radius: 12px;
-  border: 1px solid #f0e6de;
-  background: #ffffff;
-  cursor: pointer;
   text-align: left;
-  min-height: 44px;
-  width: 100%;
-  box-sizing: border-box;
+  cursor: pointer;
 }
 
-.vnvh-store-subrow.is-selected {
-  border-color: #c8401a;
-  background: #fbeae1;
+.vnvh-ticket-subrow:hover {
+  background: rgba(241, 210, 184, 0.6);
 }
 
-.vnvh-store-subrow-left {
-  min-width: 0;
+.vnvh-ticket-subrow.is-selected {
+  background: var(--vnvh-ticket-champagne);
+}
+
+.vnvh-ticket-subrow:focus-visible {
+  outline: 2px solid var(--vnvh-ticket-orange);
+  outline-offset: 2px;
+}
+
+.vnvh-ticket-subrow-main {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
-.vnvh-store-subrow-title {
+.vnvh-ticket-subrow-title {
   font-size: 13px;
   font-weight: 700;
-  color: #2b140b;
+  color: var(--vnvh-ticket-cocoa);
+  overflow-wrap: anywhere;
 }
 
-.vnvh-store-subrow-meta {
+.vnvh-ticket-subrow-meta {
   font-size: 11.5px;
-  color: #7a6b63;
-  font-variant-numeric: tabular-nums;
+  color: var(--vnvh-ticket-warm-muted);
 }
 
-.vnvh-store-subrow-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+.vnvh-ticket-subrow-price {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--vnvh-ticket-orange-support);
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
-.vnvh-store-subrow-price {
+.vnvh-ticket-show-more-rows,
+.vnvh-ticket-show-all-btn {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--vnvh-ticket-divider);
+  background: rgba(241, 210, 184, 0.35);
+  color: var(--vnvh-ticket-cocoa);
   font-size: 12.5px;
   font-weight: 700;
-  color: #c8401a;
-  font-variant-numeric: tabular-nums;
-}
-
-.vnvh-store-subrow-status {
-  font-size: 11px;
-  font-weight: 600;
-  color: #7a6b63;
-}
-
-.vnvh-orange-show-all-btn {
-  width: 100%;
-  min-height: 46px;
-  padding: 10px 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 252, 247, 0.36);
-  background: rgba(255, 252, 247, 0.14);
-  color: #fffcf7;
-  font-size: 13.5px;
-  font-weight: 700;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  transition: background-color 150ms ease;
 }
 
-.vnvh-orange-show-more-rows-btn {
-  align-self: flex-start;
-  min-height: 40px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid #f0e6de;
-  background: #ffffff;
-  color: #c8401a;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
+.vnvh-ticket-show-more-rows:hover,
+.vnvh-ticket-show-all-btn:hover {
+  background: var(--vnvh-ticket-champagne);
 }
 
-.vnvh-orange-empty-card {
-  background: #ffffff;
-  color: #2b140b;
-  border-radius: 18px;
-  padding: 18px 16px;
-  border: 1px solid #f0e6de;
+.vnvh-ticket-show-more-rows:focus-visible,
+.vnvh-ticket-show-all-btn:focus-visible {
+  outline: 2px solid var(--vnvh-ticket-orange);
+  outline-offset: 2px;
+}
+
+/* Empty State inside Paper Surface */
+.vnvh-ticket-empty {
+  padding: 12px 4px 4px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
-.vnvh-orange-empty-title {
+.vnvh-ticket-empty-title {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
-  color: #2b140b;
+  color: var(--vnvh-ticket-cocoa);
 }
 
-.vnvh-orange-empty-desc {
+.vnvh-ticket-empty-desc {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
-  color: #7a6b63;
+  color: var(--vnvh-ticket-warm-muted);
 }
 
-/* Desktop Adaptation (>= 1024px) */
-@media (min-width: 1024px) {
-  .vnvh-orange-dinner-section {
-    width: min(calc(100% - 3rem), 1240px);
-    margin: 0 auto 4rem;
-    border-radius: 32px;
-    padding: 36px 40px;
-  }
-
-  .vnvh-orange-inner {
-    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
-    gap: 32px;
-    align-items: start;
-  }
-
-  .vnvh-orange-clock-wrap {
-    --cbt-flap-w: 56px;
-    --cbt-flap-h: 72px;
-    --cbt-flap-fs: 2.2rem;
-  }
+/* ==========================================================================
+ * G. Closing Brand Signature
+ * ========================================================================== */
+.vnvh-ticket-brand-sign {
+  margin: 0;
+  font-family: "Bricolage Grotesque", "Be Vietnam Pro", serif;
+  font-style: italic;
+  font-size: 13px;
+  color: var(--vnvh-ticket-light-on-orange);
+  text-align: center;
+  opacity: 0.9;
 }
 
-/* M05 Scroll Motion Integration inside Orange Section */
-.marketplace-shell--m04-landing .vnvh-orange-dinner-section.vnvh-motion-armed .vnvh-orange-featured-card,
-.marketplace-shell--m04-landing .vnvh-orange-dinner-section.vnvh-motion-armed .vnvh-orange-store-card {
+.vnvh-ticket-brand-sign--desktop {
+  display: none;
+  text-align: left;
+}
+
+/* ==========================================================================
+ * Motion Sequence (M04.4 integration + immediate focus visibility)
+ * ========================================================================== */
+.vnvh-orange-dinner-section .vnvh-m04-reveal-heading,
+.vnvh-orange-dinner-section .vnvh-m04-reveal-lead,
+.vnvh-orange-dinner-section .vnvh-ticket-clock-reveal,
+.vnvh-orange-dinner-section .vnvh-ticket-paper-reveal {
   opacity: 0;
-  transform: translate3d(0, var(--vnvh-motion-translate-y, 18px), 0);
+  transform: translateY(12px);
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.marketplace-shell--m04-landing .vnvh-orange-dinner-section .vnvh-orange-featured-card,
-.marketplace-shell--m04-landing .vnvh-orange-dinner-section .vnvh-orange-store-card {
-  transition:
-    opacity var(--vnvh-motion-duration, 620ms) var(--vnvh-motion-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-    transform var(--vnvh-motion-duration, 620ms) var(--vnvh-motion-ease, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.marketplace-shell--m04-landing .vnvh-orange-dinner-section .vnvh-orange-featured-card {
-  transition-delay: 160ms;
-}
-
-.marketplace-shell--m04-landing .vnvh-orange-dinner-section .vnvh-orange-store-card {
-  transition-delay: calc(200ms + var(--vnvh-stagger-index, 0) * var(--vnvh-motion-stagger, 90ms));
-}
-
-.marketplace-shell--m04-landing .vnvh-orange-dinner-section.vnvh-motion-revealed .vnvh-orange-featured-card,
-.marketplace-shell--m04-landing .vnvh-orange-dinner-section.vnvh-motion-revealed .vnvh-orange-store-card {
+.vnvh-orange-dinner-section.vnvh-motion-revealed .vnvh-m04-reveal-heading,
+.vnvh-orange-dinner-section:focus-within .vnvh-m04-reveal-heading {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translateY(0);
+}
+
+.vnvh-orange-dinner-section.vnvh-motion-revealed .vnvh-m04-reveal-lead,
+.vnvh-orange-dinner-section:focus-within .vnvh-m04-reveal-lead {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 80ms;
+}
+
+.vnvh-orange-dinner-section.vnvh-motion-revealed .vnvh-ticket-clock-reveal,
+.vnvh-orange-dinner-section:focus-within .vnvh-ticket-clock-reveal {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 140ms;
+}
+
+.vnvh-orange-dinner-section.vnvh-motion-revealed .vnvh-ticket-paper-reveal,
+.vnvh-orange-dinner-section:focus-within .vnvh-ticket-paper-reveal {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 200ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vnvh-orange-status-dot.is-live,
-  .vnvh-orange-featured-card,
-  .vnvh-orange-store-card,
-  .vnvh-store-chevron,
-  .vnvh-featured-cta {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
-    opacity: 1 !important;
+  .vnvh-orange-dinner-section .vnvh-m04-reveal-heading,
+  .vnvh-orange-dinner-section .vnvh-m04-reveal-lead,
+  .vnvh-orange-dinner-section .vnvh-ticket-clock-reveal,
+  .vnvh-orange-dinner-section .vnvh-ticket-paper-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+ * Compact Mobile (<= 360px, e.g. 320px iPhone SE)
+ * ========================================================================== */
+@media (max-width: 360px) {
+  .vnvh-orange-dinner-section {
+    margin: 10px 8px 20px;
+    padding: 18px 10px 16px;
+    border-radius: 20px;
+  }
+
+  .vnvh-orange-clock-wrap {
+    --cbt-flap-w: 36px;
+    --cbt-flap-h: 48px;
+    --cbt-flap-fs: 1.38rem;
+  }
+
+  .vnvh-ticket-paper-surface {
+    padding: 14px 12px;
+    border-radius: 16px;
+  }
+
+  .vnvh-ticket-thumb-wrap {
+    width: 70px;
+  }
+
+  .vnvh-ticket-cta {
+    width: 100%;
+  }
+}
+
+/* ==========================================================================
+ * Desktop Two-Column Ticket Adaptation (>= 1024px)
+ * ========================================================================== */
+@media (min-width: 1024px) {
+  .vnvh-orange-dinner-section {
+    max-width: 1240px;
+    margin: 24px auto 40px;
+    padding: 36px 40px;
+    border-radius: 28px;
+  }
+
+  .vnvh-ticket-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 40px;
+    align-items: start;
+  }
+
+  .vnvh-ticket-orange-col {
+    padding: 8px 0;
+    gap: 16px;
+  }
+
+  .vnvh-orange-headline,
+  .vnvh-orange-headline.cbt-next-dinner-headline {
+    font-size: clamp(2.15rem, 3.1vw, 2.75rem);
+  }
+
+  .vnvh-orange-clock-wrap {
+    --cbt-flap-w: 54px;
+    --cbt-flap-h: 72px;
+    --cbt-flap-fs: 2.15rem;
+    padding: 10px 0 6px;
+  }
+
+  .vnvh-ticket-paper-surface {
+    padding: 24px 26px;
+    border-radius: 22px;
+  }
+
+  .vnvh-ticket-thumb-wrap {
+    width: 92px;
+  }
+
+  .vnvh-ticket-brand-sign--desktop {
+    display: block;
+    margin-top: auto;
+    padding-top: 12px;
+  }
+
+  .vnvh-ticket-brand-sign--mobile {
+    display: none;
   }
 }

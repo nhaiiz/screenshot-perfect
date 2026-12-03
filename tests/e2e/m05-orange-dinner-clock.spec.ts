@@ -110,7 +110,7 @@ test.describe("VNVH M05 — Orange Dinner Clock & Smart Schedule", () => {
     await clock.scrollIntoViewIfNeeded();
     await expect(clock).toBeVisible();
 
-    const multiStoreTrigger = clock.locator(".vnvh-orange-store-trigger[aria-expanded]").first();
+    const multiStoreTrigger = clock.locator(".vnvh-ticket-store-trigger[aria-expanded]").first();
     await expect(multiStoreTrigger).toBeVisible();
     await multiStoreTrigger.click();
     await expect(clock.getByText("Túi Cơm Tối Bổ Sung")).toBeVisible();
