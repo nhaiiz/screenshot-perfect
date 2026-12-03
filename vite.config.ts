@@ -8,6 +8,30 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import type { Plugin } from "vite";
+
+const isIsolatedDemo = process.env["DEMO_ISOLATED"] === "1";
+const demoViteEnvDir = process.env["DEMO_VITE_ENV_DIR"];
+
+function demoApiFailClosedPlugin(): Plugin {
+  return {
+    name: "vnvh-demo-api-fail-closed",
+    configureServer(server) {
+      server.middlewares.use("/api", (_req, res) => {
+        res.statusCode = 404;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(
+          JSON.stringify({
+            error: {
+              code: "DEMO_API_ROUTE_NOT_FOUND",
+              message: "Direct API calls on Vite port are blocked in isolated Demo Mode. Use http://127.0.0.1:4174.",
+            },
+          })
+        );
+      });
+    },
+  };
+}
 
 export default defineConfig({
   tanstackStart: {
@@ -15,4 +39,12 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  ...(isIsolatedDemo
+    ? {
+        vite: {
+          ...(demoViteEnvDir ? { envDir: demoViteEnvDir } : {}),
+          plugins: [demoApiFailClosedPlugin()],
+        },
+      }
+    : {}),
 });

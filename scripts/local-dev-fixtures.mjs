@@ -456,9 +456,42 @@ function readBody(req) {
   });
 }
 
+function formatVietnamOffsetIso(ms) {
+  const vnMs = ms + 7 * 60 * 60 * 1000;
+  return new Date(vnMs).toISOString().replace("Z", "+07:00");
+}
+
+function formatVietnamHHMM(ms) {
+  return formatVietnamOffsetIso(ms).slice(11, 16);
+}
+
 function createInitialDemoState() {
+  const isDemoMode = process.env.DEMO_ISOLATED === "1";
+  const nowMs = Date.now();
+  const bags = BAGS.map((b, index) => {
+    if (!isDemoMode) return { ...b };
+    // In interactive Demo Mode, keep bags open and reservable right now
+    // with valid chronological ordering: opens < closes <= pickupStarts - 15m < pickupEnds.
+    const resOpensMs = nowMs - 60 * 60 * 1000;
+    const resClosesMs = nowMs + (2 + index * 0.5) * 60 * 60 * 1000;
+    const pickupStartsMs = resClosesMs + 15 * 60 * 1000;
+    const pickupEndsMs = pickupStartsMs + 2 * 60 * 60 * 1000;
+    const serviceDate = formatVietnamOffsetIso(pickupStartsMs).slice(0, 10);
+    return {
+      ...b,
+      active_date: serviceDate,
+      opens_at: formatVietnamOffsetIso(pickupStartsMs),
+      closes_at: formatVietnamOffsetIso(pickupEndsMs),
+      pickup_window: `${formatVietnamHHMM(pickupStartsMs)}–${formatVietnamHHMM(pickupEndsMs)}`,
+      reservationOpensAt: formatVietnamOffsetIso(resOpensMs),
+      reservationClosesAt: formatVietnamOffsetIso(resClosesMs),
+      pickupStartsAt: formatVietnamOffsetIso(pickupStartsMs),
+      pickupEndsAt: formatVietnamOffsetIso(pickupEndsMs),
+    };
+  });
+
   return {
-    bags: BAGS.map((b) => ({ ...b })),
+    bags,
     stores: STORES.map((s) => ({ ...s })),
     reservations: RESERVATIONS.map((r) => ({ ...r })),
     adminItems: ADMIN_ITEMS.map((item) => ({
@@ -607,30 +640,58 @@ const server = http.createServer(async (req, res) => {
     if (resCancelMatch && req.method === "POST") {
       if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
       const targetId = resCancelMatch[1].toLowerCase();
-      const idx = demoState.reservations.findIndex((r) => r.id === targetId);
-      const base =
-        targetId === REWARD_RESERVATION.id
-          ? REWARD_RESERVATION
-          : idx !== -1
-            ? demoState.reservations[idx]
-            : demoState.reservations[0];
-      if (idx !== -1 && demoState.reservations[idx].status === "confirmed") {
-        const bag = demoState.bags.find((b) => b.id === demoState.reservations[idx].bag_id);
-        if (bag) bag.stock += demoState.reservations[idx].quantity || 1;
+      if (targetId === REWARD_RESERVATION.id) {
+        const cancelledReward = {
+          ...REWARD_RESERVATION,
+          status: "cancelled",
+          cancelled_at: new Date().toISOString(),
+          pickup_code: null,
+          qr_url: null,
+        };
+        return sendJson(
+          res,
+          200,
+          { ok: true, reservation: cancelledReward },
+          { "Set-Cookie": "fixture_loyalty_mode=available; Path=/; SameSite=Lax" }
+        );
       }
+
+      const idx = demoState.reservations.findIndex((r) => r.id === targetId);
+      if (idx === -1) {
+        return sendJson(res, 404, { error: { code: "RESERVATION_NOT_FOUND" } });
+      }
+
+      const existing = demoState.reservations[idx];
+      if (existing.status === "cancelled") {
+        // Idempotent: repeated cancellation must NOT restore stock twice
+        return sendJson(res, 200, { ok: true, reservation: existing });
+      }
+
+      if (existing.status === "confirmed") {
+        const bag = demoState.bags.find((b) => b.id === existing.bag_id);
+        if (bag) bag.stock += existing.quantity || 1;
+      }
+
+      const cancelledAt = new Date().toISOString();
       const cancelled = {
-        ...base,
+        ...existing,
         status: "cancelled",
-        cancelled_at: new Date().toISOString(),
+        cancelled_at: cancelledAt,
         pickup_code: null,
         qr_url: null,
       };
-      if (idx !== -1) demoState.reservations[idx] = cancelled;
-      const headers =
-        targetId === REWARD_RESERVATION.id
-          ? { "Set-Cookie": "fixture_loyalty_mode=available; Path=/; SameSite=Lax" }
-          : {};
-      return sendJson(res, 200, { ok: true, reservation: cancelled }, headers);
+      demoState.reservations[idx] = cancelled;
+
+      const adminIdx = demoState.adminItems.findIndex((a) => a.id === targetId);
+      if (adminIdx !== -1) {
+        demoState.adminItems[adminIdx] = {
+          ...demoState.adminItems[adminIdx],
+          status: "cancelled",
+          cancelledAt,
+        };
+      }
+
+      return sendJson(res, 200, { ok: true, reservation: cancelled });
     }
 
     const resDetailMatch = /^\/api\/v2\/me\/reservations\/([0-9a-f-]+)$/i.exec(url.pathname);
@@ -684,10 +745,25 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/v2/reservations" && req.method === "POST") {
       if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
       const body = await readBody(req);
-      const bagId = typeof body.bagId === "string" ? body.bagId : typeof body.bag_id === "string" ? body.bag_id : "";
-      const qty = Math.max(1, Number(body.quantity || 1));
-      const bag = demoState.bags.find((b) => b.id === bagId) || demoState.bags[0];
-      if (!bag || bag.stock < qty) {
+      const rawBagId =
+        typeof body.bagId === "string"
+          ? body.bagId.trim().toLowerCase()
+          : typeof body.bag_id === "string"
+            ? body.bag_id.trim().toLowerCase()
+            : "";
+      if (!rawBagId) {
+        return sendJson(res, 400, { error: { code: "BAG_ID_REQUIRED" } });
+      }
+      const bag = demoState.bags.find((b) => b.id.toLowerCase() === rawBagId);
+      if (!bag) {
+        return sendJson(res, 404, { error: { code: "BAG_NOT_FOUND" } });
+      }
+      const rawQty = body.quantity ?? 1;
+      if (typeof rawQty !== "number" || !Number.isInteger(rawQty) || rawQty < 1 || rawQty > 5) {
+        return sendJson(res, 400, { error: { code: "INVALID_QUANTITY" } });
+      }
+      const qty = rawQty;
+      if (bag.stock < qty) {
         return sendJson(res, 409, { error: { code: "OUT_OF_STOCK" } });
       }
       bag.stock -= qty;

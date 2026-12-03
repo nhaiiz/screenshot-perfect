@@ -84,8 +84,8 @@ flowchart LR
 
 ## Yêu cầu hệ thống
 
-- **Bun** `>= 1.3` (khuyến nghị, đồng bộ với `bun.lock`) hoặc Node.js `>= 20`.
-- Hệ điều hành hỗ trợ: **Windows**, **macOS**, **Linux** (chỉ bind loopback `127.0.0.1`).
+- **Bun** `>= 1.3` (đã kiểm chứng trên **Bun `1.4.4`**, đồng bộ với `bun.lock`) và **Node.js** `>= 20` (đã kiểm chứng trên **Node.js `v24.21.0`**).
+- Hệ điều hành: đã kiểm thử thực tế trên **Windows**; **macOS** và **Linux** tương thích theo thiết kế POSIX nhưng chưa kiểm thử trực tiếp trên máy thật.
 
 ---
 
@@ -102,7 +102,7 @@ bun run demo
 
 Mở trình duyệt tại: **http://127.0.0.1:4174**
 
-- **Đăng nhập Demo nhanh:** Bấm **Đăng nhập Demo** trên thanh điều khiển nổi ở góc dưới trái, hoặc nhập email bất kỳ (ví dụ `demo@example.com`) và mã OTP bất kỳ khác `000000` (ví dụ `123456`).
+- **Đăng nhập Demo nhanh:** Bấm **Đăng nhập Demo** trên thanh điều khiển nổi ở **góc dưới bên phải**, hoặc nhập email bất kỳ (ví dụ `demo@example.com`) và mã OTP bất kỳ khác `000000` (ví dụ `123456`).
 - **Đặt lại dữ liệu:** Bấm **Đặt lại dữ liệu** trên thanh điều khiển Demo (hoặc gửi `POST /api/v2/demo/reset`).
 
 Xem chi tiết tại [docs/DEMO_MODE.md](docs/DEMO_MODE.md).
@@ -126,7 +126,8 @@ bun run build       # Build production bundle
 
 ## Giới hạn hiện tại
 
-- Repo hiện chưa cung cấp một lệnh migration duy nhất để khởi tạo toàn bộ database sạch từ đầu (chi tiết xem tại [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md)).
+- **Khởi tạo Database độc lập chưa hoàn chỉnh:** Repo hiện chưa cung cấp một lệnh migration duy nhất để dựng lại toàn bộ database tương đương production từ con số 0 (chi tiết xem tại [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md)).
+- **Loyalty trong Demo Mode là mô phỏng:** Thẻ tích tem và Golden Ticket trong Demo Mode chỉ đọc/ghi trạng thái giả lập qua fixture & cookie, không chạy qua RPC/hạch toán thật.
 - Chế độ Demo lưu dữ liệu tạm trong bộ nhớ tiến trình và sẽ quay về trạng thái ban đầu khi khởi động lại hoặc bấm đặt lại.
 - Repo chưa gắn giấy phép mã nguồn mở (Open Source License); vui lòng liên hệ chủ sở hữu trước khi tái phân phối.
 
@@ -135,5 +136,5 @@ bun run build       # Build production bundle
 ## Bảo mật & Quyền riêng tư
 
 - Không chứa thông tin khách hàng thật hoặc bí mật vận hành trong mã nguồn.
-- Demo Mode chạy hoàn toàn trên `127.0.0.1`, fail-closed đối với các route `/api/*` không xác định và không gọi tới staging/production hay gửi sự kiện analytics thật.
+- Demo Mode chạy trên `127.0.0.1`, bỏ qua các file `.env` cục bộ, fail-closed đối với các route `/api/*` không xác định và không gọi tới Supabase, PostHog, VietQR hay backend thật của VNVH (lưu ý: trình duyệt vẫn có thể tải phông chữ từ Google Fonts CDN khi trực tuyến).
 - Xem chính sách báo cáo lỗ hổng tại [SECURITY.md](SECURITY.md) và hướng dẫn đóng góp tại [CONTRIBUTING.md](CONTRIBUTING.md).

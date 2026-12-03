@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,40 +12,50 @@ const VITE_HOST = "127.0.0.1";
 const VITE_PORT = Number(process.env.FIXTURE_TARGET_PORT || 4173);
 const DEMO_PORT = Number(process.env.FIXTURE_LISTEN_PORT || 4174);
 
-const SENSITIVE_OR_HOSTED_ENV_KEYS = [
-  "VITE_SUPABASE_URL",
-  "VITE_SUPABASE_ANON_KEY",
-  "VITE_SUPABASE_PROJECT_REF",
-  "VITE_POSTHOG_KEY",
-  "VITE_POSTHOG_HOST",
-  "VITE_APP_ENV",
-  "VITE_ANALYTICS_ENV",
-  "VITE_VIETQR_BANK",
-  "VITE_VIETQR_ACCOUNT",
-  "VITE_VIETQR_NAME",
-  "BFF_APP_ENV",
-  "BFF_APP_ORIGIN",
-  "BFF_SUPABASE_URL",
-  "BFF_SUPABASE_PROJECT_REF",
-  "BFF_SUPABASE_PUBLISHABLE_KEY",
-  "BFF_SESSION_KEY",
-  "BFF_TARGET_POLICY",
-  "SUPABASE_URL",
-  "SUPABASE_ANON_KEY",
-  "SUPABASE_SERVICE_ROLE_KEY",
-  "CLOUDFLARE_API_TOKEN",
+export const SENSITIVE_ENV_PREFIXES = [
+  "VITE_",
+  "BFF_",
+  "SUPABASE_",
+  "POSTHOG_",
+  "CLOUDFLARE_",
+  "WRANGLER_",
+  "RESEND_",
+  "SMTP_",
+  "EMAIL_",
+  "VIETQR_",
+  "LOVABLE_",
+  "DATABASE_",
+  "POSTGRES_",
+  "PG",
+  "NITRO_",
 ];
 
-function createIsolatedDemoEnv() {
-  const env = { ...process.env };
-  for (const key of SENSITIVE_OR_HOSTED_ENV_KEYS) {
-    delete env[key];
+export function createIsolatedDemoEnv(
+  sourceEnv = process.env,
+  {
+    emptyEnvDir = "",
+    vitePort = VITE_PORT,
+    demoPort = DEMO_PORT,
+  } = {}
+) {
+  const env = {};
+  for (const [key, value] of Object.entries(sourceEnv)) {
+    if (value === undefined) continue;
+    const upperKey = key.toUpperCase();
+    const isSensitive = SENSITIVE_ENV_PREFIXES.some((prefix) => upperKey.startsWith(prefix));
+    if (!isSensitive) {
+      env[key] = value;
+    }
   }
+
   env.VITE_DEMO_MODE = "true";
   env.VITE_APP_ENV = "demo";
   env.DEMO_ISOLATED = "1";
-  env.FIXTURE_TARGET_PORT = String(VITE_PORT);
-  env.FIXTURE_LISTEN_PORT = String(DEMO_PORT);
+  env.FIXTURE_TARGET_PORT = String(vitePort);
+  env.FIXTURE_LISTEN_PORT = String(demoPort);
+  if (emptyEnvDir) {
+    env.DEMO_VITE_ENV_DIR = emptyEnvDir;
+  }
   return env;
 }
 
@@ -102,7 +114,8 @@ async function main() {
     process.exit(1);
   }
 
-  const env = createIsolatedDemoEnv();
+  const emptyEnvDir = fs.mkdtempSync(path.join(os.tmpdir(), "vnvh-demo-env-"));
+  const env = createIsolatedDemoEnv(process.env, { emptyEnvDir });
   const viteBin = path.join(rootDir, "node_modules", "vite", "bin", "vite.js");
   const fixtureScript = path.join(rootDir, "scripts", "local-dev-fixtures.mjs");
 
@@ -119,11 +132,20 @@ async function main() {
   });
 
   let shuttingDown = false;
+  const cleanupTempDir = () => {
+    try {
+      fs.rmSync(emptyEnvDir, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup error
+    }
+  };
+
   const shutdown = (code = 0) => {
     if (shuttingDown) return;
     shuttingDown = true;
     terminateChild(fixtureProc);
     terminateChild(viteProc);
+    cleanupTempDir();
     process.exit(code);
   };
 
@@ -133,6 +155,7 @@ async function main() {
   process.on("exit", () => {
     terminateChild(fixtureProc);
     terminateChild(viteProc);
+    cleanupTempDir();
   });
 
   viteProc.on("exit", (code) => {
@@ -151,7 +174,7 @@ async function main() {
 
   try {
     await waitForReady(`http://${VITE_HOST}:${VITE_PORT}/`);
-    await waitForReady(`http://${VITE_HOST}:${DEMO_PORT}/api/v2/catalog/bags`);
+    await waitForReady(`http://${VITE_HOST}:${DEMO_PORT}/api/v2/demo/status`);
   } catch (err) {
     console.error(`[vnvh-demo] Startup failed: ${err instanceof Error ? err.message : String(err)}`);
     shutdown(1);
@@ -163,11 +186,13 @@ async function main() {
   console.log("  Vừa Ngon Vừa Hời — Isolated Local Demo Ready");
   console.log(`  URL:        http://${VITE_HOST}:${DEMO_PORT}`);
   console.log("  Demo Login: Email bất kỳ (vd: demo@example.com) + OTP 123456");
-  console.log("  Admin Demo: http://127.0.0.1:" + DEMO_PORT + "/admin");
-  console.log("  Isolation:  Loopback-only, no .env, zero external requests");
+  console.log(`  Admin Demo: http://${VITE_HOST}:${DEMO_PORT}/admin`);
+  console.log("  Isolation:  Loopback-only, .env ignored, fail-closed APIs");
   console.log("  Stop:       Press Ctrl+C to stop both servers cleanly");
   console.log("=================================================================");
   console.log("");
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
