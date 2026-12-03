@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { AnalyticsTracker } from "@/components/analytics/analytics-tracker";
 import { ConsentBanner } from "@/components/analytics/consent-banner";
+import { DemoModeBanner } from "@/components/marketplace-lite/demo-mode-banner";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -153,6 +154,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <ConsentBanner />
+      {import.meta.env["VITE_DEMO_MODE"] === "true" && <DemoModeBanner />}
       <Toaster />
     </QueryClientProvider>
   );

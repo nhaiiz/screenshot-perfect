@@ -180,7 +180,7 @@ const RESERVATIONS = [
     pickup_starts_at: "2026-11-25T18:00:00+07:00",
     pickup_ends_at: "2026-11-25T20:00:00+07:00",
     pickup_code: "CBT-4829",
-    qr_url: "https://staging.vuangonvuahoi.id.vn/pickup/verify#tok_fixture_4829",
+    qr_url: `http://127.0.0.1:${LISTEN_PORT}/pickup/verify#tok_fixture_4829`,
     qr_expires_at: "2026-11-25T20:00:00+07:00",
     created_at: "2026-11-25T15:30:00+07:00",
   },
@@ -245,7 +245,7 @@ const REWARD_RESERVATION = {
   pickup_starts_at: "2099-11-25T17:30:00+07:00",
   pickup_ends_at: "2099-11-25T19:30:00+07:00",
   pickup_code: "CBT-G0LDEN99",
-  qr_url: "https://staging.vuangonvuahoi.id.vn/pickup/verify#tok_fixture_gold",
+  qr_url: `http://127.0.0.1:${LISTEN_PORT}/pickup/verify#tok_fixture_gold`,
   qr_expires_at: "2099-11-25T20:00:00+07:00",
   created_at: "2026-11-25T16:15:00+07:00",
   cancelled_at: null,
@@ -456,15 +456,58 @@ function readBody(req) {
   });
 }
 
+function createInitialDemoState() {
+  return {
+    bags: BAGS.map((b) => ({ ...b })),
+    stores: STORES.map((s) => ({ ...s })),
+    reservations: RESERVATIONS.map((r) => ({ ...r })),
+    adminItems: ADMIN_ITEMS.map((item) => ({
+      ...item,
+      pickup: { ...item.pickup },
+      payment: { ...item.payment },
+    })),
+    nextReservationSeq: 100,
+  };
+}
+
+let demoState = createInitialDemoState();
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${LISTEN_PORT}`);
   const cookies = readCookies(req);
   const isAuthed = cookies.fixture_customer_auth === "1";
 
-  if (url.pathname.startsWith("/api/v2/")) {
+  if (url.pathname.startsWith("/api/")) {
+    if (url.pathname === "/api/v2/demo/status" && req.method === "GET") {
+      return sendJson(res, 200, {
+        demoMode: true,
+        isolated: true,
+        listenPort: LISTEN_PORT,
+        bagsCount: demoState.bags.length,
+        reservationsCount: demoState.reservations.length,
+      });
+    }
+
+    if (url.pathname === "/api/v2/demo/reset" && req.method === "POST") {
+      demoState = createInitialDemoState();
+      return sendJson(
+        res,
+        200,
+        { ok: true, reset: true },
+        {
+          "Set-Cookie": [
+            "fixture_loyalty_mode=0; Path=/; SameSite=Lax",
+            "fixture_catalog_mode=; Path=/; Max-Age=0",
+          ],
+        }
+      );
+    }
+
     if (url.pathname === "/api/v2/catalog/stores" && req.method === "GET") {
       const id = url.searchParams.get("id");
-      const items = id ? STORES.filter((s) => s.id === id.toLowerCase()) : STORES;
+      const items = id
+        ? demoState.stores.filter((s) => s.id === id.toLowerCase())
+        : demoState.stores;
       return sendJson(res, 200, { items, pagination: { limit: 50, offset: 0, returned: items.length } });
     }
 
@@ -474,7 +517,7 @@ const server = http.createServer(async (req, res) => {
       }
       const id = url.searchParams.get("id");
       const storeId = url.searchParams.get("store_id");
-      let items = BAGS;
+      let items = demoState.bags;
       if (id) items = items.filter((b) => b.id === id.toLowerCase());
       if (storeId) items = items.filter((b) => b.store_id === storeId.toLowerCase());
       return sendJson(res, 200, { items, pagination: { limit: 50, offset: 0, returned: items.length } });
@@ -555,8 +598,8 @@ const server = http.createServer(async (req, res) => {
       if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
       const items =
         cookies.fixture_loyalty_mode === "held"
-          ? [REWARD_RESERVATION, ...RESERVATIONS]
-          : RESERVATIONS;
+          ? [REWARD_RESERVATION, ...demoState.reservations]
+          : demoState.reservations;
       return sendJson(res, 200, { ok: true, reservations: items });
     }
 
@@ -564,17 +607,25 @@ const server = http.createServer(async (req, res) => {
     if (resCancelMatch && req.method === "POST") {
       if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
       const targetId = resCancelMatch[1].toLowerCase();
+      const idx = demoState.reservations.findIndex((r) => r.id === targetId);
       const base =
         targetId === REWARD_RESERVATION.id
           ? REWARD_RESERVATION
-          : RESERVATIONS.find((r) => r.id === targetId) || RESERVATIONS[0];
+          : idx !== -1
+            ? demoState.reservations[idx]
+            : demoState.reservations[0];
+      if (idx !== -1 && demoState.reservations[idx].status === "confirmed") {
+        const bag = demoState.bags.find((b) => b.id === demoState.reservations[idx].bag_id);
+        if (bag) bag.stock += demoState.reservations[idx].quantity || 1;
+      }
       const cancelled = {
         ...base,
         status: "cancelled",
-        cancelled_at: "2026-11-25T16:45:00+07:00",
+        cancelled_at: new Date().toISOString(),
         pickup_code: null,
         qr_url: null,
       };
+      if (idx !== -1) demoState.reservations[idx] = cancelled;
       const headers =
         targetId === REWARD_RESERVATION.id
           ? { "Set-Cookie": "fixture_loyalty_mode=available; Path=/; SameSite=Lax" }
@@ -589,7 +640,7 @@ const server = http.createServer(async (req, res) => {
       const found =
         targetId === REWARD_RESERVATION.id
           ? REWARD_RESERVATION
-          : RESERVATIONS.find((r) => r.id === targetId);
+          : demoState.reservations.find((r) => r.id === targetId);
       if (!found) return sendJson(res, 404, { error: { code: "RESERVATION_NOT_FOUND" } });
       return sendJson(res, 200, { ok: true, reservation: found });
     }
@@ -632,7 +683,58 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/v2/reservations" && req.method === "POST") {
       if (!isAuthed) return sendJson(res, 401, { error: { code: "UNAUTHENTICATED" } });
-      return sendJson(res, 201, { ok: true, reservation: RESERVATIONS[0] });
+      const body = await readBody(req);
+      const bagId = typeof body.bagId === "string" ? body.bagId : typeof body.bag_id === "string" ? body.bag_id : "";
+      const qty = Math.max(1, Number(body.quantity || 1));
+      const bag = demoState.bags.find((b) => b.id === bagId) || demoState.bags[0];
+      if (!bag || bag.stock < qty) {
+        return sendJson(res, 409, { error: { code: "OUT_OF_STOCK" } });
+      }
+      bag.stock -= qty;
+      const store = demoState.stores.find((s) => s.id === bag.store_id);
+      const seq = demoState.nextReservationSeq++;
+      const pickupCode = `CBT-DEMO${seq}`;
+      const created = {
+        id: `80000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+        bag_id: bag.id,
+        bag_title: bag.title,
+        store_id: bag.store_id,
+        store_name: store?.name || "Bếp Đối Tác Demo",
+        store_address: store?.address || "TP. Hồ Chí Minh",
+        quantity: qty,
+        unit_price: bag.rescue_price,
+        total_price: bag.rescue_price * qty,
+        status: "confirmed",
+        active_date: bag.active_date,
+        pickup_starts_at: bag.pickupStartsAt,
+        pickup_ends_at: bag.pickupEndsAt,
+        pickup_code: pickupCode,
+        qr_url: `http://127.0.0.1:${LISTEN_PORT}/pickup/verify#tok_demo_${seq}`,
+        qr_expires_at: bag.pickupEndsAt,
+        created_at: new Date().toISOString(),
+      };
+      demoState.reservations.unshift(created);
+      demoState.adminItems.unshift({
+        id: created.id,
+        bagId: bag.id,
+        bagTitle: bag.title,
+        storeId: bag.store_id,
+        storeName: created.store_name,
+        pickupCode,
+        pickupDate: bag.active_date,
+        pickupStartsAt: bag.pickupStartsAt,
+        pickupEndsAt: bag.pickupEndsAt,
+        createdAt: created.created_at,
+        cancelledAt: null,
+        quantity: qty,
+        committedAmountVnd: created.total_price,
+        reportedAt: null,
+        status: "confirmed",
+        reconciliationState: "pending",
+        pickup: { state: "pending", revision: 0, recordedAt: null },
+        payment: { state: "pending", revision: 0, recordedAt: null, collectedAmountVnd: null },
+      });
+      return sendJson(res, 201, { ok: true, reservation: created });
     }
 
     if (url.pathname === "/api/v2/pickup/verify" && req.method === "POST") {
@@ -663,6 +765,51 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (url.pathname === "/api/v2/admin/stores" && req.method === "GET") {
+      return sendJson(res, 200, {
+        items: demoState.stores.map((s) => ({
+          id: s.id,
+          name: s.name,
+          category: s.category,
+          address: s.address,
+          publicationState: "public",
+        })),
+      });
+    }
+
+    if (url.pathname === "/api/v2/admin/bags" && req.method === "GET") {
+      return sendJson(res, 200, {
+        items: demoState.bags.map((b) => ({
+          id: b.id,
+          storeId: b.store_id,
+          title: b.title,
+          rescuePriceVnd: b.rescue_price,
+          originalPriceVnd: b.original_price,
+          stock: b.stock,
+          availability: b.availability,
+          serviceDate: b.active_date,
+          reservationOpensAt: b.reservationOpensAt,
+          reservationClosesAt: b.reservationClosesAt,
+          pickupStartsAt: b.pickupStartsAt,
+          pickupEndsAt: b.pickupEndsAt,
+        })),
+      });
+    }
+
+    const adminBagStockMatch = /^\/api\/v2\/admin\/bags\/([0-9a-f-]+)\/stock$/i.exec(url.pathname);
+    if (adminBagStockMatch && req.method === "POST") {
+      const targetId = adminBagStockMatch[1].toLowerCase();
+      const body = await readBody(req);
+      const bag = demoState.bags.find((b) => b.id === targetId);
+      if (!bag) return sendJson(res, 404, { error: { code: "BAG_NOT_FOUND" } });
+      if (typeof body.stock === "number" && Number.isFinite(body.stock)) {
+        bag.stock = Math.max(0, Math.floor(body.stock));
+      } else if (typeof body.delta === "number" && Number.isFinite(body.delta)) {
+        bag.stock = Math.max(0, bag.stock + Math.trunc(body.delta));
+      }
+      return sendJson(res, 200, { ok: true, id: bag.id, stock: bag.stock });
+    }
+
     if (url.pathname === "/api/v2/admin/reservations" && req.method === "GET") {
       const adminRewardItem = {
         id: REWARD_RESERVATION.id,
@@ -685,14 +832,14 @@ const server = http.createServer(async (req, res) => {
         payment: { state: "pending", revision: 0, recordedAt: null, collectedAmountVnd: null },
       };
       return sendJson(res, 200, {
-        items: [adminRewardItem, ...ADMIN_ITEMS],
+        items: [adminRewardItem, ...demoState.adminItems],
         summary: {
-          confirmedReservations: 3,
-          reservedQuantity: 4,
-          pendingPickupReports: 1,
-          officialPickupQuantity: 2,
-          cancelledReservations: 1,
-          reconciledCollectedVnd: 78000,
+          confirmedReservations: demoState.adminItems.filter((i) => i.status === "confirmed").length + 1,
+          reservedQuantity: demoState.adminItems.reduce((sum, i) => sum + i.quantity, 0) + 1,
+          pendingPickupReports: demoState.adminItems.filter((i) => i.pickup.state === "pending").length,
+          officialPickupQuantity: demoState.adminItems.filter((i) => i.pickup.state === "confirmed").reduce((sum, i) => sum + i.quantity, 0),
+          cancelledReservations: demoState.reservations.filter((r) => r.status === "cancelled").length,
+          reconciledCollectedVnd: demoState.adminItems.reduce((sum, i) => sum + (i.payment.collectedAmountVnd || 0), 0),
         },
         pagination: { limit: 50, offset: 0 },
       });
@@ -727,9 +874,17 @@ const server = http.createServer(async (req, res) => {
           rewardPricing: REWARD_RESERVATION.reward_pricing,
         });
       }
-      const found = ADMIN_ITEMS.find((r) => r.id === targetId) || ADMIN_ITEMS[0];
+      const found = demoState.adminItems.find((r) => r.id === targetId) || demoState.adminItems[0];
       return sendJson(res, 200, { reservation: found, history: [] });
     }
+
+    // Fail closed on any unknown /api/* route so demo never falls through to Vite/SSR or external backends
+    return sendJson(res, 404, {
+      error: {
+        code: "DEMO_API_ROUTE_NOT_FOUND",
+        message: "Unknown API route in isolated local demo mode",
+      },
+    });
   }
 
   // Proxy everything else to Vite dev server

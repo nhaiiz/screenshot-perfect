@@ -19,6 +19,9 @@ dist-ssr
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars
+.dev.vars.*
+*.pem
+*.key
 
 # Editor directories and files
 .vscode/*
