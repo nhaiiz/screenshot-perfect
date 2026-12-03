@@ -44,6 +44,7 @@ export function useScrollRevealOnce<T extends HTMLElement>(
 } {
   const { threshold = 0.14, bypass = false } = options;
   const [phase, setPhase] = useState<ScrollRevealPhase>("default");
+  const [focusImmediate, setFocusImmediate] = useState(false);
   const hasRevealedRef = useRef(false);
 
   useEffect(() => {
@@ -62,7 +63,10 @@ export function useScrollRevealOnce<T extends HTMLElement>(
       return;
     }
 
-    const reveal = () => {
+    const reveal = (fromFocus = false) => {
+      if (fromFocus) {
+        setFocusImmediate(true);
+      }
       if (hasRevealedRef.current) return;
       hasRevealedRef.current = true;
       setPhase("revealed");
@@ -88,7 +92,7 @@ export function useScrollRevealOnce<T extends HTMLElement>(
     observer.observe(node);
 
     const handleFocusIn = () => {
-      reveal();
+      reveal(true);
       observer.disconnect();
     };
 
@@ -112,12 +116,16 @@ export function useScrollRevealOnce<T extends HTMLElement>(
     };
   }, [ref, threshold, bypass]);
 
-  const motionClassName =
+  const motionClassName = [
     phase === "armed"
       ? "vnvh-motion-armed"
       : phase === "revealed"
         ? "vnvh-motion-revealed"
-        : "";
+        : "",
+    focusImmediate ? "vnvh-motion-focus-immediate" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return {
     phase,

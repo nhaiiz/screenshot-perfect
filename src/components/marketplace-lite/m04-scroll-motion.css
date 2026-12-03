@@ -170,8 +170,14 @@
 }
 
 /* --------------------------------------------------------------------------
-   Reduced Motion: Immediate Visibility, Zero Transition/Animation
+   Keyboard Focus & Reduced Motion: Immediate Visibility, Zero Stagger Delay
    -------------------------------------------------------------------------- */
+.marketplace-shell--m04-landing .vnvh-motion-focus-immediate,
+.marketplace-shell--m04-landing .vnvh-motion-focus-immediate * {
+  transition-delay: 0ms !important;
+  transition-duration: 0ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .marketplace-shell--m04-landing .vnvh-m04-reveal-heading,
   .marketplace-shell--m04-landing .vnvh-m04-reveal-lead,

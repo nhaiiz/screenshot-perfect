@@ -78,12 +78,13 @@ describe("M04.4 Shared Scroll Motion System", () => {
     expect(box.getAttribute("data-phase")).toBe("armed");
     expect(box.className).toContain("vnvh-motion-armed");
 
-    // Keyboard focus reveals immediately
+    // Keyboard focus reveals immediately without stagger delay
     act(() => {
       fireEvent.focusIn(screen.getByRole("button", { name: "Focus Target" }));
     });
     expect(box.getAttribute("data-phase")).toBe("revealed");
     expect(box.className).toContain("vnvh-motion-revealed");
+    expect(box.className).toContain("vnvh-motion-focus-immediate");
 
     unmount();
     expect(disconnectSpy).toHaveBeenCalled();
