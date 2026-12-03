@@ -67,6 +67,11 @@ export function InteractiveDinnerTimeline({
         continue;
       }
 
+      // M05.1 §3.5: Hide expired pickup windows automatically (start-inclusive, end-exclusive)
+      if (nowMs >= endMs) {
+        continue;
+      }
+
       const startDateStr = getVietnamDateParts(new Date(startMs)).dateStr;
       const endDateStr = getVietnamDateParts(new Date(endMs)).dateStr;
       const itemServiceDate = item.schedule.serviceDate || startDateStr;
