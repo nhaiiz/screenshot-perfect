@@ -1,8 +1,16 @@
+import { useEffect, useRef, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { trackAnalyticsEvent } from "@/lib/analytics/posthog";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import type { Category, Listing } from "@/lib/marketplace/catalog";
 import { formatVietnamTimeRange, type PublicPartnerStore } from "@/lib/marketplace/checkout";
+import { prefersReducedMotion, useScrollRevealOnce } from "@/lib/marketplace/scroll-motion";
+
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+}
 
 export interface BehindTheDinnerProps {
   stores?: readonly PublicPartnerStore[] | undefined;
@@ -36,6 +44,47 @@ export function BehindTheDinner({
   catalogStatus = "ready",
   onRetry,
 }: BehindTheDinnerProps = {}) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const asideRef = useRef<HTMLElement | null>(null);
+  const { motionClassName } = useScrollRevealOnce(sectionRef, { threshold: 0.12 });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || prefersReducedMotion()) return;
+    if (!sectionRef.current || !asideRef.current) return;
+
+    const ctx = gsap.context(() => {
+      const mm = gsap.matchMedia();
+      mm.add("(min-width: 768px)", () => {
+        gsap.to(asideRef.current, {
+          y: -14,
+          ease: "none",
+          scrollTrigger: {
+            trigger: sectionRef.current,
+            start: "top bottom",
+            end: "bottom top",
+            scrub: true,
+            invalidateOnRefresh: true,
+          },
+        });
+      });
+      mm.add("(max-width: 767px)", () => {
+        gsap.to(asideRef.current, {
+          y: -6,
+          ease: "none",
+          scrollTrigger: {
+            trigger: sectionRef.current,
+            start: "top bottom",
+            end: "bottom top",
+            scrub: true,
+            invalidateOnRefresh: true,
+          },
+        });
+      });
+    }, sectionRef);
+
+    return () => ctx.revert();
+  }, []);
+
   const totalKitchens = stores.length;
   const showLoadingState = catalogStatus === "loading" && stores.length === 0;
   const showErrorState = catalogStatus === "error" && stores.length === 0;
@@ -43,28 +92,29 @@ export function BehindTheDinner({
 
   return (
     <section
-      className="v6-kitchen-section"
+      ref={sectionRef}
+      className={`v6-kitchen-section ${motionClassName}`.trim()}
       aria-label="Những gian bếp đối tác sau bữa ăn"
     >
       <div className="v6-kitchen-split-container">
         {/* ===================================================================
             LEFT COLUMN (~35%): Editorial Introduction
             =================================================================== */}
-        <aside className="v6-kitchen-editorial-aside">
+        <aside ref={asideRef} className="v6-kitchen-editorial-aside">
           <div className="v6-kitchen-sticky-intro">
             <span className="v6-kitchen-eyebrow">CHUYỆN GIAN BẾP SÀI GÒN</span>
 
-            <h3 className="v6-kitchen-display-title">
+            <h3 className="v6-kitchen-display-title vnvh-m04-reveal-heading">
               Những bếp nấu<br className="hidden lg:inline" /> giữ ấm hoàng hôn.
             </h3>
 
             <div className="v6-kitchen-champagne-sep" aria-hidden="true" />
 
-            <p className="v6-kitchen-narrative-lead">
+            <p className="v6-kitchen-narrative-lead vnvh-m04-reveal-lead">
               Mỗi buổi chiều, các đầu bếp và thợ bánh tại TP.HCM cùng chung tay đưa những phần ăn tươi ngon còn lại trong ngày đến đúng người cần trước giờ đóng quầy.
             </p>
 
-            <div className="v6-kitchen-roster-pill">
+            <div className="v6-kitchen-roster-pill vnvh-m04-reveal-block">
               <span className="v6-kitchen-roster-dot" aria-hidden="true" />
               {showLoadingState ? (
                 <span className="v6-kitchen-roster-label">Đang đồng bộ danh sách đối tác…</span>
@@ -119,7 +169,7 @@ export function BehindTheDinner({
           </div>
         ) : (
           <div className="v6-kitchen-editorial-directory" role="list">
-            {stores.map((store) => {
+            {stores.map((store, storeIdx) => {
               const categoryCopy = KITCHEN_CATEGORY_COPY[store.category];
               const storeListings = listings.filter(
                 (item) => item.storeId.toLowerCase() === store.id.toLowerCase(),
@@ -145,6 +195,7 @@ export function BehindTheDinner({
                   className="v6-kitchen-entry"
                   role="listitem"
                   data-partner-store-id={store.id}
+                  style={{ "--vnvh-stagger-index": Math.min(storeIdx, 6) } as CSSProperties}
                 >
                   {/* Entry Header: Address & Pickup Window */}
                   <div className="v6-kitchen-entry-meta">

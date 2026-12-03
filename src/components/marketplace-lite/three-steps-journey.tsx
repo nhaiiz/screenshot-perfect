@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { Clock3, ShoppingBag, UtensilsCrossed } from "lucide-react";
+import { useScrollRevealOnce } from "@/lib/marketplace/scroll-motion";
 
 const STEPS = [
   {
@@ -27,60 +28,29 @@ const CONNECTOR_DELAY_MS = [220, 680] as const;
 
 /**
  * Three Steps Sequential Scroll Motion (01 -> connector -> 02 -> connector -> 03).
- * Hydration-safe: SSR and initial client render use identical visible markup.
- * Enhanced once per visit via IntersectionObserver when below the fold,
- * and always respects prefers-reduced-motion.
+ * Uses the shared useScrollRevealOnce primitive so there is a single unified
+ * observer/reveal system with keyboard focus-reveal and prefers-reduced-motion support.
  */
 export function ThreeStepsJourney() {
   const sectionRef = useRef<HTMLElement | null>(null);
-  const [phase, setPhase] = useState<"default" | "armed" | "revealed">("default");
+  const { isArmed, isRevealed, motionClassName } = useScrollRevealOnce(sectionRef, {
+    threshold: 0.16,
+  });
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
-      setPhase("revealed");
-      return;
-    }
-    const node = sectionRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") {
-      setPhase("revealed");
-      return;
-    }
-
-    const rect = node.getBoundingClientRect();
-    if (rect.top <= window.innerHeight * 0.92) {
-      setPhase("revealed");
-      return;
-    }
-
-    setPhase("armed");
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setPhase("revealed");
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.16 }
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  const stateClass =
-    phase === "armed" ? "is-io-armed" : phase === "revealed" ? "is-revealed" : "";
+  const legacyStateClass = isArmed ? "is-io-armed" : isRevealed ? "is-revealed" : "";
 
   return (
     <section
       ref={sectionRef}
-      className={`vnvh-m04-steps-section ${stateClass}`.trim()}
+      className={`vnvh-m04-steps-section ${legacyStateClass} ${motionClassName}`.trim()}
       aria-label="Ba bước giữ bữa tối"
       data-testid="m04-three-steps"
     >
       <div className="vnvh-m04-section-head">
         <span className="vnvh-m04-eyebrow">QUY TRÌNH NHẸ NHÀNG</span>
-        <h2 className="vnvh-m04-section-title">Ba bước có bữa tối ấm.</h2>
+        <h2 className="vnvh-m04-section-title vnvh-m04-reveal-heading">
+          Ba bước có bữa tối ấm.
+        </h2>
       </div>
 
       <ol className="vnvh-m04-steps-list">
@@ -89,7 +59,7 @@ export function ThreeStepsJourney() {
             key={num}
             className="vnvh-m04-step-item"
             style={{
-              transitionDelay: phase === "revealed" ? `${STEP_DELAY_MS[idx]}ms` : "0ms",
+              transitionDelay: isRevealed ? `${STEP_DELAY_MS[idx]}ms` : "0ms",
             }}
           >
             <div className="vnvh-m04-step-rail" aria-hidden="true">
@@ -101,8 +71,7 @@ export function ThreeStepsJourney() {
                   <span
                     className="vnvh-m04-step-connector-fill"
                     style={{
-                      transitionDelay:
-                        phase === "revealed" ? `${CONNECTOR_DELAY_MS[idx]}ms` : "0ms",
+                      transitionDelay: isRevealed ? `${CONNECTOR_DELAY_MS[idx]}ms` : "0ms",
                     }}
                   />
                 </span>

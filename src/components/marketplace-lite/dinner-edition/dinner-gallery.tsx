@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import gsap from "gsap";
 import type { Listing } from "@/lib/marketplace/catalog";
+import { useScrollRevealOnce } from "@/lib/marketplace/scroll-motion";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import {
   evaluateListingStatus,
@@ -46,7 +47,19 @@ export function DinnerGallery({
   const photoWrapRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const narrativeRef = useRef<HTMLDivElement>(null);
+  const galleryStageRef = useRef<HTMLElement>(null);
+  const filmstripRef = useRef<HTMLElement>(null);
   const nowMs = useLiveClock();
+
+  const isReverseTransition = transitionBridge.isReverseActive(activeDish.id);
+  const { motionClassName: stageMotionClass } = useScrollRevealOnce(galleryStageRef, {
+    threshold: 0.14,
+    bypass: isReverseTransition,
+  });
+  const { motionClassName: filmstripMotionClass } = useScrollRevealOnce(filmstripRef, {
+    threshold: 0.12,
+    bypass: isReverseTransition,
+  });
 
   const savings = Math.max(0, activeDish.originalPrice - activeDish.price);
   const statusInfo = evaluateListingStatus(activeDish, nowMs);
@@ -195,7 +208,11 @@ export function DinnerGallery({
   return (
     <div className="cbt-dinner-gallery-root" aria-label="Thực đơn các phần ăn hôm nay">
       {/* 1. TWO-ZONE INTERACTIVE DINNER GALLERY */}
-      <section className="cbt-gallery-stage" aria-label={`Món ăn: ${activeDish.title}`}>
+      <section
+        ref={galleryStageRef}
+        className={`cbt-gallery-stage ${stageMotionClass}`.trim()}
+        aria-label={`Món ăn: ${activeDish.title}`}
+      >
         <div className="cbt-gallery-two-zone-grid">
           {/* ZONE 1 (LEFT ~52%): LARGE ARCHED FOOD PROTAGONIST */}
           <div className="cbt-gallery-left-visual">
@@ -253,9 +270,9 @@ export function DinnerGallery({
               <span className="cbt-merchant-district">{activeDish.district}</span>
             </div>
 
-            <h2 className="cbt-info-dish-title">{activeDish.title}</h2>
+            <h2 className="cbt-info-dish-title vnvh-m04-reveal-heading">{activeDish.title}</h2>
 
-            <p className="cbt-info-dish-desc">{activeDish.description}</p>
+            <p className="cbt-info-dish-desc vnvh-m04-reveal-lead">{activeDish.description}</p>
 
             {/* Rescue Price & Original Price with Single VND Savings Badge */}
             <div className="cbt-gallery-price-block">
@@ -324,7 +341,11 @@ export function DinnerGallery({
       </section>
 
       {/* 2. PHOTOGRAPHY-LED FILMSTRIP CAROUSEL */}
-      <section className="cbt-filmstrip-section" aria-label="Thực đơn hôm nay">
+      <section
+        ref={filmstripRef}
+        className={`cbt-filmstrip-section ${filmstripMotionClass}`.trim()}
+        aria-label="Thực đơn hôm nay"
+      >
         <div className="cbt-filmstrip-header">
           <div className="cbt-filmstrip-title-group">
             <span className="cbt-filmstrip-kicker">THỰC ĐƠN HÔM NAY</span>
@@ -354,6 +375,7 @@ export function DinnerGallery({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => onSelectIndex(index)}
+                style={{ "--vnvh-stagger-index": Math.min(index, 6) } as CSSProperties}
                 className={`cbt-filmstrip-item ${isSelected ? "is-selected" : ""} ${
                   !itemStatus.isReservable ? "is-muted-availability" : ""
                 }`}

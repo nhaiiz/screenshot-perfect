@@ -107,7 +107,7 @@ export function DemoModeBanner() {
         data-testid="demo-mode-banner"
         style={{
           position: "fixed",
-          bottom: 12,
+          bottom: "calc(12px + var(--vnvh-m04-sticky-clearance, 0px))",
           right: 12,
           zIndex: 60,
           background: "#fffcf7",
@@ -142,7 +142,7 @@ export function DemoModeBanner() {
       aria-label="Chế độ Demo cục bộ"
       style={{
         position: "fixed",
-        bottom: 12,
+        bottom: "calc(12px + var(--vnvh-m04-sticky-clearance, 0px))",
         right: 12,
         zIndex: 60,
         maxWidth: "calc(100vw - 24px)",

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AlertCircle, Clock3, RefreshCw, RotateCcw } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import { getVietnamCurrentMinutes, getVietnamDateParts } from "@/lib/marketplace/pickup-window";
+import { useScrollRevealOnce } from "@/lib/marketplace/scroll-motion";
 
 export interface InteractiveDinnerTimelineProps {
   listings: readonly Listing[];
@@ -48,6 +49,8 @@ export function InteractiveDinnerTimeline({
   nowMs,
   catalogStatus = "ready",
 }: InteractiveDinnerTimelineProps) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const { motionClassName } = useScrollRevealOnce(sectionRef, { threshold: 0.12 });
   const todayStr = useMemo(() => getVietnamDateParts(new Date(nowMs)).dateStr, [nowMs]);
 
   const { entries, hasFutureOnlySchedules } = useMemo(() => {
@@ -170,7 +173,8 @@ export function InteractiveDinnerTimeline({
 
   return (
     <section
-      className="vnvh-m04-timeline-section"
+      ref={sectionRef}
+      className={`vnvh-m04-timeline-section ${motionClassName}`.trim()}
       aria-label="Khung giờ bữa tối ở Sài Gòn"
       data-testid="m04-dinner-timeline"
     >
@@ -183,8 +187,8 @@ export function InteractiveDinnerTimeline({
             </span>
           )}
         </div>
-        <h2 className="vnvh-m04-section-title">Tối nay ở Sài Gòn.</h2>
-        <p className="vnvh-m04-section-lead">
+        <h2 className="vnvh-m04-section-title vnvh-m04-reveal-heading">Tối nay ở Sài Gòn.</h2>
+        <p className="vnvh-m04-section-lead vnvh-m04-reveal-lead">
           Kéo thanh giờ để xem trước khung giờ nhận túi theo lịch (chỉ để xem trước, không thay đổi
           trạng thái đặt túi).
         </p>
@@ -299,7 +303,7 @@ export function InteractiveDinnerTimeline({
             </div>
 
             <ul className="vnvh-m04-timeline-list">
-              {entries.map((entry) => {
+              {entries.map((entry, idx) => {
                 // Start-inclusive, end-exclusive
                 const isInPickupWindow =
                   effectiveEvalMs >= entry.startMs && effectiveEvalMs < entry.endMs;
@@ -329,7 +333,11 @@ export function InteractiveDinnerTimeline({
                 }
 
                 return (
-                  <li key={entry.id} className={`vnvh-m04-timeline-item is-${statusTone}`}>
+                  <li
+                    key={entry.id}
+                    className={`vnvh-m04-timeline-item is-${statusTone}`}
+                    style={{ "--vnvh-stagger-index": Math.min(idx, 6) } as CSSProperties}
+                  >
                     <div className="vnvh-m04-timeline-item-top">
                       <div className="vnvh-m04-timeline-item-title-col">
                         <span className="vnvh-m04-timeline-store">

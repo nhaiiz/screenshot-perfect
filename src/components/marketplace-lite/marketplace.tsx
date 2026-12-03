@@ -66,6 +66,7 @@ import { transitionBridge } from "@/lib/marketplace/transition-bridge";
 
 import "./marketplace.css";
 import "./m04-mobile-landing.css";
+import "./m04-scroll-motion.css";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
