@@ -306,6 +306,106 @@ describe("M04.3.1 Editorial Mobile Landing", () => {
       expect(screen.queryByText("Bếp Ngày Mai")).toBeNull();
       expect(screen.getByText(/Hôm nay chưa có khung giờ nhận túi nào/)).toBeTruthy();
     });
+
+    it("keeps slider, displayed preview time, summary, and row statuses consistent when catalog domain narrows", () => {
+      const initialListings = [
+        makeListing({
+          id: "early",
+          storeId: "store-e",
+          store: "Bếp Sớm",
+          schedule: {
+            serviceDate: "2026-12-03",
+            availability: "open",
+            reservationOpensAt: "2026-12-03T15:00:00+07:00",
+            reservationClosesAt: "2026-12-03T17:45:00+07:00",
+            pickupStartsAt: "2026-12-03T18:00:00+07:00",
+            pickupEndsAt: "2026-12-03T20:00:00+07:00",
+          },
+        }),
+        makeListing({
+          id: "late",
+          storeId: "store-l",
+          store: "Bếp Muộn",
+          schedule: {
+            serviceDate: "2026-12-03",
+            availability: "open",
+            reservationOpensAt: "2026-12-03T18:00:00+07:00",
+            reservationClosesAt: "2026-12-03T21:15:00+07:00",
+            pickupStartsAt: "2026-12-03T21:30:00+07:00",
+            pickupEndsAt: "2026-12-03T22:30:00+07:00",
+          },
+        }),
+      ];
+
+      const nowMs = Date.parse("2026-12-03T18:30:00+07:00");
+      const { rerender } = render(
+        <InteractiveDinnerTimeline listings={initialListings} nowMs={nowMs} />
+      );
+
+      const slider = screen.getByRole("slider") as HTMLInputElement;
+      const preview2200 = Date.parse("2026-12-03T22:00:00+07:00");
+      fireEvent.change(slider, { target: { value: String(preview2200) } });
+      expect(screen.getByTestId("timeline-active-time").textContent).toBe("22:00");
+
+      // Refresh removes late bag -> domain narrows to 17:30..20:30
+      rerender(
+        <InteractiveDinnerTimeline listings={[initialListings[0]!]} nowMs={nowMs} />
+      );
+
+      // Clamped preview time must be 20:30 everywhere (slider, header, summary, and row status)
+      expect(screen.getByTestId("timeline-active-time").textContent).toBe("20:30");
+      expect(slider.value).toBe(String(Date.parse("2026-12-03T20:30:00+07:00")));
+      expect(screen.getByText("Đã qua giờ nhận")).toBeTruthy();
+      expect(screen.queryByText("Trong khung giờ nhận")).toBeNull();
+    });
+
+    it("shows unobtrusive stale-data notice when catalog sync fails with cached schedules", () => {
+      const cached = [makeListing()];
+      const nowMs = Date.parse("2026-12-03T19:30:00+07:00");
+      render(
+        <InteractiveDinnerTimeline
+          listings={cached}
+          nowMs={nowMs}
+          catalogStatus="error"
+        />
+      );
+      expect(screen.getByTestId("timeline-stale-notice")).toBeTruthy();
+      expect(screen.getByTestId("timeline-truthful-label").textContent).toContain("lưu tạm");
+    });
+
+    it("preserves ongoing overnight pickup windows after Vietnam midnight until actual end timestamp", () => {
+      const overnightCarryover = [
+        makeListing({
+          id: "overnight-prev",
+          storeId: "store-night",
+          store: "Bếp Đêm Hôm Qua",
+          schedule: {
+            serviceDate: "2026-12-03",
+            availability: "open",
+            reservationOpensAt: "2026-12-03T19:00:00+07:00",
+            reservationClosesAt: "2026-12-03T21:45:00+07:00",
+            pickupStartsAt: "2026-12-03T22:00:00+07:00",
+            pickupEndsAt: "2026-12-04T01:30:00+07:00",
+          },
+        }),
+      ];
+
+      // 00:30 on 2026-12-04 -> still ongoing!
+      const afterMidnightMs = Date.parse("2026-12-04T00:30:00+07:00");
+      const { rerender } = render(
+        <InteractiveDinnerTimeline listings={overnightCarryover} nowMs={afterMidnightMs} />
+      );
+      expect(screen.getByTestId("timeline-overnight-carryover")).toBeTruthy();
+      expect(screen.getByText("Trong khung giờ nhận")).toBeTruthy();
+
+      // 01:30 on 2026-12-04 -> ended (end-exclusive)
+      const endedMs = Date.parse("2026-12-04T01:30:00+07:00");
+      rerender(
+        <InteractiveDinnerTimeline listings={overnightCarryover} nowMs={endedMs} />
+      );
+      expect(screen.queryByTestId("timeline-overnight-carryover")).toBeNull();
+      expect(screen.getByText(/Hôm nay chưa có khung giờ nhận túi nào/)).toBeTruthy();
+    });
   });
 
   describe("ThreeStepsJourney & Approved Copy + CSS Scoping", () => {

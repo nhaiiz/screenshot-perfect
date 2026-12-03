@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Clock3, RefreshCw, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertCircle, Clock3, RefreshCw, RotateCcw } from "lucide-react";
 import type { Listing } from "@/lib/marketplace/catalog";
 import { formatPrice } from "@/lib/marketplace/catalog";
 import { getVietnamCurrentMinutes, getVietnamDateParts } from "@/lib/marketplace/pickup-window";
@@ -19,6 +19,7 @@ interface TimelineWindowEntry {
   startMs: number;
   endMs: number;
   pickupLabel: string;
+  isCarryOverOvernight: boolean;
   availability?: string;
 }
 
@@ -63,22 +64,26 @@ export function InteractiveDinnerTimeline({
         continue;
       }
 
-      const itemServiceDate =
-        item.schedule.serviceDate || getVietnamDateParts(new Date(startMs)).dateStr;
+      const startDateStr = getVietnamDateParts(new Date(startMs)).dateStr;
+      const endDateStr = getVietnamDateParts(new Date(endMs)).dateStr;
+      const itemServiceDate = item.schedule.serviceDate || startDateStr;
 
       if (itemServiceDate > todayStr) {
         futureCount += 1;
         continue;
       }
 
-      if (itemServiceDate !== todayStr) {
+      const isCarryOverOvernight =
+        itemServiceDate < todayStr && endDateStr >= todayStr && nowMs < endMs;
+
+      if (itemServiceDate !== todayStr && !isCarryOverOvernight) {
         continue;
       }
 
       const startLabel = formatEpochAsVietnamHHMM(startMs);
-      const endDateStr = getVietnamDateParts(new Date(endMs)).dateStr;
-      const endLabel =
-        endDateStr !== itemServiceDate
+      const endLabel = isCarryOverOvernight
+        ? formatEpochAsVietnamHHMM(endMs)
+        : endDateStr !== itemServiceDate
           ? `${formatEpochAsVietnamHHMM(endMs)} (+1)`
           : formatEpochAsVietnamHHMM(endMs);
 
@@ -90,14 +95,17 @@ export function InteractiveDinnerTimeline({
         price: item.price,
         startMs,
         endMs,
-        pickupLabel: `${startLabel} – ${endLabel}`,
+        pickupLabel: isCarryOverOvernight
+          ? `${startLabel} (hôm qua) – ${endLabel}`
+          : `${startLabel} – ${endLabel}`,
+        isCarryOverOvernight,
         availability: item.schedule.availability,
       });
     }
 
     out.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
     return { entries: out, hasFutureOnlySchedules: out.length === 0 && futureCount > 0 };
-  }, [listings, todayStr]);
+  }, [listings, todayStr, nowMs]);
 
   const domain = useMemo(() => {
     if (entries.length === 0) {
@@ -118,14 +126,32 @@ export function InteractiveDinnerTimeline({
   }, [entries]);
 
   const [previewMs, setPreviewMs] = useState<number | null>(null);
-  const isPreviewing = previewMs !== null;
 
-  const actualTimeLabel = formatEpochAsVietnamHHMM(nowMs);
-  const effectiveEvalMs = previewMs ?? nowMs;
+  useEffect(() => {
+    if (previewMs === null) return;
+    if (!domain) {
+      setPreviewMs(null);
+      return;
+    }
+    const clamped = Math.min(domain.maxMs, Math.max(domain.minMs, previewMs));
+    if (clamped !== previewMs) {
+      setPreviewMs(clamped);
+    }
+  }, [domain, previewMs]);
+
+  const isPreviewing = previewMs !== null && domain !== null;
+  const effectiveEvalMs = isPreviewing
+    ? Math.min(domain.maxMs, Math.max(domain.minMs, previewMs))
+    : nowMs;
 
   const sliderValueMs = domain
-    ? Math.min(domain.maxMs, Math.max(domain.minMs, previewMs ?? nowMs))
+    ? Math.min(domain.maxMs, Math.max(domain.minMs, effectiveEvalMs))
     : nowMs;
+
+  const actualTimeLabel = formatEpochAsVietnamHHMM(nowMs);
+  const displayedTimeLabel = isPreviewing
+    ? formatEpochAsVietnamHHMM(effectiveEvalMs)
+    : actualTimeLabel;
 
   const isNowOutsideDomain =
     domain !== null && (nowMs < domain.minMs || nowMs > domain.maxMs);
@@ -140,6 +166,7 @@ export function InteractiveDinnerTimeline({
 
   const showLoading = catalogStatus === "loading" && entries.length === 0;
   const showError = catalogStatus === "error" && entries.length === 0;
+  const showStaleNotice = catalogStatus === "error" && entries.length > 0;
 
   return (
     <section
@@ -158,12 +185,26 @@ export function InteractiveDinnerTimeline({
         </div>
         <h2 className="vnvh-m04-section-title">Tối nay ở Sài Gòn.</h2>
         <p className="vnvh-m04-section-lead">
-          Kéo thanh giờ để xem trước khung giờ nhận túi theo lịch công bố hôm nay (chỉ để xem trước,
-          không thay đổi trạng thái đặt túi).
+          Kéo thanh giờ để xem trước khung giờ nhận túi theo lịch (chỉ để xem trước, không thay đổi
+          trạng thái đặt túi).
         </p>
       </div>
 
       <div className="vnvh-m04-timeline-card">
+        {showStaleNotice && (
+          <div
+            className="vnvh-m04-timeline-stale"
+            role="status"
+            data-testid="timeline-stale-notice"
+          >
+            <AlertCircle size={14} aria-hidden="true" />
+            <span>
+              Đang hiển thị lịch lưu tạm do kết nối gián đoạn — khung giờ thực tế có thể đã thay
+              đổi.
+            </span>
+          </div>
+        )}
+
         {showLoading ? (
           <div className="vnvh-m04-timeline-empty" role="status">
             <RefreshCw size={16} className="animate-spin text-[#E55A2B]" aria-hidden="true" />
@@ -191,7 +232,7 @@ export function InteractiveDinnerTimeline({
                     className="vnvh-m04-timeline-time tabular-nums"
                     data-testid="timeline-active-time"
                   >
-                    {isPreviewing ? formatEpochAsVietnamHHMM(sliderValueMs) : actualTimeLabel}
+                    {displayedTimeLabel}
                   </span>
                   <span className="vnvh-m04-timeline-tz">GMT+7</span>
                 </div>
@@ -200,7 +241,9 @@ export function InteractiveDinnerTimeline({
                     ? `Đang xem thử lịch · Giờ thực tế: ${actualTimeLabel}`
                     : isNowOutsideDomain
                       ? `Giờ hiện tại (${actualTimeLabel}) ngoài khung giờ nhận hôm nay`
-                      : "Giờ hiện tại tại Sài Gòn"}
+                      : showStaleNotice
+                        ? "Giờ hiện tại tại Sài Gòn (đối chiếu trên lịch lưu tạm)"
+                        : "Giờ hiện tại tại Sài Gòn"}
                 </span>
               </div>
 
@@ -243,20 +286,14 @@ export function InteractiveDinnerTimeline({
             <div className="vnvh-m04-timeline-summary" aria-live="polite">
               {activeEntries.length > 0 ? (
                 <span>
-                  Lúc{" "}
-                  <strong>
-                    {isPreviewing ? formatEpochAsVietnamHHMM(sliderValueMs) : actualTimeLabel}
-                  </strong>
-                  : <strong>{distinctActiveStoreCount}</strong> bếp ({activeEntries.length} khung
+                  Lúc <strong>{displayedTimeLabel}</strong>:{" "}
+                  <strong>{distinctActiveStoreCount}</strong> bếp ({activeEntries.length} khung
                   túi) trong khung giờ nhận theo lịch
                 </span>
               ) : (
                 <span>
-                  Lúc{" "}
-                  <strong>
-                    {isPreviewing ? formatEpochAsVietnamHHMM(sliderValueMs) : actualTimeLabel}
-                  </strong>{" "}
-                  chưa có bếp nào trong khung giờ nhận theo lịch.
+                  Lúc <strong>{displayedTimeLabel}</strong> chưa có bếp nào trong khung giờ nhận
+                  theo lịch.
                 </span>
               )}
             </div>
@@ -295,7 +332,17 @@ export function InteractiveDinnerTimeline({
                   <li key={entry.id} className={`vnvh-m04-timeline-item is-${statusTone}`}>
                     <div className="vnvh-m04-timeline-item-top">
                       <div className="vnvh-m04-timeline-item-title-col">
-                        <span className="vnvh-m04-timeline-store">{entry.store}</span>
+                        <span className="vnvh-m04-timeline-store">
+                          {entry.store}
+                          {entry.isCarryOverOvernight && (
+                            <span
+                              className="vnvh-m04-overnight-tag"
+                              data-testid="timeline-overnight-carryover"
+                            >
+                              Ca qua đêm hôm qua
+                            </span>
+                          )}
+                        </span>
                         <span className="vnvh-m04-timeline-bag">
                           {entry.title} · {formatPrice(entry.price)}
                         </span>
